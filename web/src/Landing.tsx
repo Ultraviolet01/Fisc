@@ -2,7 +2,7 @@
 // line, then loads past its load line when a bill needs the owner.
 
 import { useEffect, useState } from "react";
-import { APP, REPO, SiteNav, useReveal } from "./site";
+import { APP, NAV, REPO, SiteNav, useReveal } from "./site";
 
 const CONTAINER_COLORS = ["#0f5d5a", "#5b6870", "#c4922e", "#0f5d5a", "#d9e2e5", "#174a54", "#a9c6d0"];
 
@@ -266,13 +266,18 @@ export default function Landing() {
           <a className="btn primary" href={APP}>
             Open app
           </a>
-          <a className="btn" href={`${REPO}#readme`}>
+          <a className="btn" href="/docs">
             Read the docs
           </a>
         </div>
       </section>
 
       <footer className="l-foot">
+        {NAV.map(([href, label]) => (
+          <a key={href} href={href}>
+            {label}
+          </a>
+        ))}
         <a href={REPO}>Source on GitHub</a>
       </footer>
     </div>

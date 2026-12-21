@@ -919,3 +919,10 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--t
 .w-detail .card-head .mono, .connected .mono, .wallet .mono { overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
 .w-detail td:last-child, .w-detail td:nth-last-child(2) { white-space: nowrap; word-break: normal; }
 @media (max-width: 600px) { .w-detail td { padding-left: 6px; padding-right: 6px; } }
+.docs-dl { margin: 8px 0 16px; }
+.docs-dl dt { font-weight: 600; color: var(--ink); font-size: 15px; margin-top: 14px; }
+.docs-dl dd { margin: 4px 0 0; font-size: 15px; line-height: 1.65; color: var(--ink-2); }
+.docs-body ol, .docs-body ul { padding-left: 20px; }
+.docs-body .mono { font-family: var(--mono); font-size: 13px; }
+.l-foot { gap: 24px; flex-wrap: wrap; }
+@media (max-width: 900px) { .l-foot { justify-content: flex-start; gap: 12px 20px; } }

@@ -39,16 +39,24 @@ export function useReveal(selector: string) {
   }, [selector]);
 }
 
-export function SiteNav() {
+export const NAV = [
+  ["/how-it-works", "How it works"],
+  ["/security", "Security"],
+  ["/docs", "Docs"],
+] as const;
+
+export function SiteNav({ current }: { current?: string }) {
   return (
     <header className="l-nav">
       <a className="wordmark" href="/">
         FISC
       </a>
       <nav>
-        <a href="#how">How it works</a>
-        <a href="#security">Security</a>
-        <a href={`${REPO}#readme`}>Docs</a>
+        {NAV.map(([href, label]) => (
+          <a key={href} href={href} aria-current={current === href ? "page" : undefined}>
+            {label}
+          </a>
+        ))}
         <a href={REPO}>GitHub</a>
         <ThemeToggle />
         <a className="btn sm" href={APP}>
