@@ -46,3 +46,10 @@ test("linking a chat needs the code whose hash the owner signed on chain", async
   assert.equal(checkLink(code, onChain, { hash: onChain, chat: "1" }, "2"), "used");
   assert.equal(checkLink(code, onChain, { hash: onChain, chat: "1" }, "1"), "ok");
 });
+
+test("help lines put arguments after the command, not after a colon", async () => {
+  const { helpLine } = await import("./commands.ts");
+  assert.equal(helpLine(["reject", "<n>: reject a waiting payment"]), "/reject <n>: reject a waiting payment");
+  assert.equal(helpLine(["block", "G… reason: block a payee for good"]), "/block G… reason: block a payee for good");
+  assert.equal(helpLine(["pause", "stop every agent payment at once"]), "/pause: stop every agent payment at once");
+});

@@ -75,3 +75,6 @@ export const COMMANDS = [
   ["vaults", "the companies linked to this chat"],
   ["status", "balance, today's spending, open proposals"],
 ] as const;
+
+/** One help line: "/reject <n>: …" for commands that take arguments, "/pause: …" otherwise. */
+export const helpLine = ([c, d]: readonly [string, string]) => (/^(<|G…)/.test(d) ? `/${c} ${d}` : `/${c}: ${d}`);

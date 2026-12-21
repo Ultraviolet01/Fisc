@@ -9,7 +9,7 @@
 // Visit GET /setup once to point the bot at this Worker.
 
 import { Keypair, contract } from "@stellar/stellar-sdk";
-import { COMMANDS, parseCommand } from "../../agent/src/commands.ts";
+import { COMMANDS, helpLine, parseCommand } from "../../agent/src/commands.ts";
 
 export interface Env {
   TELEGRAM_BOT_TOKEN: string;
@@ -74,7 +74,7 @@ function refusal(e: unknown) {
 }
 
 const HELP =
-  "Fisc guardian. I can only make the vault stricter.\n" + COMMANDS.map(([c, d]) => `/${c}: ${d}`).join("\n") + "\nUnpausing, approving and withdrawing are the owners' alone.";
+  "Fisc guardian. I can only make the vault stricter.\n" + COMMANDS.map(helpLine).join("\n") + "\nUnpausing, approving and withdrawing are the owners' alone.";
 
 /** The company name the owners signed into contracts/profile, if any. */
 async function companyName(env: Env, vault: string): Promise<string | null> {
