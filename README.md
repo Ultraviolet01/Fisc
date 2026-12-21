@@ -42,13 +42,13 @@ If the **owner** approves a fraudster's account and lists their bill, the agent 
 
 | | |
 |---|---|
-| Fisc vault | [`CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M`](https://stellar.expert/explorer/testnet/contract/CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M) (redeployed Dec 21 with the agent-recall fix; the first vault, [`CCAQFRPK…`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ), holds the history in steps 1–5 below) |
+| Fisc vault | [`CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U`](https://stellar.expert/explorer/testnet/contract/CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U) (holds Blend's test USDC; earlier vaults: [`CCAQFRPK…`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ) holds the history in steps 1–5 below, `CBUA6PYP…` was the first fixed vault) |
 | Wasm hash | `2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b` |
-| Savings (where idle cash goes) | [`CBGUV6PVW4V7PFVKGHFWVXMEAV3ITQ5MDXVV4NDQ3SCAT76HWSEOIWDQ`](https://stellar.expert/explorer/testnet/contract/CBGUV6PVW4V7PFVKGHFWVXMEAV3ITQ5MDXVV4NDQ3SCAT76HWSEOIWDQ), 8% a year from a 2,000 CUSD reserve |
-| CUSD test dollar (Stellar Asset Contract) | `CAMASJTMJCPSLXIQQLI3Q275RSRB5CVKZPUDWIXI4VOTCLAJPST4UR2Y` |
+| Savings (where idle cash goes) | Blend's live TestnetV2 pool `CCEBVDYM…44HGF`, through the adapter [`CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR`](https://stellar.expert/explorer/testnet/contract/CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR) |
+| Dollar | Blend's testnet USDC `CAQCFVLO…RCJU` (`USDC:GATALT…F5V56`), from Blend's faucet (`npm run blend-faucet`); not Circle's USDC |
 | Owner | The **council** [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. |
 | Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
-| Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 20,000 CUSD |
+| Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 12,000 USDC |
 
 Full addresses and every deploy transaction: [deployments/testnet.json](deployments/testnet.json).
 
@@ -113,7 +113,7 @@ Afterwards the vault's `owner()` reads the buyer's address, and its balance is 4
 
 ### With real Circle testnet USDC
 
-A second vault holds **Circle's testnet USDC** (issuer `GBBD47…LLFLA5`) instead of CUSD: [`CDWWEHQK…RZJYJPET`](https://stellar.expert/explorer/testnet/contract/CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET), funded with 15 USDC from Circle's faucet, limits 5 per payment, 8 per day, 4 buffer ([deployments/testnet-usdc.json](deployments/testnet-usdc.json), deployed by `npm run deploy-usdc`). Same contract, same agent:
+A second vault holds **Circle's testnet USDC** (issuer `GBBD47…LLFLA5`) instead of a test dollar: [`CDWWEHQK…RZJYJPET`](https://stellar.expert/explorer/testnet/contract/CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET), funded with 15 USDC from Circle's faucet, limits 5 per payment, 8 per day, 4 buffer ([deployments/testnet-usdc.json](deployments/testnet-usdc.json), deployed by `npm run deploy-usdc`). Same contract, same agent:
 
 | Bill | Agent did | Transaction |
 |---|---|---|
@@ -145,6 +145,13 @@ agent called `recall`, its signature was checked twice, which Soroban refuses. I
 [`cbd5dfca…`](https://stellar.expert/explorer/testnet/tx/cbd5dfcafd22680324cfdb4991c0ff7b7cb1f8c0b770feabef2363351d05ee08)). On the new vault the agent invested 5,000 in savings [`7143cf38…`](https://stellar.expert/explorer/testnet/tx/7143cf382c21ff3c77150cc7c13af46d7aaa817c408e1998a1f41455f6159268)
 and recalled 1,000 on its own [`25384cd0…`](https://stellar.expert/explorer/testnet/tx/25384cd086dd28359dc1952991b2620e9b7405a26675e768efaf47c8b8e4f7c3). The first vault
 (`CCAQFRPK…`) still runs the old code and is kept only for its history.
+
+**The main vault now lends to Blend.** It was redeployed once more in Blend's test USDC, with the
+Blend adapter as its savings, and handed to the council (proposal #9: [`c3616469…`](https://stellar.expert/explorer/testnet/tx/c36164690c7b4861574a25f31ddcbd6bf3c58eb67dba1466e4d0416c08e9ed04),
+[`738eb2fe…`](https://stellar.expert/explorer/testnet/tx/738eb2feb9728820a9dad48672df590744198b41537f93659a42cb1be01a262e), [`93c19639…`](https://stellar.expert/explorer/testnet/tx/93c1963905c09484654f9c0d17718ac8c6241b4e8d3b808529243d08ba8bd770)). The agent then lent all the spare cash, 1,020 USDC,
+[`85db1273…`](https://stellar.expert/explorer/testnet/tx/85db1273d0c47041d7bcdef6aabf1d15e5fb22bcb4f970ed1ce77e8f864b427a); two minutes later it was worth
+1,020.0004012; the agent took half back [`a431c6c0…`](https://stellar.expert/explorer/testnet/tx/a431c6c013e147c9df194711d472093b3f7404a96cc7010a3f4569d21d80cf83).
+The fixed-rate `contracts/savings` stays only as a local stand-in for tests.
 
 ### Cross-chain: USDC from Ethereum into the vault
 
@@ -199,7 +206,8 @@ FISC_VAULT=CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M npm run stat
 ```bash
 stellar contract build              # at the repository root
 cd agent && npm ci
-npm run deploy                      # funds keys, deploys CUSD, the vault and savings, lists 5 bills, makes the owner 2-of-3
+npm run blend-faucet -- 12          # 12,000 Blend test USDC for the fee payer
+npm run deploy                      # the vault, the Blend adapter as savings, 5 bills, makes the owner 2-of-3
 ```
 
 `npm run deploy` saves the generated keys to `agent/.fisc-keys.json` (git-ignored) unless `stellar keys` identities named `fisc-owner`, `fisc-agent`, ... already exist. Copy `agent/.env.example` to `agent/.env` and fill in `FISC_VAULT` (from `deployments/testnet.json`) and the secrets, then:

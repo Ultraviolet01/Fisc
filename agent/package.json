@@ -19,7 +19,8 @@
     "cctp": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/cctp.ts",
     "deploy-council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-council.ts",
     "council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/council-cli.ts",
-    "deploy-blend": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-blend.ts"
+    "deploy-blend": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-blend.ts",
+    "blend-faucet": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/blend-faucet.ts"
   },
   "engines": {
     "node": ">=20"

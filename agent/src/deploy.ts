@@ -1,5 +1,7 @@
 // Deploy a complete Fisc demo to Stellar testnet with the JavaScript SDK:
-// a test dollar (CUSD), the vault, and five bills that exercise every rule.
+// the vault, holding Blend's testnet USDC, five bills that exercise every rule,
+// and Blend's live lending pool as the place spare cash goes.
+// Fund the fee payer first: `npm run blend-faucet -- 12` (12,000 USDC).
 // Build the contract first: `stellar contract build` at the repository root.
 //
 // Keys come from the stellar CLI identities fisc-owner, fisc-agent, ... when
@@ -115,14 +117,12 @@ const k = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await 
 const pk = (n: (typeof names)[number]) => k[n].publicKey();
 console.log(`owner ${pk("owner")}\nagent ${pk("agent")}\nguardian ${pk("guardian")}`);
 
-// The test dollar and its Stellar Asset Contract.
-const cusd = new Asset("CUSD", pk("issuer"));
+// The dollar is the USDC Blend's testnet pool lends (Blend's own test asset).
+const cusd = new Asset("USDC", "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56");
 const token = cusd.contractId(TESTNET.networkPassphrase);
-try {
-  await submit(k.issuer, Operation.createStellarAssetContract({ asset: cusd }));
-} catch (e) {
-  if (!/exist/i.test(String(e))) console.log(`token: ${String(e).slice(0, 120)} (assuming it exists)`);
-}
+const BLEND_POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
+const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET!);
+const FUND = 12_000n;
 for (const n of ["northwind", "atlas", "harbor", "fraud", "owner"] as const) {
   if (!(await hasTrust(pk(n), cusd))) await submit(k[n], Operation.changeTrust({ asset: cusd }));
 }
@@ -154,10 +154,10 @@ const created = await submit(
 const vault = scValToNative(created.result!) as string;
 console.log(`vault ${vault}  (upload ${up.hash}, create ${created.hash})`);
 
-// Fund it with 20,000 CUSD.
-const sac = await client(token, k.issuer);
-const mint = await send(sac.mint({ to: vault, amount: 20_000n * D }));
-console.log(`minted 20,000 CUSD to the vault: ${mint.hash}`);
+// Fund it from the fee payer's Blend USDC.
+const sac = await client(token, payer);
+const mint = await send(sac.transfer({ from: payer.publicKey(), to: vault, amount: FUND * D }));
+console.log(`sent ${FUND} USDC to the vault: ${mint.hash}`);
 
 // Approve the real payees and list the demo bills.
 const owner = await client(vault, k.owner);
@@ -184,9 +184,9 @@ for (const [label, payee, amount, period, first_due, memo] of bills) {
 }
 console.log("bills", billIds);
 
-// The savings account idle cash may go into: 8% a year, interest paid from a
-// 2,000 CUSD reserve. Only targets the owner allows can take the vault's money.
-const swasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_savings.wasm`);
+// Spare cash goes to Blend's live pool through contracts/blend-adapter. Only
+// targets the owner allows can take the vault's money.
+const swasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_blend_adapter.wasm`);
 txs.savings_upload = (await submit(k.owner, Operation.uploadContractWasm({ wasm: swasm }))).hash;
 const savingsCreated = await submit(
   k.owner,
@@ -194,12 +194,11 @@ const savingsCreated = await submit(
     address: new Address(pk("owner")),
     wasmHash: createHash("sha256").update(swasm).digest(),
     salt: randomBytes(32),
-    constructorArgs: [nativeToScVal(token, { type: "address" }), nativeToScVal(800, { type: "u32" })],
+    constructorArgs: [nativeToScVal(BLEND_POOL, { type: "address" }), nativeToScVal(token, { type: "address" })],
   }),
 );
 const savings = scValToNative(savingsCreated.result!) as string;
 txs.savings_create = savingsCreated.hash;
-txs.savings_reserve = (await send(sac.mint({ to: savings, amount: 2_000n * D }))).hash;
 txs.allow_savings = (await send(owner.set_target({ target: savings, allowed: true }))).hash;
 console.log(`savings ${savings}`);
 
@@ -224,7 +223,9 @@ writeFileSync(
       vault,
       wasm_hash: wasmHash.toString("hex"),
       token,
-      asset: `CUSD:${pk("issuer")}`,
+      asset: `USDC:${cusd.issuer}`,
+      blend_pool: BLEND_POOL,
+      savings_kind: "Blend adapter",
       owner: pk("owner"),
       agent: pk("agent"),
       guardian: pk("guardian"),

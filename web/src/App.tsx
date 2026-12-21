@@ -190,10 +190,10 @@ function Stats({ snap }: { snap: Snapshot }) {
   const used = Number((snap.spentToday * 100n) / (snap.policy.daily_cap || 1n));
   return (
     <section className="stats" aria-label="Treasury">
-      <Stat label="Balance" value={fmt(snap.balance)} unit="CUSD" />
+      <Stat label="Balance" value={fmt(snap.balance)} unit="USDC" />
       <Stat label="Cash buffer" value={fmt(snap.policy.cash_buffer)} note="the agent never pays below this" />
       <Stat label="Bills due in 14 days" value={fmt(snap.dueSoon)} note="kept in the vault, never invested" />
-      <Stat label="In savings" value={fmt(invested)} unit="CUSD" note={`spare cash the agent may still move: ${fmt(snap.spare)}`} />
+      <Stat label="In savings" value={fmt(invested)} unit="USDC" note={`spare cash the agent may still move: ${fmt(snap.spare)}`} />
       <Stat
         label="Agent key"
         value={daysLeft >= 0 ? `${daysLeft} days` : "expired"}
@@ -356,7 +356,7 @@ function NeedsYou({ snap, role, busy, run, propose, council }: { snap: Snapshot;
               <li key={p.id} className={fraud ? "fraud" : ""}>
                 <div className="what">
                   <strong>{memo(p.bill_id)}</strong>
-                  <span className="amount">{fmt(p.amount)} CUSD</span>
+                  <span className="amount">{fmt(p.amount)} USDC</span>
                   <span className="muted">
                     to <code title={p.payee}>{short(p.payee)}</code> {NAMES[p.payee] && `(${NAMES[p.payee]})`} · proposal #{p.id}
                   </span>
@@ -367,7 +367,7 @@ function NeedsYou({ snap, role, busy, run, propose, council }: { snap: Snapshot;
                     <button
                       disabled={busy}
                       onClick={() => {
-                        if (fraud && !confirm(`The agent flagged this as possible fraud: ${reasonText(p.reason)}.\n\nPay ${fmt(p.amount)} CUSD to ${p.payee} anyway?`)) return;
+                        if (fraud && !confirm(`The agent flagged this as possible fraud: ${reasonText(p.reason)}.\n\nPay ${fmt(p.amount)} USDC to ${p.payee} anyway?`)) return;
                         run(`Approve #${p.id}`, "approve", { proposal_id: p.id });
                       }}
                     >
@@ -396,7 +396,7 @@ function NeedsYou({ snap, role, busy, run, propose, council }: { snap: Snapshot;
                       <button
                         disabled={busy}
                         onClick={() => {
-                          if (fraud && !confirm(`The agent flagged this as possible fraud: ${reasonText(p.reason)}.\n\nPropose paying ${fmt(p.amount)} CUSD to ${p.payee} anyway?`)) return;
+                          if (fraud && !confirm(`The agent flagged this as possible fraud: ${reasonText(p.reason)}.\n\nPropose paying ${fmt(p.amount)} USDC to ${p.payee} anyway?`)) return;
                           propose("approve-bill", { proposal: p.id });
                         }}
                       >
@@ -540,7 +540,7 @@ function AddBill({ busy, run }: { busy: boolean; run: Run }) {
       <label>Bill name<input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} placeholder="Northwind Hosting, December" /></label>
       <label>Payee account<input value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} placeholder="G…" spellCheck={false} /></label>
       <div className="row">
-        <label>Amount (CUSD)<input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="1240.00" /></label>
+        <label>Amount (USDC)<input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" placeholder="1240.00" /></label>
         <label>First due<input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
         <label>Repeats
           <select value={f.every} onChange={(e) => setF({ ...f, every: e.target.value })}>
