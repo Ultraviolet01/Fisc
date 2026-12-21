@@ -1,0 +1,206 @@
+// Deploy a complete Fisc demo to Stellar testnet with the JavaScript SDK:
+// a test dollar (CUSD), the vault, and five bills that exercise every rule.
+// Build the contract first: `stellar contract build` at the repository root.
+//
+// Keys come from the stellar CLI identities fisc-owner, fisc-agent, ... when
+// they exist (`stellar keys generate fisc-owner --fund`), otherwise they are
+// generated, funded by Friendbot and saved to agent/.fisc-keys.json (git-ignored).
+
+import {
+  Asset,
+  BASE_FEE,
+  Keypair,
+  Operation,
+  TransactionBuilder,
+  Address,
+  contract,
+  nativeToScVal,
+  scValToNative,
+  rpc,
+  xdr,
+  Horizon,
+} from "@stellar/stellar-sdk";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { TESTNET } from "./vault.ts";
+
+const root = new URL("../../", import.meta.url).pathname;
+const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
+const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+const D = 10_000_000n; // 7 decimals
+
+const KEYFILE = new URL("../.fisc-keys.json", import.meta.url).pathname;
+const saved: Record<string, string> = existsSync(KEYFILE) ? JSON.parse(readFileSync(KEYFILE, "utf8")) : {};
+
+async function funded(kp: Keypair): Promise<Keypair> {
+  try {
+    await server.getAccount(kp.publicKey());
+  } catch {
+    const res = await fetch(`https://friendbot.stellar.org/?addr=${kp.publicKey()}`);
+    if (!res.ok) throw new Error(`friendbot ${res.status} for ${kp.publicKey()}`);
+  }
+  return kp;
+}
+
+async function key(name: string): Promise<Keypair> {
+  return funded(await rawKey(name));
+}
+
+async function rawKey(name: string): Promise<Keypair> {
+  const id = `fisc-${name}`;
+  try {
+    const secret = execFileSync("stellar", ["keys", "secret", id], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    if (secret.startsWith("S")) return Keypair.fromSecret(secret);
+  } catch {}
+  if (saved[id]) return Keypair.fromSecret(saved[id]);
+  const kp = Keypair.random();
+  saved[id] = kp.secret();
+  writeFileSync(KEYFILE, JSON.stringify(saved, null, 2));
+  return kp;
+}
+
+/** Build, prepare, sign and submit one operation; returns the hash and result. */
+async function submit(source: Keypair, op: xdr.Operation, extraSigners: Keypair[] = []) {
+  const account = await server.getAccount(source.publicKey());
+  let tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.networkPassphrase })
+    .addOperation(op)
+    .setTimeout(120)
+    .build();
+  if (tx.operations[0].type === "invokeHostFunction") tx = await server.prepareTransaction(tx);
+  tx.sign(source, ...extraSigners);
+  const sent = await server.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error(`send failed: ${JSON.stringify(sent.errorResult)}`);
+  const done = await server.pollTransaction(sent.hash, { attempts: 60 });
+  if (done.status !== "SUCCESS") throw new Error(`transaction ${sent.hash} ${done.status}`);
+  return { hash: sent.hash, result: (done as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
+}
+
+async function hasTrust(account: string, asset: Asset) {
+  const a = await horizon.loadAccount(account);
+  return a.balances.some((b: any) => b.asset_code === asset.code && b.asset_issuer === asset.issuer);
+}
+
+function client(contractId: string, kp: Keypair) {
+  const s = contract.basicNodeSigner(kp, TESTNET.networkPassphrase);
+  return contract.Client.from({
+    contractId,
+    rpcUrl: TESTNET.rpcUrl,
+    networkPassphrase: TESTNET.networkPassphrase,
+    publicKey: kp.publicKey(),
+    signTransaction: s.signTransaction,
+    signAuthEntry: s.signAuthEntry,
+    server,
+  }) as Promise<any>;
+}
+
+const send = async (p: Promise<any>) => {
+  const sent = await (await p).signAndSend();
+  return { hash: sent.sendTransactionResponse?.hash as string, result: sent.result };
+};
+
+const names = ["owner", "agent", "guardian", "issuer", "northwind", "atlas", "harbor", "fraud"] as const;
+const k = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await key(n)] as const))) as Record<(typeof names)[number], Keypair>;
+const pk = (n: (typeof names)[number]) => k[n].publicKey();
+console.log(`owner ${pk("owner")}\nagent ${pk("agent")}\nguardian ${pk("guardian")}`);
+
+// The test dollar and its Stellar Asset Contract.
+const cusd = new Asset("CUSD", pk("issuer"));
+const token = cusd.contractId(TESTNET.networkPassphrase);
+try {
+  await submit(k.issuer, Operation.createStellarAssetContract({ asset: cusd }));
+} catch (e) {
+  if (!/exist/i.test(String(e))) console.log(`token: ${String(e).slice(0, 120)} (assuming it exists)`);
+}
+for (const n of ["northwind", "atlas", "harbor", "fraud", "owner"] as const) {
+  if (!(await hasTrust(pk(n), cusd))) await submit(k[n], Operation.changeTrust({ asset: cusd }));
+}
+console.log(`token ${token}`);
+
+// Upload the vault and create it with its constructor.
+const wasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_vault.wasm`);
+const up = await submit(k.owner, Operation.uploadContractWasm({ wasm }));
+const wasmHash = createHash("sha256").update(wasm).digest();
+const policy = { per_payment_cap: 2_000n * D, daily_cap: 3_000n * D, cash_buffer: 5_000n * D };
+const created = await submit(
+  k.owner,
+  Operation.createCustomContract({
+    address: new Address(pk("owner")),
+    wasmHash,
+    salt: randomBytes(32),
+    constructorArgs: [
+      nativeToScVal(pk("owner"), { type: "address" }),
+      nativeToScVal(pk("agent"), { type: "address" }),
+      nativeToScVal(pk("guardian"), { type: "address" }),
+      nativeToScVal(token, { type: "address" }),
+      nativeToScVal(policy, { type: { per_payment_cap: ["symbol", "i128"], daily_cap: ["symbol", "i128"], cash_buffer: ["symbol", "i128"] } }),
+    ],
+  }),
+);
+const vault = scValToNative(created.result!) as string;
+console.log(`vault ${vault}  (upload ${up.hash}, create ${created.hash})`);
+
+// Fund it with 20,000 CUSD.
+const sac = await client(token, k.issuer);
+const mint = await send(sac.mint({ to: vault, amount: 20_000n * D }));
+console.log(`minted 20,000 CUSD to the vault: ${mint.hash}`);
+
+// Approve the real payees and list the demo bills.
+const owner = await client(vault, k.owner);
+const now = BigInt(Math.floor(Date.now() / 1000));
+const MONTH = 30n * 24n * 3600n;
+const txs: Record<string, string> = { upload: up.hash, create: created.hash, mint: mint.hash };
+txs.approve_northwind = (await send(owner.set_payee({ payee: pk("northwind"), status: 1 }))).hash;
+txs.approve_atlas = (await send(owner.set_payee({ payee: pk("atlas"), status: 1 }))).hash;
+// The fraud account is never approved: a phishing invoice can get onto the bill
+// list (the owner imported it), but the agent alone cannot pay an unapproved payee.
+
+const bills: [string, string, bigint, bigint, bigint, string][] = [
+  ["routine", pk("northwind"), 1_240n * D, MONTH, now, "Northwind Hosting monthly"],
+  ["over_cap", pk("atlas"), 2_600n * D, MONTH, now, "Atlas Cloud annual support"],
+  ["new_payee", pk("harbor"), 900n * D, 0n, now, "Harbor Office Lease January"],
+  ["lookalike", pk("fraud"), 1_240n * D, 0n, now, "Northw1nd Hosting new bank details"],
+  ["not_due", pk("northwind"), 300n * D, 0n, now + MONTH, "Northwind domain renewal"],
+];
+const billIds: Record<string, number> = {};
+for (const [label, payee, amount, period, first_due, memo] of bills) {
+  const r = await send(owner.add_bill({ payee, amount, period, first_due, memo }));
+  billIds[label] = r.result;
+  txs[`bill_${label}`] = r.hash;
+}
+console.log("bills", billIds);
+
+mkdirSync(`${root}deployments`, { recursive: true });
+writeFileSync(
+  `${root}deployments/testnet.json`,
+  JSON.stringify(
+    {
+      network: "testnet",
+      vault,
+      wasm_hash: wasmHash.toString("hex"),
+      token,
+      asset: `CUSD:${pk("issuer")}`,
+      owner: pk("owner"),
+      agent: pk("agent"),
+      guardian: pk("guardian"),
+      payees: { northwind: pk("northwind"), atlas: pk("atlas"), harbor: pk("harbor"), fraud: pk("fraud") },
+      bills: billIds,
+      policy: Object.fromEntries(Object.entries(policy).map(([a, b]) => [a, b.toString()])),
+      transactions: txs,
+    },
+    null,
+    2,
+  ) + "\n",
+);
+writeFileSync(
+  `${root}agent/payees.json`,
+  JSON.stringify(
+    [
+      { name: "Northwind Hosting", address: pk("northwind") },
+      { name: "Atlas Cloud", address: pk("atlas") },
+    ],
+    null,
+    2,
+  ) + "\n",
+);
+console.log("wrote deployments/testnet.json and agent/payees.json");

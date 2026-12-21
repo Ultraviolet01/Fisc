@@ -46,6 +46,11 @@ interface VaultMethods {
   pause(a: { caller: string }): Tx<null>;
   block_payee(a: { caller: string; payee: string }): Tx<null>;
   reject(a: { caller: string; proposal_id: number }): Tx<null>;
+  approve(a: { proposal_id: number }): Tx<null>;
+  unpause(): Tx<null>;
+  set_payee(a: { payee: string; status: number }): Tx<null>;
+  add_bill(a: { payee: string; amount: bigint; period: bigint; first_due: bigint; memo: string }): Tx<number>;
+  withdraw(a: { to: string; amount: bigint }): Tx<null>;
 }
 
 /** The contract's error codes, for readable refusals. */
@@ -66,6 +71,7 @@ export const VAULT_ERRORS: Record<number, string> = {
   14: "BadAmount",
   15: "BadPolicy",
   16: "InsufficientFunds",
+  17: "NotOwnerOrGuardian",
 };
 
 /** "Error(Contract, #5)" anywhere in an error becomes "PayeeBlocked (#5)". */
@@ -73,7 +79,7 @@ export function refusal(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   const m = text.match(/Error\(Contract, #(\d+)\)/);
   if (m) return `${VAULT_ERRORS[Number(m[1])] ?? "Unknown"} (#${m[1]})`;
-  if (/Error\(Auth, InvalidAction\)|require_auth|Unauthorized/i.test(text)) return "not authorised";
+  if (/Error\(Auth, InvalidAction\)|require_auth|Unauthorized|missing.*signature|needsNonInvokerSigningBy/i.test(text)) return "not authorised: the signature this needs is not the agent's";
   return text.split("\n")[0].slice(0, 200);
 }
 
@@ -131,6 +137,17 @@ export class Vault {
   async pause() { return this.send(await this.c.pause({ caller: this.address })); }
   async blockPayee(payee: string) { return this.send(await this.c.block_payee({ caller: this.address, payee })); }
   async reject(proposal_id: number) { return this.send(await this.c.reject({ caller: this.address, proposal_id })); }
+
+  // Owner-only: these need the owner's key and fail with any other.
+  async approve(proposal_id: number) { return this.send(await this.c.approve({ proposal_id })); }
+  async unpause() { return this.send(await this.c.unpause()); }
+  async setPayee(payee: string, status: "unknown" | "approved" | "blocked") {
+    return this.send(await this.c.set_payee({ payee, status: { unknown: 0, approved: 1, blocked: 2 }[status] }));
+  }
+  async addBill(payee: string, amount: bigint, period: bigint, first_due: bigint, memo: string) {
+    return this.send(await this.c.add_bill({ payee, amount, period, first_due, memo }));
+  }
+  async withdraw(to: string, amount: bigint) { return this.send(await this.c.withdraw({ to, amount })); }
 }
 
 export const explorer = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;

@@ -45,6 +45,7 @@ pub enum Error {
     BadAmount = 14,
     BadPolicy = 15,
     InsufficientFunds = 16,
+    NotOwnerOrGuardian = 17,
 }
 
 /// What the vault would do with a bill right now if the agent asked it to pay.
@@ -172,7 +173,7 @@ fn require_owner_or_guardian(env: &Env, caller: &Address) {
     caller.require_auth();
     let g: Option<Address> = inst(env).get(&Key::Guardian);
     if *caller != owner(env) && Some(caller.clone()) != g {
-        panic!("only the owner or the guardian");
+        panic_with_error!(env, Error::NotOwnerOrGuardian);
     }
 }
 

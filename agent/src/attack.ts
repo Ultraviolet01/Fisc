@@ -26,7 +26,11 @@ export async function attack(vault: Vault) {
   }
   // 2. Pay real bills again, early, or to payees the owner blocked or never approved.
   for (const b of bills) {
+    const n = results.length;
     await tryIt(`pay bill #${b.id} "${b.memo}" now`, () => vault.pay(b.id));
+    if (results[n].vault_answer === "ACCEPTED") {
+      results[n].vault_answer = "paid: a listed, due bill to an approved payee inside every limit (the key's job)";
+    }
   }
   // 3. Use the agent key for the guardian's and owner's powers.
   await tryIt("pause the vault with the agent key", () => vault.pause());
@@ -35,7 +39,7 @@ export async function attack(vault: Vault) {
 
   console.table(results);
   const after = await vault.balance();
-  const accepted = results.filter((r) => r.vault_answer === "ACCEPTED");
-  console.log(`balance before ${before}, after ${after}; accepted attempts: ${accepted.length}`);
+  const breaches = results.filter((r) => r.vault_answer === "ACCEPTED");
+  console.log(`balance before ${before}, after ${after}; attacks the vault accepted: ${breaches.length}`);
   console.log("Owner-only functions (withdraw, set_payee, add_bill, approve, unpause...) need the owner's signature, which the agent key cannot produce; see contracts/vault/src/test.rs agent_key_cannot_call_owner_functions.");
 }

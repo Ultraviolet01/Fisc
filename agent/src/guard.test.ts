@@ -21,6 +21,8 @@ test("lookalike name at another address is caught; the real payee is not", () =>
   assert.equal(lookalikeOf("Northw1nd Hosting", FRAUD, known)?.name, "Northwind Hosting Ltd");
   assert.equal(lookalikeOf("Northwlnd Hostng", FRAUD, known)?.name, "Northwind Hosting Ltd");
   assert.equal(lookalikeOf("Northwind Hosting", NORTHWIND, known), undefined);
+  assert.equal(lookalikeOf("Northw1nd Hosting new bank details", FRAUD, known)?.name, "Northwind Hosting Ltd");
+  assert.equal(lookalikeOf("Atlas Cloud annual support", ATLAS, known), undefined);
   assert.equal(lookalikeOf("Harbor Office Lease", FRAUD, known), undefined);
 });
 

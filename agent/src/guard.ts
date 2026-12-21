@@ -85,6 +85,8 @@ export function lookalikeOf(name: string, address: string, known: KnownPayee[]):
     const g = foldName(k.name);
     const limit = Math.min(2, Math.floor(Math.min(f.length, g.length) / 5));
     if (f === g || levenshtein(f, g) <= limit) return k;
+    // "Northw1nd Hosting new bank details": the known name, then extra words.
+    if (g.length >= 6 && f.length > g.length && levenshtein(f.slice(0, g.length), g) <= limit) return k;
   }
   return undefined;
 }
