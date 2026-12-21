@@ -198,8 +198,14 @@ Arbitrum Sepolia, both directions, 5 USDC:
 | Burned on Arbitrum Sepolia, recipient the USDC vault | [`0xee9977f7…`](https://sepolia.arbiscan.io/tx/0xee9977f7b299cd0b5a205fc22068611962ff33a26098bc13683dfb6b7afb6d6d) |
 | Minted and forwarded into the vault on Stellar | [`c9901254…`](https://stellar.expert/explorer/testnet/tx/c9901254c8fe6d4596ab293907e8cb8f46e7655df2a60ed47ed04f3e4c5ac9bc) |
 
-Base Sepolia: 5 USDC burned on Stellar for Base [`bbe4d994…`](https://stellar.expert/explorer/testnet/tx/bbe4d99461a9847bd0d0af3367e0a90b3c59f4e7604798df95ef9f6bf4edc260);
-**not yet received on Base** (our Base wallet has no gas yet). Not verified until it is.
+Base Sepolia, both directions, 5 USDC:
+
+| Step | Transaction |
+|---|---|
+| Owner withdraws 5 from the USDC vault, burns on Stellar for Base | [`866906a0…`](https://stellar.expert/explorer/testnet/tx/866906a0db0e778195dc4ad5d7f116e693657ed1ec6cf98f7b9b7b6f17098874), [`bbe4d994…`](https://stellar.expert/explorer/testnet/tx/bbe4d99461a9847bd0d0af3367e0a90b3c59f4e7604798df95ef9f6bf4edc260) |
+| Received on Base Sepolia | [`0x43c496b6…`](https://base-sepolia.blockscout.com/tx/0x43c496b6c7cdd82970dce46b16d487e306d7b8fd3484277cde9d0a778665e6b5) |
+| Burned on Base Sepolia, recipient the USDC vault | [`0xb0f1865c…`](https://base-sepolia.blockscout.com/tx/0xb0f1865ccc1e4cd27d8664dddb0147e80b63886490d8f4db889894d8dd3ad4de) |
+| Minted and forwarded into the vault on Stellar | [`68226a9d…`](https://stellar.expert/explorer/testnet/tx/68226a9d04584abbeaeed9b559822ae6a5de4555a1f6be33f7b4e84b4587cd06) |
 
 ## The dashboard
 
