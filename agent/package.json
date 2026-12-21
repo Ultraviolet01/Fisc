@@ -15,7 +15,9 @@
     "status": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/main.ts status",
     "test": "tsx --test src/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "deploy-usdc": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-usdc.ts"
+    "deploy-usdc": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-usdc.ts",
+    "cctp": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/cctp.ts",
+    "deploy-council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-council.ts"
   },
   "engines": {
     "node": ">=20"
@@ -23,6 +25,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
     "@stellar/stellar-sdk": "^17.5.0",
+    "ethers": "^6.18.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

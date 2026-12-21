@@ -1,0 +1,77 @@
+{
+  "network": "testnet",
+  "council": "CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23",
+  "vault": "CCZKATFZZWTWUUOSCLWGCVDGDZ4CKGACCID2PZGG7PY7G422FSM27QYB",
+  "token": "CAMASJTMJCPSLXIQQLI3Q275RSRB5CVKZPUDWIXI4VOTCLAJPST4UR2Y",
+  "threshold": 2,
+  "members": {
+    "ceo": "GAUOQCVWDGWEBORU2A2FDMLJ2G7RWETXV3ITSOX2DNCF6XJRWD77DO3D",
+    "cofounder": "GBWIKPIYWFM3XKTKJFIYY7OQBKAU4ENVVOPU3EV7EFO3DI4U5ARWEPV7",
+    "accountant": "GBF5LINI5EC5NEM3JDM64U5IX5CA5HDXLILVF6JHA5L4G66FUMFSRHVF"
+  },
+  "buyer": "GDRN7CSMS5AKOEASWHFU4LPHCJ7OMFGY4ES7FZMCJM66W5CKADM43NPR",
+  "transactions": {
+    "council_create": "cbb0745dcdd5d16cdf32fc343457ce6c7d1ac49e6177f460fbf6a6c38c1aa392",
+    "vault_create": "7e42405d58b039e13a8bbbb7884bdd282d354964754672b5385413cedb86896c",
+    "mint": "98189a105f6b233517714b205160bdcd2fcb97d9bf421df3be0f811dcc15c5a0"
+  },
+  "demo": [
+    {
+      "step": "CEO proposes withdrawing 250 for the auditor",
+      "outcome": "proposal #1",
+      "hash": "1cec0c193a5f461d39fb4a3758446b15d4ae83d925e000d50249628198499967"
+    },
+    {
+      "step": "execute with 1 of 3 approvals",
+      "outcome": "refused: NotEnoughApprovals"
+    },
+    {
+      "step": "an outsider proposes",
+      "outcome": "refused: NotMember"
+    },
+    {
+      "step": "co-founder approves",
+      "outcome": "2 of 3",
+      "hash": "4a56a4ba2941f2714a26a96489e0c62c5b4d687743ccc866653444aeaede0c8f"
+    },
+    {
+      "step": "execute",
+      "outcome": "paid 250 to the accountant",
+      "hash": "37e0998cb7b88a01a035a65ff604e942b9ff90958067f8def137967c409410bb"
+    },
+    {
+      "step": "CEO proposes sending 4,000 to the CEO",
+      "outcome": "proposal #2",
+      "hash": "101a8c65bcd082c845260b5e8668363f42327dd17c1f8881dd085bd2385c5059"
+    },
+    {
+      "step": "co-founder objects",
+      "outcome": "",
+      "hash": "5fe2c685e9912fac78ded4cea0452d851b2e37f8971bbbde6aee944220f34825"
+    },
+    {
+      "step": "accountant objects",
+      "outcome": "now rejected: 2 can no longer approve",
+      "hash": "5eccdddfee64f7630d7d3e862c2a188c1ffc850908fdb5a881d5b0035b88760b"
+    },
+    {
+      "step": "CEO executes anyway",
+      "outcome": "refused: NotOpen"
+    },
+    {
+      "step": "CEO proposes handing the vault to the buyer",
+      "outcome": "proposal #3",
+      "hash": "990d5f0e2b9ed2b9d9bf715ca236094d69f47cd9c8797f510d6031a74e2b06f4"
+    },
+    {
+      "step": "accountant approves",
+      "outcome": "2 of 3",
+      "hash": "cdd1b97fb854eab95b3aa8dcdeff27e3608a8620df59ae581b9f9c60d7abb798"
+    },
+    {
+      "step": "buyer executes and accepts",
+      "outcome": "the buyer now owns the vault",
+      "hash": "5bac57c2d202bc03566c14ed3aa669739f3499dd0ecb70c3de48e5822d5857ba"
+    }
+  ]
+}

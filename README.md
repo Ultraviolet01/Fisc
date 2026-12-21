@@ -77,6 +77,34 @@ Five bills were listed: a routine hosting bill, a large bill over the cap, a bil
 - Recalled 1,000 from savings to the vault: [`b4615d89…`](https://stellar.expert/explorer/testnet/tx/b4615d895358b9d3cea73818aa5f2b15095026bc7004a75a0e413c666dc20fe3)
 - Set the agent's key to expire now [`6380a624…`](https://stellar.expert/explorer/testnet/tx/6380a6246d74f459cb256b638d65f75e56f353404377500710fa146aba5e1815); the agent's next eleven attempts all came back `AgentExpired`. Renewed it for 90 days: [`29d2a41a…`](https://stellar.expert/explorer/testnet/tx/29d2a41a655cbfb71a819af35d1b10ba7c8402e4a347b505e306a218278f7b39)
 
+### A council of owners, voting on chain
+
+Plain Stellar multisig only checks that a transaction carries enough signatures; co-signers trade signatures privately and nothing records who proposed, who agreed, or who refused. The **council** contract ([`contracts/council`](contracts/council/src/lib.rs)) makes that a record. It is the vault's owner. A member proposes an action, the others **approve** or **object** on chain, and once enough approve, anyone may **execute** it before it expires (at most 30 days).
+
+- Actions: a call to the vault (approve a bill, withdraw, allow a savings target, **hand the company to a new owner**) or a change to the council (add or remove a member, change the number of approvals). The council changes itself only by its own vote.
+- Up to 20 members, any threshold from 1 to the number of members. A removed member's earlier votes stop counting.
+- When enough members object that approval can no longer be reached, the proposal closes as rejected.
+- Handing over the company needs the buyer's signature as well: `set_owner` asks the new owner to accept.
+
+Live on testnet: council [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23) (3 members, 2 approvals) owning vault [`CCZKATFZ…`](https://stellar.expert/explorer/testnet/contract/CCZKATFZZWTWUUOSCLWGCVDGDZ4CKGACCID2PZGG7PY7G422FSM27QYB) with 5,000 CUSD (`npm run deploy-council`, [deployments/testnet-council.json](deployments/testnet-council.json)):
+
+| Step | Outcome | Transaction |
+|---|---|---|
+| CEO proposes withdrawing 250 for the auditor | proposal #1 | [`1cec0c19…`](https://stellar.expert/explorer/testnet/tx/1cec0c193a5f461d39fb4a3758446b15d4ae83d925e000d50249628198499967) |
+| execute with 1 of 3 approvals | refused: NotEnoughApprovals |  |
+| an outsider proposes | refused: NotMember |  |
+| co-founder approves | 2 of 3 | [`4a56a4ba…`](https://stellar.expert/explorer/testnet/tx/4a56a4ba2941f2714a26a96489e0c62c5b4d687743ccc866653444aeaede0c8f) |
+| execute | paid 250 to the accountant | [`37e0998c…`](https://stellar.expert/explorer/testnet/tx/37e0998cb7b88a01a035a65ff604e942b9ff90958067f8def137967c409410bb) |
+| CEO proposes sending 4,000 to the CEO | proposal #2 | [`101a8c65…`](https://stellar.expert/explorer/testnet/tx/101a8c65bcd082c845260b5e8668363f42327dd17c1f8881dd085bd2385c5059) |
+| co-founder objects |  | [`5fe2c685…`](https://stellar.expert/explorer/testnet/tx/5fe2c685e9912fac78ded4cea0452d851b2e37f8971bbbde6aee944220f34825) |
+| accountant objects | now rejected: 2 can no longer approve | [`5eccdddf…`](https://stellar.expert/explorer/testnet/tx/5eccdddfee64f7630d7d3e862c2a188c1ffc850908fdb5a881d5b0035b88760b) |
+| CEO executes anyway | refused: NotOpen |  |
+| CEO proposes handing the vault to the buyer | proposal #3 | [`990d5f0e…`](https://stellar.expert/explorer/testnet/tx/990d5f0e2b9ed2b9d9bf715ca236094d69f47cd9c8797f510d6031a74e2b06f4) |
+| accountant approves | 2 of 3 | [`cdd1b97f…`](https://stellar.expert/explorer/testnet/tx/cdd1b97fb854eab95b3aa8dcdeff27e3608a8620df59ae581b9f9c60d7abb798) |
+| buyer executes and accepts | the buyer now owns the vault | [`5bac57c2…`](https://stellar.expert/explorer/testnet/tx/5bac57c2d202bc03566c14ed3aa669739f3499dd0ecb70c3de48e5822d5857ba) |
+
+Afterwards the vault's `owner()` reads the buyer's address, and its balance is 4,750.
+
 ### With real Circle testnet USDC
 
 A second vault holds **Circle's testnet USDC** (issuer `GBBD47…LLFLA5`) instead of CUSD: [`CDWWEHQK…RZJYJPET`](https://stellar.expert/explorer/testnet/contract/CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET), funded with 15 USDC from Circle's faucet, limits 5 per payment, 8 per day, 4 buffer ([deployments/testnet-usdc.json](deployments/testnet-usdc.json), deployed by `npm run deploy-usdc`). Same contract, same agent:
@@ -108,8 +136,8 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 **Tests** (no network, no keys):
 
 ```bash
-cargo test                       # 25 contract tests
-cd agent && npm ci && npm test   # 27 agent tests: guards, invoice review, Claude review, treasury, multisig, bot
+cargo test                       # 33 contract tests: vault 25, council 8
+cd agent && npm ci && npm test   # 30 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 4 dashboard tests: amounts, labels, roles
 ```
 
@@ -149,13 +177,14 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Vault contract | Done. 25 tests, including every owner function refused to the agent and guardian keys with real signature checks, key expiry, and investing only spare cash into allowed targets. Deployed on testnet. |
 | Agent round, off-chain guards, treasury | Done. Run live on testnet (above). |
 | Multisig owner | Done. 2-of-3 on testnet; two keys accepted, one refused (above). |
+| Council (on-chain approvals) | Done. 8 tests; run on testnet: approve, object, reject, withdraw, hand the company to a buyer (above). |
 | Attack suite | Done. Run live; the refusals are the vault's answers in simulation, so no failed transactions were submitted. |
 | Savings contract | A fixed-rate testnet stand-in, not a real lending pool. Interest is paid from a reserve the operator funds. |
 | Claude payment review | Built and tested with a fake reviewer (5 tests), but **not yet run against the live model**; the round above ran with it off. |
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Read-only view tested in a browser against the live vault: balance, savings, bills due, agent key days left. With the owner now 2-of-3, one wallet signature cannot approve; owner actions go through `npm run owner`. |
-| Cross-chain deposits | Not done. |
+| Cross-chain deposits | In progress: Circle CCTP from Ethereum Sepolia into the USDC vault ([`agent/src/cctp.ts`](agent/src/cctp.ts), 3 tests). A 2 USDC burn is on Sepolia; the mint on Stellar has not landed yet. |
 | Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 
 ## Layout
@@ -163,6 +192,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 ```
 contracts/vault/   the Soroban vault (Rust) and its tests
 contracts/savings/ the testnet savings account idle cash goes into
+contracts/council/ the owners' on-chain approval contract
 web/               the owner's dashboard
 agent/src/         round.ts (agent), guard.ts (off-chain checks), review.ts + invoice.ts (Claude),
                    treasury.ts (idle cash), multisig.ts (2-of-3 owner signing),
