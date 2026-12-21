@@ -37,6 +37,22 @@ switch (cmd) {
   case "status":
     console.log(await status(await Vault.connect(vaultId())));
     break;
+  case "review-bill": {
+    // Claude's payment check alone, on sample bills: no keys, nothing on chain.
+    const { readFileSync } = await import("node:fs");
+    const { decide, Check } = await import("./guard.ts");
+    const { reviewed, claudeReviewer } = await import("./review.ts");
+    const cases = JSON.parse(readFileSync(arg ?? "examples/bills.json", "utf8"));
+    const reviewer = claudeReviewer();
+    for (const c of cases) {
+      const bill = { ...c.bill, amount: units(c.bill.amount) };
+      const hist = c.history.map(units);
+      const before = decide(bill, Check.Ok, knownPayees(), hist);
+      const after = await reviewed(before, bill, knownPayees(), hist, reviewer);
+      console.log(JSON.stringify({ case: c.case, checks: before.action, after_claude: after.action, why: "detail" in after ? after.detail : after.reason }, null, 2));
+    }
+    break;
+  }
   case "read-invoice": {
     if (!arg) throw new Error("usage: npm run read-invoice -- <invoice.pdf|png|jpg|txt>");
     const r = review(await readInvoice(arg), knownPayees());
