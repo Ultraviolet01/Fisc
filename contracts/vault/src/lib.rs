@@ -281,7 +281,9 @@ fn check_risk(env: &Env, amount: i128, var: i128, seal: &Bytes) -> u64 {
     if w.len() < r.lag + MIN_RETURNS {
         panic_with_error!(env, Error::TooFewPrices);
     }
-    if env.ledger().timestamp() > w.last().unwrap().ts + MAX_PRICE_AGE_SECS {
+    // Too old, or dated after this ledger: neither describes the market now.
+    let newest = w.last().unwrap().ts;
+    if env.ledger().timestamp() > newest + MAX_PRICE_AGE_SECS || newest > env.ledger().timestamp() {
         panic_with_error!(env, Error::StalePrices);
     }
     if var * 10_000 > amount * r.limit_bps as i128 {

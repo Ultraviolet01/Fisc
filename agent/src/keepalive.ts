@@ -135,7 +135,9 @@ export async function keepAlive(server: rpc.Server, payer: Keypair, passphrase: 
         const exe = inst.instance!.executable;
         if (exe.type === "contractExecutableWasm") {
           const code = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: exe.wasmHash as never }));
-          const [c] = (await lookup(server, [code])).entries;
+          const got = await lookup(server, [code]);
+          if (got.unread.length) failed.push(`${keyId(code)} (contract code unreadable)`);
+          const [c] = got.entries;
           if (c && (c.liveUntilLedgerSeq ?? 0) - latest < 0) archived.push(code);
           else if (c && (c.liveUntilLedgerSeq ?? 0) - latest < RENEW_BELOW && !due.some((k) => keyId(k) === keyId(code))) due.push(code);
         }

@@ -72,3 +72,18 @@ test("keep-alive restores every archived entry, skips ones never created, and re
 function instanceKeyFor(i: number) {
   return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(V).toScAddress(), key: xdr.ScVal.scvU32(i), durability: xdr.ContractDataDurability.persistent }));
 }
+
+test("keep-alive reports a contract's code entry it could not read, so the day is not marked done", async () => {
+  const { keepAlive } = await import("./keepalive.ts");
+  const inst = instanceKeyFor(300);
+  const server = {
+    getLatestLedger: async () => ({ sequence: 1_000 }),
+    getLedgerEntries: async (...ks: xdr.LedgerKey[]) => {
+      if (ks.some((k) => (k as any).type === "contractCode" || (k as any).switch?.().name === "contractCode")) throw new Error("could not query captive core");
+      return { entries: ks.map((k) => ({ key: k, liveUntilLedgerSeq: 10_000_000, val: { type: "contractData", contractData: { val: { type: "scvContractInstance", instance: { executable: { type: "contractExecutableWasm", wasmHash: Buffer.alloc(32, 7) } } } } } })) };
+    },
+  } as any;
+  const r = await keepAlive(server, null as any, "test", [inst], async () => "h");
+  assert.equal(r.failed.length, 1);
+  assert.match(r.failed[0], /contract code unreadable/);
+});

@@ -492,6 +492,9 @@ fn no_policy_or_stale_prices_means_no_investing() {
     // Prices older than two hours: refused.
     s.env.ledger().set_timestamp(T0 + 3 * 60 * 60);
     assert_eq!(err(s.vault.try_propose_invest(&sv.address, &1_000, &0, &p)), Error::StalePrices);
+    // Prices dated after the ledger: refused too.
+    s.env.ledger().set_timestamp(T0 - 1);
+    assert_eq!(err(s.vault.try_propose_invest(&sv.address, &1_000, &0, &p)), Error::StalePrices);
     // A vault without a risk policy never invests.
     let env = &s.env;
     let other = env.register(Fisc, (s.owner.clone(), s.agent.clone(), T0 + 90 * DAY, Option::<Address>::None, s.usdc.address.clone(), Policy { per_payment_cap: 1, daily_cap: 1, cash_buffer: 0 }));

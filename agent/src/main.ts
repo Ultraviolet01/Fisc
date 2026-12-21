@@ -178,7 +178,19 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
     if (d.alert_link) keys.push(dataKey(d.alert_link, enumKey("Link", new Address(id).toScVal())));
   }
   const profile = profileId();
-  if (profile) keys.push(...profileKeys(profile, await registeredVaults(profile), owners));
+  if (profile) {
+    // Every registered company's owner, not only the vaults this agent serves:
+    // each owner's own vault list (Owned) expires too.
+    const registered = await registeredVaults(profile);
+    for (const id of registered.filter((r) => !all.includes(r))) {
+      try {
+        owners.push(await (await Vault.connect(id)).owner());
+      } catch {
+        console.log(`keep-alive: could not read the owner of ${id}`);
+      }
+    }
+    keys.push(...profileKeys(profile, registered, owners));
+  }
   if (d.alert_link) keys.push(instanceKey(d.alert_link));
   const riskDeploy = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk.json", import.meta.url), "utf8"));
   if (riskDeploy.gate) keys.push(instanceKey(riskDeploy.gate));

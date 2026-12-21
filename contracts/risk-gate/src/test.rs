@@ -261,6 +261,9 @@ fn stale_or_short_history_cannot_back_an_approval() {
     assert_eq!(s.gate.record(), 28);
     s.env.ledger().set_timestamp(end + MAX_AGE_SECS + 1);
     assert_eq!(err(s.gate.try_approve(&s.vault.address, &1, &0, &Bytes::new(&s.env))), Error::StalePrices);
+    // Dated after the ledger: refused too, though not "old".
+    s.env.ledger().set_timestamp(end - 1);
+    assert_eq!(err(s.gate.try_approve(&s.vault.address, &1, &0, &Bytes::new(&s.env))), Error::StalePrices);
 }
 
 #[test]

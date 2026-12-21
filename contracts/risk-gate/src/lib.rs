@@ -285,7 +285,9 @@ impl RiskGate {
         if w.len() < c.lag + MIN_RETURNS {
             panic_with_error!(&env, Error::TooFewPrices);
         }
-        if env.ledger().timestamp() > w.last().unwrap().ts + MAX_AGE_SECS {
+        // Too old, or dated after this ledger: neither describes the market now.
+        let newest = w.last().unwrap().ts;
+        if env.ledger().timestamp() > newest + MAX_AGE_SECS || newest > env.ledger().timestamp() {
             panic_with_error!(&env, Error::StalePrices);
         }
         // Belt and braces: the guest already refuses, but never record an approval over the limit.
