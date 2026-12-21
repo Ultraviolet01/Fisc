@@ -25,8 +25,11 @@ function summary(r) {
 
 for (const dir of ["agent", "web"]) if (!existsSync(`${root}${dir}/node_modules`)) step(`install ${dir}`, "npm", ["ci", "--no-audit", "--no-fund"], dir);
 
-if (run("cargo", ["--version"], "").status === 0) step("contracts: cargo test", "cargo", ["test", "--quiet"], "");
-else record("contracts: cargo test", "SKIP", "Rust not installed");
+if (run("cargo", ["--version"], "").status === 0) {
+  step("contracts: cargo test", "cargo", ["test", "--quiet"], "");
+  // The VaR maths the zkVM proves (the guest itself needs the RISC Zero toolchain to build).
+  step("prover: VaR core tests", "cargo", ["test", "--quiet", "--manifest-path", "prover/core/Cargo.toml"], "");
+} else record("contracts: cargo test", "SKIP", "Rust not installed");
 step("agent: typecheck", "npm", ["run", "-s", "typecheck"], "agent");
 step("agent: tests", "npm", ["test", "-s"], "agent");
 step("web: tests", "npm", ["test", "-s"], "web");

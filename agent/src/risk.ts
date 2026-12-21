@@ -1,0 +1,64 @@
+// Value-at-risk proofs for the risk gate (contracts/risk-gate).
+//
+// The gate keeps Reflector's recent prices on chain. Before the agent invests
+// through it, fisc-prove (prover/) computes the VaR of the move over exactly
+// those prices inside RISC Zero and makes a Groth16 proof; the gate checks the
+// proof with the RISC Zero verifier on Stellar and then lets the vault send
+// that amount once. These helpers match prover/core bit for bit.
+
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface Point { ts: bigint; price: bigint }
+
+/** sha256 over (ts u64 BE, price i128 BE), oldest first: the gate's window_hash. */
+export function windowHash(points: Point[]): Buffer {
+  const h = createHash("sha256");
+  for (const p of points) {
+    const b = Buffer.alloc(24);
+    b.writeBigUInt64BE(p.ts, 0);
+    b.writeBigInt64BE(BigInt.asIntN(64, p.price >> 64n), 8);
+    b.writeBigUInt64BE(BigInt.asUintN(64, p.price), 16);
+    h.update(b);
+  }
+  return h.digest();
+}
+
+const floorDiv = (a: bigint, b: bigint) => (a % b === 0n || (a < 0n) === (b < 0n) ? a / b : a / b - 1n);
+
+/** Historical-simulation VaR at 95%: the 5th-percentile loss of `amount` over every `lag`-step window. */
+export function valueAtRisk(points: Point[], amount: bigint, lag: number): bigint {
+  if (lag <= 0 || points.length < lag + 20) throw new Error(`need at least ${lag + 20} prices, have ${points.length}`);
+  const pnl: bigint[] = [];
+  for (let i = lag; i < points.length; i++) {
+    const a = points[i - lag].price, b = points[i].price;
+    pnl.push(floorDiv((b - a) * amount, a));
+  }
+  pnl.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+  const v = -pnl[Math.floor((pnl.length * 5) / 100)];
+  return v > 0n ? v : 0n;
+}
+
+export const withinLimit = (varAmount: bigint, amount: bigint, limitBps: number) => varAmount * 10_000n <= amount * BigInt(limitBps);
+
+const proverBin = fileURLToPath(new URL("../../prover/target/release/fisc-prove", import.meta.url));
+
+export interface Proof { image_id: string; journal: string; journal_digest: string; var: string; seal: string; kind: string }
+
+/** Runs fisc-prove (Groth16 needs x86_64 and Docker, or RISC Zero's groth16 component). */
+export function prove(points: Point[], amount: bigint, limitBps: number, lag: number, groth16 = true): Proof {
+  if (!existsSync(proverBin)) throw new Error("build the prover first: cd prover && cargo build --release");
+  const dir = mkdtempSync(join(tmpdir(), "fisc-prove-"));
+  const input = join(dir, "input.json"), out = join(dir, "proof.json");
+  writeFileSync(input, JSON.stringify({ points: points.map((p) => ({ ts: Number(p.ts), price: p.price.toString() })), amount: amount.toString(), limit_bps: limitBps, lag }));
+  execFileSync(proverBin, ["prove", input, out, ...(groth16 ? ["--groth16"] : [])], { stdio: "inherit", env: { ...process.env, RISC0_DEV_MODE: "0" } });
+  return JSON.parse(readFileSync(out, "utf8"));
+}
+
+export function imageId(): string {
+  return execFileSync(proverBin, ["image-id"], { encoding: "utf8" }).trim();
+}

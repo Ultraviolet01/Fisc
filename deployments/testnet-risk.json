@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "gate": "CAEIVZ4O32XUGMDMCOHT3UAWRMTKZPHP6JPBOPEHDRXHDXL6XCD2LIYS",
+  "vault": "CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U",
+  "target": "CCQGJYJC5Y2OJJBBKXYRBD4DHZTDEWZTO3SE7UWHDUVPPA4VVOSSVGC4",
+  "oracle": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "asset": "USDC (Reflector Other)",
+  "verifier": "CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX",
+  "image_id": "be9b76be8b2124b39391a3112a7d940d130c21cc6067a7d4141ee42cdbd0920f",
+  "limit_bps": 50,
+  "lag": 12,
+  "points": 48,
+  "window_hash": "37332c018a4f4604cbeadd28e63c7aa2a45d55c1091737531c1e7a1bb6e37c92",
+  "amount": "100.0000000",
+  "var": "0.0213361",
+  "journal": "37332c018a4f4604cbeadd28e63c7aa2a45d55c1091737531c1e7a1bb6e37c920000000000000000000000003b9aca00000000320000000c00000000000000000000000000034171",
+  "seal": "2f34b76208e67562f93dbb9123625ade162b39e986232c08fa32a0f4e1469863a15cdcb90435483de4369c9d69d3234286abfff304b70543bc9fdf6960d9e0efd58aedaa13ec0bdba56b337e050f21a1832d0645b322b36f4a092f24c4f08858477fdbb601691485f1715d2efc8f562d1b2ad77f27790d2ecfd2880954dba4cea65aea451ddc598c049886d8ca1f4fef77b32f1eedbcdc0e59bb9e75dfa770fd87a42da71c3edfc1550435f6afd98060f42b3fd6274c9390d020650c51a9220660d09f28049e810707028b68274bad6a208e4db6964a7a7e980a978b17972bdeeb27e0402574dca365c7e820c0efa7266b5da72babd5bff01cc761ce257b9d8b30494a7a",
+  "transactions": {
+    "gate_create": "5e040112d9ac7e056019e255efa328b204bc956a4813ed924d7c91beaafe83f4",
+    "record": "3730f6b5e7c3da50ac712a61343a0ea5b102c91597cd2e0b63d5e8e65db1c2e9",
+    "approve": "17adb03017177f903381e702f272f9c53b0355e723f9f2ba2b96d285fe0dd1a1",
+    "council_propose": "f5a6ab0e741644756bd7bb6a3b5416d0e06ddecdd43c4f06a2fecf0a34eceac4",
+    "council_approve": "6aae7e274825335d35e1f9ba8edd66951d756c5bdf6207fc60556dce59ee66e5",
+    "council_execute": "520d412bb6182a2a6f2caebcfe22ea61d5d26eb0714ff6bcb8fdff9f5292cf11",
+    "invest": "70a4e00db67c63df6936a944946b6c8f5e5bb26a74b2d958f53dc0c0d6599a3d",
+    "recall": "b2f5b7a7bb3b41a408dcbfcdf7e17c5c72cea28b9f31e250bd16cf5596f1b30c"
+  },
+  "refusals_simulated": {
+    "approve with a forged seal": "Error(Crypto, InvalidInput) from the verifier",
+    "approve twice the proven amount": "verifier rejects: journal digest differs",
+    "approve claiming a smaller VaR": "verifier rejects: journal digest differs",
+    "invest again after the approval was spent": "Error(Contract, #5) NoApproval"
+  }
+}

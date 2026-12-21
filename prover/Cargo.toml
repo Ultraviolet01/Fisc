@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["methods", "host"]
+exclude = ["core", "guest"]
+
+[profile.release]
+debug = 1
+lto = true

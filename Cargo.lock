@@ -773,6 +773,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fisc-risk-gate"
+version = "0.1.0"
+dependencies = [
+ "fisc-vault",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "fisc-savings"
 version = "0.1.0"
 dependencies = [

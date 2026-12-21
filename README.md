@@ -234,6 +234,53 @@ Blend adapter as its savings, and handed to the council (proposal #9: [`c3616469
 1,020.0004012; the agent took half back [`a431c6c0…`](https://stellar.expert/explorer/testnet/tx/a431c6c013e147c9df194711d472093b3f7404a96cc7010a3f4569d21d80cf83).
 This vault, `CDTQ…F65U`, is today's lending vault: when bills moved to Circle's USDC, a new bills vault was deployed and this one kept lending on Blend. Checked again on 21 Dec 2026: the agent lent 10 more [`9be043e2…`](https://stellar.expert/explorer/testnet/tx/9be043e234f1697d6c1c98089feeb69ca000147016d06422a6beb997a91d3130) and recalled 5 [`2c91e820…`](https://stellar.expert/explorer/testnet/tx/2c91e820b5e862f293291238b01dd2adf24429317f7989cfafbe6e0f01f1ea5d). The fixed-rate `contracts/savings` stays only as a local stand-in for tests.
 
+### A RISC Zero proof, checked on chain, before money is lent (Reflector prices)
+
+Before idle cash goes out, Fisc can be made to prove that the move stays within a
+value-at-risk limit, over prices recorded on chain, and Stellar checks the proof.
+[`contracts/risk-gate`](contracts/risk-gate/src/lib.rs) sits in front of the Blend adapter;
+the owner allowlists the gate instead of the adapter, so the vault itself is unchanged.
+
+1. **Prices on chain.** `record()` (anyone may call it) reads [Reflector](https://reflector.network)'s
+   testnet oracle (`CCYOZJCO…RN63`), one price per 5-minute period, and keeps the last 48 on chain,
+   plus a hash chain of every price it has ever recorded (`head()`).
+2. **The proof.** [`prover/`](prover) computes the 95% one-hour value at risk by historical
+   simulation over exactly those 48 prices, inside the RISC Zero zkVM
+   ([`prover/core`](prover/core/src/lib.rs), the same integer maths everywhere). The guest commits a
+   journal only if the VaR is within the limit, so no proof exists for a move that breaks it.
+   `fisc-prove` then wraps it in a Groth16 proof (about 6 minutes on a 4-core x86 machine).
+3. **The check.** `approve(vault, amount, var, seal)` rebuilds the journal from the gate's own state
+   (its price window's hash, the amount, its limit, the lag, the VaR), hashes it, and asks the
+   RISC Zero 3.2 Groth16 verifier on Stellar (`CBZOGM7K…AZYX`, selector `2f34b762`) whether the seal
+   proves it. Only then may that vault send that amount, once, within about an hour.
+4. **The move.** The agent's ordinary `invest(gate, amount)` spends the approval and the gate passes
+   the money to Blend. Money comes back with `recall` without any proof: the limit only stops money going out.
+
+Run on testnet on 21 Dec 2026 with `npm run demo-risk` (lending vault `CDTQ…F65U`, Blend's test USDC,
+Reflector's USDC/USD feed, limit 0.5%):
+
+| Step | Result | Transaction |
+|---|---|---|
+| Gate `CAEIVZ4O…LIYS` created | image ID `be9b76be…920f`, limit 50 bps, 1-hour returns | [`5e040112…`](https://stellar.expert/explorer/testnet/tx/5e040112d9ac7e056019e255efa328b204bc956a4813ed924d7c91beaafe83f4) |
+| `record()` | 48 Reflector prices, 11:20 to 15:15 UTC, 0.99970 to 0.99998 | [`3730f6b5…`](https://stellar.expert/explorer/testnet/tx/3730f6b5e7c3da50ac712a61343a0ea5b102c91597cd2e0b63d5e8e65db1c2e9) |
+| Groth16 proof made locally | VaR of 100 USDC = 0.0213361 (limit 0.50) | off chain |
+| `approve()`: the verifier accepts the proof | approval for exactly 100 | [`17adb030…`](https://stellar.expert/explorer/testnet/tx/17adb03017177f903381e702f272f9c53b0355e723f9f2ba2b96d285fe0dd1a1) |
+| Council (proposal #12) allows the gate | propose, approve, execute | [`f5a6ab0e…`](https://stellar.expert/explorer/testnet/tx/f5a6ab0e741644756bd7bb6a3b5416d0e06ddecdd43c4f06a2fecf0a34eceac4) [`6aae7e27…`](https://stellar.expert/explorer/testnet/tx/6aae7e274825335d35e1f9ba8edd66951d756c5bdf6207fc60556dce59ee66e5) [`520d412b…`](https://stellar.expert/explorer/testnet/tx/520d412bb6182a2a6f2caebcfe22ea61d5d26eb0714ff6bcb8fdff9f5292cf11) |
+| Agent invests 100 through the gate into Blend | approval spent | [`70a4e00d…`](https://stellar.expert/explorer/testnet/tx/70a4e00db67c63df6936a944946b6c8f5e5bb26a74b2d958f53dc0c0d6599a3d) |
+| Agent recalls 10, no proof needed | 90.0000019 still lent | [`b2f5b7a7…`](https://stellar.expert/explorer/testnet/tx/b2f5b7a7bb3b41a408dcbfcdf7e17c5c72cea28b9f31e250bd16cf5596f1b30c) |
+
+Refused in simulation (nothing sent): the same seal with one byte changed (`Error(Crypto, InvalidInput)` from the
+verifier); the real seal for twice the amount, or claiming a smaller VaR (the journal no longer matches,
+so the verifier refuses); investing again after the approval was spent (`#5 NoApproval`). A move whose VaR
+is over the limit is refused by `fisc-prove` before proving and by `approve` (`#4 OverLimit`); that case is
+covered by the contract's and prover's tests, not run on testnet. Full IDs, the journal and the seal:
+`deployments/testnet-risk.json`.
+
+Limits, plainly: the agent does not yet prove on its own during a round (proving needs x86 and minutes; the
+demo script does it). A `record()` between proving and `approve` changes the window and the proof must be
+redone. The verifier contract is the RISC Zero 3.2 verifier that is already deployed on testnet (built from
+Nethermind's Stellar port); Fisc did not deploy its own.
+
 ### Cross-chain: USDC between Ethereum and the vault, both ways
 
 Circle's CCTP moves USDC between chains by burning it on one and minting it on the other. [`agent/src/cctp.ts`](agent/src/cctp.ts) brings USDC from Ethereum Sepolia straight into the USDC vault: it burns on Sepolia with `depositForBurnWithHook`, waits for Circle's attestation, then calls Circle's `CctpForwarder` on Stellar, which mints and forwards to the vault in one call. Circle warns that a burn to Stellar must name the forwarder as both `mintRecipient` and `destinationCaller`, or the USDC is stuck for good; the script refuses any other setting, and 3 tests check the hook layout and the refusal.
@@ -379,8 +426,8 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 **Tests** (no network, no keys):
 
 ```bash
-cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 36 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cargo test                       # 47 contract tests: vault 25, council 8, risk gate 10, Blend adapter 4
+cd agent && npm ci && npm test   # 41 agent tests: guards, Claude review, treasury, VaR, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 21 dashboard tests: amounts, labels, roles, council actions, balance chart, errors, the Excel report, CSV import
 ```
 
@@ -426,6 +473,16 @@ npm run council -- approve cofounder 5               # use the number `propose` 
 npm run council -- execute 5                         # the vault pays it
 ```
 
+**The risk proof** (RISC Zero and Reflector, above) needs the RISC Zero toolchain on x86_64 Linux
+(`curl -L https://risczero.com/install | bash`, then `rzup install` and `rzup install risc0-groth16`):
+
+```bash
+cd prover && cargo build --release          # the zkVM guest and fisc-prove
+./target/release/fisc-prove image-id        # be9b76be…920f: the image ID the live gate expects
+cd .. && stellar contract build --package fisc-risk-gate
+cd agent && npm run demo-risk               # deploy a gate, record Reflector prices, prove, approve, invest, recall
+```
+
 Also: `npm run demo-defer` (deferral on a new vault in Circle's USDC, funded with 1.00 from the fee payer), `npm run read-invoice -- examples/invoice-phishing.txt`, `npx tsx src/main.ts review-bill` and `npx tsx --env-file-if-exists=.env src/demo-review-round.ts` (Claude, funded with 1.00 Circle USDC from the fee payer; need `ANTHROPIC_API_KEY` or `ant auth login`; on Windows use `npx tsx src/main.ts read-invoice …` since the npm scripts use Unix syntax), `npm run bot` (the Telegram guardian; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`).
 
 Lending on Blend: `npm run deploy-blend` creates a vault in Blend's test USDC (bought with test XLM on Soroswap), has the agent lend its spare cash in Blend's pool and recall part of it.
@@ -451,6 +508,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | CSV import of bills | Done. Parser tested (5 tests); run on testnet from the dashboard (above). One signature per bill. |
 | One-command check, CI | `npm run verify`: tests, builds, the live vault and every README transaction on chain. GitHub runs it on each push. |
 | Scheduled agent | [`.github/workflows/agent.yml`](.github/workflows/agent.yml) runs a round on the bills vault every 6 hours, keeping each payee's payment history between runs (GitHub's cache) so the "more than 25% above usual" check keeps working, once the repository secret `AGENT_SECRET` is set (and Claude's review with `ANTHROPIC_API_KEY`). Without the secret it does nothing. |
+| Risk proof (RISC Zero + Reflector) | Done on testnet: the gate records 48 Reflector prices on chain, a Groth16 proof of a 95% VaR within 0.5% was checked by the RISC Zero verifier on Stellar, and the lending vault invested through it (above). Gate: 10 tests (mock verifier and oracle, real vault and authorisation); VaR core: 4 Rust tests and 5 agent tests that match it. Not yet part of the agent's automatic round. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. Every owner and council action was signed with the real Freighter wallet, in Circle's USDC (above). Guide pages: `/how-it-works`, `/security`, `/docs`. |
 | Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). A round trip ran into and out of the current bills vault `CCCO…4LCJ` (Sepolia, fast mode); the other runs used the earlier Circle-USDC vault `CDWW…JPET`. The agent does not start transfers itself; `npm run cctp` does. |
@@ -462,12 +520,14 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 contracts/vault/         the Soroban vault (Rust) and its tests
 contracts/council/       the owners' on-chain approval contract
 contracts/blend-adapter/ lends the vault's spare cash to Blend's pool
+contracts/risk-gate/     Reflector prices on chain + RISC Zero VaR proof before money goes out
+prover/                  the zkVM guest (VaR), its core maths, and fisc-prove (Groth16)
 contracts/savings/       a fixed-rate savings stand-in for local tests
 web/                     the owner's dashboard, the guide pages, invoice-api.ts (the dashboard's invoice reader)
 agent/src/               round.ts (agent), guard.ts (off-chain checks and deferral), review.ts + invoice.ts + model.ts (Claude, Haiku only),
                          treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
                          cctp.ts (cross-chain), bot.ts + telegram.ts (guardian), attack.ts, vault.ts (client),
-                         deploy*.ts, fee-payer.ts, demo-defer.ts and demo-review-round.ts (testnet deploys and runs)
+                         risk.ts (VaR, proofs), deploy*.ts, fee-payer.ts, demo-defer.ts, demo-review-round.ts and demo-risk.ts (testnet deploys and runs)
 deployments/             testnet addresses and transaction hashes
 scripts/verify.mjs       npm run verify: tests, builds, the live vault, every README transaction
 .github/workflows/       ci.yml (verify on every push), agent.yml (the agent every 6 hours)
