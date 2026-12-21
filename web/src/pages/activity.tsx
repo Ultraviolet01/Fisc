@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { txUrl } from "../chain";
+import { useSlider } from "../site";
 import { type PageProps, Amount, Head, describeEvent, proposalStatus, usd, when } from "./shared";
 
 type Filter = "all" | "paid" | "waited" | "yield" | "changes";
@@ -16,6 +17,7 @@ const GROUPS: Record<Filter, string[] | null> = {
 export function Activity(p: PageProps) {
   const s = p.snap;
   const [filter, setFilter] = useState<Filter>("all");
+  const [segRef, segInd] = useSlider<HTMLDivElement>(filter);
   const all = [...(p.events ?? [])].reverse();
   const rows = all.filter((e) => !GROUPS[filter] || GROUPS[filter]!.includes(e.kind));
   const paid = (p.events ?? []).filter((e) => e.kind === "paid");
@@ -56,7 +58,8 @@ export function Activity(p: PageProps) {
       </div>
       <section className="card table-card">
         <div className="tc-head">
-          <div className="seg">
+          <div className="seg" ref={segRef}>
+            {segInd}
             {(Object.keys(GROUPS) as Filter[]).map((f) => (
               <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
                 {{ all: "All", paid: "Paid", waited: "Waited for you", yield: "Yield", changes: "Rule changes" }[f]}

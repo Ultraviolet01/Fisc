@@ -232,7 +232,7 @@ export function App() {
             </div>
           )}
           {snap?.paused && <div className="banner bad-banner">Payments are paused. Nothing leaves the vault until the owner resumes them.</div>}
-          {busy && <div className="banner">{busy}: waiting for your signature and the network…</div>}
+          {busy && <div className="banner waiting" role="status">{busy}: waiting for your signature and the network…</div>}
           {toast && (
             <div className={`banner ${toast.ok ? "ok-banner" : "bad-banner"}`} role="status">
               {toast.text}{" "}

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Check, Shield } from "../icons";
+import { useSlider } from "../site";
 import { enumIndex, isFraudSignal, reasonText } from "../model";
 import { type PageProps, Amount, Head, PILL, amt, billMemo, contractUrl, dateOf, proposalStatus, usd, who } from "./shared";
 
@@ -35,6 +36,7 @@ export function Approvals(p: PageProps) {
   const pending = s.proposals.filter((x) => proposalStatus(x) === "Open");
   const decided = s.proposals.filter((x) => proposalStatus(x) !== "Open");
   const list = [...(tab === "waiting" ? pending : decided)].sort((a, b) => b.id - a.id);
+  const [segRef, segInd] = useSlider<HTMLDivElement>(tab);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = list.find((x) => x.id === selectedId) ?? list[0] ?? null;
   const checks = useMemo(() => (selected ? checksFor(p, selected.id) : []), [p, selected]);
@@ -56,7 +58,8 @@ export function Approvals(p: PageProps) {
       <Head title="Approvals" sub={pending.length ? `${pending.length} waiting for you` : "Nothing waiting for you"} />
       <div className="appr">
         <section className="card appr-list">
-          <div className="seg">
+          <div className="seg" ref={segRef}>
+            {segInd}
             <button className={tab === "waiting" ? "on" : ""} onClick={() => setTab("waiting")}>
               Waiting ({pending.length})
             </button>

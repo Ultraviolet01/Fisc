@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Check, Ledger } from "../icons";
+import { useSlider } from "../site";
 import { checkLabel, dueText, fmt } from "../model";
 import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEvent, invested, proposalStatus, usd, who } from "./shared";
 
@@ -290,6 +291,7 @@ function Forecast({ p }: { p: PageProps }) {
   const s = p.snap;
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("30D");
   const [hover, setHover] = useState<number | null>(null);
+  const [tabsRef, tabsInd] = useSlider<HTMLDivElement>(range);
   const days = RANGES.find((r) => r.key === range)!.days;
   const now = useMemo(() => Date.now(), [s]);
   const pts = useMemo(() => {
@@ -336,7 +338,8 @@ function Forecast({ p }: { p: PageProps }) {
           {change === 0n ? "No bills due" : `−${usd(-change)} USDC in bills`}
           <span className="muted"> · next {range}</span>
         </span>
-        <div className="pchart-tabs" role="tablist" aria-label="Range">
+        <div className="pchart-tabs" role="tablist" aria-label="Range" ref={tabsRef}>
+          {tabsInd}
           {RANGES.map((r) => (
             <button key={r.key} role="tab" aria-selected={range === r.key} className={range === r.key ? "on" : ""} onClick={() => setRange(r.key)}>
               {r.key}

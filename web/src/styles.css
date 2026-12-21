@@ -817,3 +817,86 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; font: in
 .check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink-2); margin: 4px 0 12px; }
 .centered-block { display: block; margin: 12px auto 0; }
 .create-team summary { cursor: pointer; font-weight: 500; margin-top: 16px; }
+
+/* ------------------------------------------------ more motion (Fisc) */
+/* Segmented tabs: a highlight slides to the tab you pick. */
+.seg, .pchart-tabs { position: relative; }
+.seg-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 6px; background: var(--surface); box-shadow: 0 1px 3px rgba(15, 47, 58, 0.12); transition: transform 320ms var(--spring), width 320ms var(--spring), height 320ms var(--spring); pointer-events: none; }
+.seg button, .pchart-tabs button { position: relative; z-index: 1; transition: color 180ms var(--ease), transform 160ms var(--spring); }
+.seg:has(.seg-ind) button.on, .pchart-tabs:has(.seg-ind) button.on { background: transparent; box-shadow: none; }
+.seg button:hover:not(.on) { color: var(--ink); }
+.seg button:active, .pchart-tabs button:active { transform: scale(0.95); }
+
+/* Approval queue, tables, checks, council rows. */
+.q-item { transition: background-color 160ms var(--ease), transform 200ms var(--spring), box-shadow 200ms var(--ease); }
+.q-item:hover { transform: translateX(2px); }
+.q-item:active { transform: scale(0.99); }
+.q-item { animation: fisc-row 360ms var(--spring) both; }
+.table tbody tr { transition: background-color 160ms var(--ease); animation: fisc-row 340ms var(--spring) both; }
+.table tbody tr:hover { background: rgba(11, 92, 85, 0.035); }
+.checks li { animation: fisc-row 340ms var(--spring) both; }
+.checks li:nth-child(2) { animation-delay: 40ms; } .checks li:nth-child(3) { animation-delay: 80ms; } .checks li:nth-child(4) { animation-delay: 120ms; }
+.checks li:nth-child(5) { animation-delay: 160ms; } .checks li:nth-child(6) { animation-delay: 200ms; } .checks li:nth-child(n + 7) { animation-delay: 240ms; }
+.ck-ic { animation: fisc-pop 380ms var(--spring) both; }
+.ms-prop, .payees li { transition: background-color 160ms var(--ease); }
+.ms-prop:hover, .payees li:hover { background: rgba(11, 92, 85, 0.03); }
+.flow-arrow svg path { stroke-dasharray: 140; stroke-dashoffset: 140; animation: fisc-draw 700ms 200ms var(--ease) forwards; }
+@keyframes fisc-draw { to { stroke-dashoffset: 0; } }
+
+/* Cards lift a touch under the pointer; numbers and pills settle in. */
+.stat4 .card:hover, .stat-strip > div:hover, .ov-top .card:hover, .rules-grid .card:hover { box-shadow: 0 6px 20px rgba(15, 47, 58, 0.07); }
+.big, .mid, .huge { animation: fisc-rise 480ms var(--spring) both; }
+.pill { animation: fisc-pop 300ms var(--spring) both; }
+.agent-card { transition: box-shadow 240ms var(--ease); }
+.agent-card:hover { box-shadow: 0 10px 30px rgba(15, 47, 58, 0.18); }
+
+/* Banners and toasts slide down; the waiting banner breathes until the network answers. */
+.banner { animation: fisc-drop 260ms var(--spring) both; }
+.main > .banner:not(.ok-banner):not(.bad-banner) { position: relative; }
+.ok-banner::before, .bad-banner::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: middle; background: currentColor; animation: fisc-pop 300ms var(--spring) both; }
+.banner.waiting::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 10px; vertical-align: -2px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: fisc-spin 800ms linear infinite; }
+@keyframes fisc-spin { to { transform: rotate(360deg); } }
+
+/* Forms: inputs glow on focus; the checkbox, select and summary respond. */
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--teal) !important; box-shadow: 0 0 0 3px rgba(11, 92, 85, 0.14); }
+.create-team summary { transition: color 160ms var(--ease); list-style: none; }
+.create-team summary::before { content: "›"; display: inline-block; margin-right: 8px; transition: transform 220ms var(--spring); }
+.create-team[open] summary::before { transform: rotate(90deg); }
+.create-team summary:hover { color: var(--teal); }
+.create-team[open] .propose-form { animation: fisc-rise 300ms var(--spring) both; }
+.check-row input { transition: transform 160ms var(--spring); accent-color: var(--teal); }
+.check-row input:active { transform: scale(0.88); }
+.panel .link.new, button.link { transition: color 160ms var(--ease), transform 200ms var(--spring); }
+.panel .link.new:hover, button.link:hover { color: var(--teal); transform: translateX(2px); }
+.panel .promises div { animation: fisc-row 360ms 200ms var(--spring) both; }
+.panel .promises div + div { animation-delay: 260ms; }
+.renew input:focus { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18); }
+.keys li:hover { background: rgba(255, 255, 255, 0.04); }
+.l-actions .btn:hover:not(:disabled) { transform: translateY(-2px); }
+
+/* Fisc additions on phones. */
+@media (max-width: 900px) {
+  .ad-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+  .q-act { display: flex; flex-wrap: wrap; gap: 8px; }
+  .q-act .btn { flex: 1 1 auto; }
+  .agent-actions { flex-wrap: wrap; }
+  .renew { flex-wrap: wrap; }
+  .ms-prop .agent-actions { width: 100%; }
+  .key-form { grid-template-columns: 1fr; }
+  .propose-form { max-width: none; }
+  .table-card { overflow-x: auto; }
+  .flow { flex-direction: column; align-items: stretch; }
+  .flow-arrow svg { transform: rotate(90deg); width: 40px; margin: 4px auto; }
+  .tc-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .tc-head .seg { max-width: 100%; overflow-x: auto; }
+}
+@media (hover: none) {
+  .q-item:hover, .theme-btn:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-ind, .q-item, .table tbody tr, .checks li, .ck-ic, .pill, .big, .mid, .huge, .banner, .banner.waiting::before, .flow-arrow svg path, .panel .promises div { animation: none !important; transition: none !important; }
+  .flow-arrow svg path { stroke-dashoffset: 0; }
+}
+/* Long Stellar addresses wrap instead of widening the page. */
+.bill-meta .mono, .bills .mono, .ad-title .mono, .connected .mono { overflow-wrap: anywhere; word-break: break-all; }
+.bills li { min-width: 0; }

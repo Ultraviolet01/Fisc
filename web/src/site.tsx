@@ -1,6 +1,6 @@
 // Pieces shared by the landing page and the app: theme toggle, reveal on scroll, top nav.
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Moon, Sun } from "./icons";
 import { useTheme } from "./theme";
 
@@ -57,4 +57,24 @@ export function SiteNav() {
       </nav>
     </header>
   );
+}
+
+/**
+ * A highlight that slides behind the active tab of a segmented control
+ * (`.seg`, `.pchart-tabs`), like the sidebar's. Pass what changes the active tab.
+ */
+export function useSlider<T extends HTMLElement>(dep: unknown) {
+  const ref = useRef<T>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = ref.current?.querySelector<HTMLElement>("button.on");
+      setBox(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [dep]);
+  const indicator = box ? <span className="seg-ind" aria-hidden="true" style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h }} /> : null;
+  return [ref, indicator] as const;
 }
