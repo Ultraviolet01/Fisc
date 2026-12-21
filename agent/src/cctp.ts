@@ -62,11 +62,36 @@ export function forwarderHookData(recipient: string): string {
 export const contractToBytes32 = (c: string) => "0x" + Buffer.from(StrKey.decodeContract(c)).toString("hex");
 
 /** The arguments for depositForBurnWithHook, checked against Circle's rule. */
-export function burnArgs(amount: bigint, recipient: string, from: EvmChain = "sepolia") {
+/**
+ * Fast transfer: Circle attests in seconds instead of waiting ~15-20 minutes
+ * for the EVM chain to finalise, for a fee in basis points. maxFee caps it:
+ * Circle charges what it needs up to the cap, and refuses rather than overpay.
+ */
+export const FAST = 1000;
+export const STANDARD = 2000;
+export function feeCap(amount: bigint, bps: number): bigint {
+  const tenths = BigInt(Math.ceil(bps * 10)); // basis points to a tenth
+  const cap = (amount * tenths + 99_999n) / 100_000n; // round up
+  if (cap >= amount) throw new Error("fee would take the whole transfer");
+  return cap;
+}
+
+/** Circle's current minimum fast-transfer fee, in basis points, plus a margin. */
+export async function fastFeeBps(fromDomain: number, toDomain: number, margin = 1): Promise<number> {
+  const r = await fetch(`${IRIS}/v2/burn/USDC/fees/${fromDomain}/${toDomain}`);
+  if (!r.ok) throw new Error(`fee lookup failed: ${r.status}`);
+  const fast = (await r.json()).find((f: { finalityThreshold: number }) => f.finalityThreshold === FAST);
+  if (!fast) throw new Error("Circle offers no fast transfer on this route");
+  return fast.minimumFee + margin;
+}
+
+export function burnArgs(amount: bigint, recipient: string, from: EvmChain = "sepolia", feeBps?: number) {
   const forwarder = contractToBytes32(STELLAR_CCTP.forwarder);
   const a = {
     amount, destinationDomain: STELLAR_CCTP.domain, mintRecipient: forwarder, burnToken: chain(from).usdc,
-    destinationCaller: forwarder, maxFee: 0n, minFinalityThreshold: 2000, hookData: forwarderHookData(recipient),
+    destinationCaller: forwarder,
+    maxFee: feeBps === undefined ? 0n : feeCap(amount, feeBps),
+    minFinalityThreshold: feeBps === undefined ? STANDARD : FAST, hookData: forwarderHookData(recipient),
   };
   checkBurnArgs(a, recipient);
   return a;
@@ -161,7 +186,10 @@ function evmKey(): string {
 export async function burn(from: EvmChain, amountUsdc: string, recipient: string) {
   const c = chain(from);
   const wallet = new Wallet(evmKey(), new JsonRpcProvider(c.rpc));
-  const a = burnArgs(parseUnits(amountUsdc, 6), recipient, from);
+  const amount = parseUnits(amountUsdc, 6);
+  const bps = process.env.CCTP_STANDARD ? undefined : await fastFeeBps(c.domain, STELLAR_CCTP.domain);
+  const a = burnArgs(amount, recipient, from, bps);
+  console.log(bps === undefined ? "standard transfer (free, waits for finality)" : `fast transfer: fee up to ${Number(a.maxFee) / 1e6} USDC (${bps} bp cap)`);
   const usdc = new Contract(c.usdc, ["function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"], wallet);
   if ((await usdc.allowance(wallet.address, c.tokenMessenger)) < a.amount) {
     const ap = await usdc.approve(c.tokenMessenger, a.amount);
@@ -178,14 +206,14 @@ export async function burn(from: EvmChain, amountUsdc: string, recipient: string
 /** Wait for Circle's attestation, then mint on Stellar through the forwarder. */
 export async function mint(from: EvmChain, burnTx: string, payerSecret: string) {
   let msg: { message: string; attestation: string; status: string } | undefined;
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 720; i++) {
     const r = await fetch(`${IRIS}/v2/messages/${chain(from).domain}?transactionHash=${burnTx}`);
     if (r.ok) {
       const m = (await r.json()).messages?.[0];
       if (m?.status === "complete") { msg = m; break; }
       if (i % 6 === 0) console.log(`attestation: ${m?.status ?? "not seen yet"}`);
     }
-    await new Promise((res) => setTimeout(res, 20_000));
+    await new Promise((res) => setTimeout(res, 5_000));
   }
   if (!msg) throw new Error("no attestation after an hour");
   const payer = Keypair.fromSecret(payerSecret);

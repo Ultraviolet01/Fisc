@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { StrKey } from "@stellar/stellar-sdk";
-import { EVM_CHAINS, STELLAR_CCTP, burnArgs, chain, exportArgs, checkBurnArgs, contractToBytes32, forwarderHookData } from "./cctp.ts";
+import { EVM_CHAINS, STELLAR_CCTP, burnArgs, chain, exportArgs, feeCap, checkBurnArgs, contractToBytes32, forwarderHookData } from "./cctp.ts";
 
 const VAULT = "CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET";
 
@@ -43,4 +43,13 @@ test("each network burns its own USDC and sends to its own domain", () => {
   assert.equal(exportArgs(10n, "0x" + "ab".repeat(20), "arbitrum").destination_domain, 3);
   assert.equal(exportArgs(10n, "0x" + "ab".repeat(20), "base").destination_domain, 6);
   assert.throws(() => chain("bnb"), /not on CCTP/);
+});
+
+test("fast transfers cap the fee and round it up, never past the amount", () => {
+  const a = burnArgs(5_000_000n, STELLAR_CCTP.forwarder, "base", 2.3);
+  assert.equal(a.minFinalityThreshold, 1000);
+  assert.equal(a.maxFee, 1150n); // 5 USDC x 2.3 bp = 0.00115
+  assert.equal(burnArgs(5_000_000n, STELLAR_CCTP.forwarder).minFinalityThreshold, 2000);
+  assert.equal(burnArgs(5_000_000n, STELLAR_CCTP.forwarder).maxFee, 0n);
+  assert.throws(() => feeCap(1n, 1), /whole transfer/);
 });

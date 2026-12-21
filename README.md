@@ -207,6 +207,20 @@ Base Sepolia, both directions, 5 USDC:
 | Burned on Base Sepolia, recipient the USDC vault | [`0xb0f1865c…`](https://base-sepolia.blockscout.com/tx/0xb0f1865ccc1e4cd27d8664dddb0147e80b63886490d8f4db889894d8dd3ad4de) |
 | Minted and forwarded into the vault on Stellar | [`68226a9d…`](https://stellar.expert/explorer/testnet/tx/68226a9d04584abbeaeed9b559822ae6a5de4555a1f6be33f7b4e84b4587cd06) |
 
+**Fast transfers into Stellar.** Burns on Ethereum, Arbitrum and Base now use Circle's fast mode
+(finality threshold 1000) by default: Circle attests in seconds instead of waiting ~15–20 minutes
+for the EVM chain to finalise. The script reads Circle's current minimum fee and caps `maxFee` at
+that plus 1 basis point, rounded up; Circle charges what it needs up to the cap or refuses the
+transfer. `CCTP_STANDARD=1` keeps the free, slow mode. Transfers out of Stellar are already quick
+(Stellar finalises in about 5 seconds) and free.
+
+| Fast transfer, 5 USDC Ethereum Sepolia → USDC vault | |
+|---|---|
+| Burn on Sepolia (fee cap 0.001 USDC) | [`0xd8e21b91…`](https://sepolia.etherscan.io/tx/0xd8e21b91b694e6c97851fcf27955978c0b735cb369af674dcfd8535888c12752) |
+| Mint into the vault on Stellar | [`99e1e5a1…`](https://stellar.expert/explorer/testnet/tx/99e1e5a183dec3b93b304b9b1a65978960ace61416d93b014ca84735bdbc006b) |
+| Time, burn sent → USDC in the vault | 45 seconds (standard mode took ~15–20 minutes) |
+| Fee Circle charged | 0.0005 USDC (1 basis point) |
+
 ## The dashboard
 
 `web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
@@ -229,7 +243,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 32 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cd agent && npm ci && npm test   # 33 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, council actions
 ```
 
