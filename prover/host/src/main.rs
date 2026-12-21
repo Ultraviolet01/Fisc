@@ -7,7 +7,10 @@
 //! The input JSON is fisc_risk_core::Input with i128 written as strings.
 use anyhow::{bail, Context, Result};
 use fisc_risk_core::{check, Input, Point};
-use fisc_risk_methods::{FISC_RISK_GUEST_ELF, FISC_RISK_GUEST_ID};
+/// The guest program the vaults trust, committed as built (prover/guest.bin):
+/// guest builds are not byte-identical across machines, so every machine proves
+/// this exact program and gets the same image ID.
+const GUEST: &[u8] = include_bytes!("../../guest.bin");
 use risc0_zkvm::{default_prover, sha::Digestible, ExecutorEnv, ProverOpts};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -37,9 +40,12 @@ fn read_input(path: &str) -> Result<Input> {
     })
 }
 
+fn guest_id() -> risc0_zkvm::sha::Digest {
+    risc0_zkvm::compute_image_id(GUEST).expect("prover/guest.bin is a RISC Zero program")
+}
+
 fn image_id_hex() -> String {
-    let words = FISC_RISK_GUEST_ID;
-    hex::encode(words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>())
+    hex::encode(guest_id().as_bytes())
 }
 
 fn main() -> Result<()> {
@@ -62,9 +68,9 @@ fn main() -> Result<()> {
             let env = ExecutorEnv::builder().write(&input)?.build()?;
             let opts = if groth16 { ProverOpts::groth16() } else { ProverOpts::succinct() };
             let t = std::time::Instant::now();
-            let info = default_prover().prove_with_opts(env, FISC_RISK_GUEST_ELF, &opts)?;
+            let info = default_prover().prove_with_opts(env, GUEST, &opts)?;
             let receipt = info.receipt;
-            receipt.verify(FISC_RISK_GUEST_ID)?;
+            receipt.verify(guest_id())?;
             eprintln!("proved in {:.1}s", t.elapsed().as_secs_f64());
             let journal = receipt.journal.bytes.clone();
             let seal = if groth16 {

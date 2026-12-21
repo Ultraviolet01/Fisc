@@ -52,7 +52,7 @@ jobs:
           path: |
             prover/target/release/fisc-prove
             ~/.risc0
-          key: fisc-prover-${{ hashFiles('prover/Cargo.lock', 'prover/core/**', 'prover/guest/**', 'prover/host/**', 'prover/methods/**') }}
+          key: fisc-prover-${{ hashFiles('prover/Cargo.lock', 'prover/guest.bin', 'prover/core/**', 'prover/host/**') }}
       - if: steps.key.outputs.ok == 'yes' && steps.prover-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 40
@@ -60,8 +60,8 @@ jobs:
           curl -sSfL https://risczero.com/install | bash
           export PATH="$HOME/.risc0/bin:$PATH"
           rzup install cargo-risczero 3.2.0
-          rzup install rust 1.97.0
-          cd prover && cargo build --release -p fisc-prove
+          # The guest program is committed (prover/guest.bin), so it is not rebuilt here.
+          cd prover && RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
       - if: steps.key.outputs.ok == 'yes'
         run: |
           want=$(node -p "require('./deployments/testnet-risk.json').image_id")
