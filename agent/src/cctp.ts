@@ -7,6 +7,12 @@
 //
 //   npm run cctp -- burn <amount USDC> <Stellar C… or G… recipient>
 //   npm run cctp -- mint <Sepolia burn tx hash>
+//
+// And back out: the owner withdraws USDC from the vault and burns it on Stellar
+// with Circle's TokenMessengerMinter; Circle attests; anyone receives it on Sepolia.
+//
+//   npm run cctp -- out <amount USDC> <0x… Ethereum recipient>
+//   npm run cctp -- claim <Stellar burn tx hash>
 
 import { Contract, JsonRpcProvider, Wallet, parseUnits } from "ethers";
 import { Keypair, StrKey, contract, rpc } from "@stellar/stellar-sdk";
@@ -19,7 +25,13 @@ export const SEPOLIA = {
   usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
   tokenMessenger: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA", // TokenMessengerV2
 };
-export const STELLAR_CCTP = { domain: 27, forwarder: "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ" };
+export const STELLAR_CCTP = {
+  domain: 27,
+  forwarder: "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+  tokenMessengerMinter: "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+  usdc: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+};
+export const SEPOLIA_MESSAGE_TRANSMITTER = "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275"; // MessageTransmitterV2
 const IRIS = "https://iris-api-sandbox.circle.com";
 
 /** Circle's hook layout: 24 zero bytes, u32 version 0, u32 length, strkey as UTF-8. */
@@ -57,6 +69,75 @@ export function checkBurnArgs(a: ReturnType<typeof burnArgsUnchecked>, recipient
 }
 function burnArgsUnchecked() {
   return { amount: 0n, destinationDomain: 0, mintRecipient: "", burnToken: "", destinationCaller: "", maxFee: 0n, minFinalityThreshold: 0, hookData: "" };
+}
+
+/**
+ * Arguments for deposit_for_burn on Stellar, to an Ethereum address. Stellar
+ * USDC has 7 decimals and CCTP messages 6: Circle burns only down to the sixth,
+ * so we refuse amounts with a seventh digit rather than leave dust behind.
+ * destination_caller is zero, so anyone may relay the message on Ethereum.
+ */
+export function exportArgs(amount7: bigint, evmRecipient: string) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(evmRecipient)) throw new Error(`not an Ethereum address: ${evmRecipient}`);
+  if (amount7 <= 0n) throw new Error("amount must be positive");
+  if (amount7 % 10n !== 0n) throw new Error("Stellar USDC burns only to 6 decimals; drop the 7th");
+  return {
+    amount: amount7,
+    destination_domain: SEPOLIA.domain,
+    mint_recipient: Buffer.concat([Buffer.alloc(12), Buffer.from(evmRecipient.slice(2), "hex")]),
+    burn_token: STELLAR_CCTP.usdc,
+    destination_caller: Buffer.alloc(32),
+    max_fee: 0n,
+    min_finality_threshold: 2000,
+  };
+}
+
+async function attestation(domain: number, txHash: string) {
+  for (let i = 0; i < 180; i++) {
+    const r = await fetch(`${IRIS}/v2/messages/${domain}?transactionHash=${txHash}`);
+    if (r.ok) {
+      const m = (await r.json()).messages?.[0];
+      if (m?.status === "complete") return m as { message: string; attestation: string };
+      if (i % 6 === 0) console.log(`attestation: ${m?.status ?? "not seen yet"}`);
+    }
+    await new Promise((res) => setTimeout(res, 20_000));
+  }
+  throw new Error("no attestation after an hour");
+}
+
+/** The vault's owner takes USDC out of the USDC vault and burns it for an Ethereum address. */
+export async function out(amountUsdc: string, evmRecipient: string, ownerSecret: string, vaultId: string) {
+  const owner = Keypair.fromSecret(ownerSecret);
+  const amount = BigInt(Math.round(Number(amountUsdc) * 1e6)) * 10n;
+  const a = exportArgs(amount, evmRecipient);
+  const s = contract.basicNodeSigner(owner, TESTNET.networkPassphrase);
+  const opts = { rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: owner.publicKey(), signTransaction: s.signTransaction };
+  const vault: any = await contract.Client.from({ contractId: vaultId, ...opts });
+  if (!process.env.CCTP_SKIP_WITHDRAW) {
+    const w = await (await vault.withdraw({ to: owner.publicKey(), amount })).signAndSend();
+    console.log(`withdraw ${w.sendTransactionResponse?.hash}`);
+  }
+  // Circle's contract pulls the USDC with an allowance, as on Ethereum.
+  const usdc: any = await contract.Client.from({ contractId: STELLAR_CCTP.usdc, ...opts });
+  const ledger = (await new rpc.Server(TESTNET.rpcUrl).getLatestLedger()).sequence;
+  const ap = await (await usdc.approve({ from: owner.publicKey(), spender: STELLAR_CCTP.tokenMessengerMinter, amount, expiration_ledger: ledger + 1000 })).signAndSend();
+  console.log(`approve ${ap.sendTransactionResponse?.hash}`);
+  const tmm: any = await contract.Client.from({ contractId: STELLAR_CCTP.tokenMessengerMinter, ...opts });
+  const b = await (await tmm.deposit_for_burn({ caller: owner.publicKey(), ...a })).signAndSend();
+  const hash = b.sendTransactionResponse?.hash as string;
+  console.log(`burn ${hash} https://stellar.expert/explorer/testnet/tx/${hash}`);
+  return hash;
+}
+
+/** Wait for Circle's attestation of a Stellar burn, then receive the USDC on Sepolia. */
+export async function claim(stellarTx: string) {
+  const msg = await attestation(STELLAR_CCTP.domain, stellarTx);
+  const wallet = new Wallet(evmKey(), new JsonRpcProvider(SEPOLIA.rpc));
+  const mt = new Contract(SEPOLIA_MESSAGE_TRANSMITTER, ["function receiveMessage(bytes,bytes) returns (bool)"], wallet);
+  const tx = await mt.receiveMessage(msg.message, msg.attestation);
+  console.log(`receive ${tx.hash} https://sepolia.etherscan.io/tx/${tx.hash}`);
+  await tx.wait();
+  return tx.hash as string;
 }
 
 function evmKey(): string {
@@ -110,5 +191,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const [cmd, a, b] = process.argv.slice(2);
   if (cmd === "burn") await burn(a, b);
   else if (cmd === "mint") await mint(a, process.env.FEE_PAYER_SECRET!);
-  else console.log("cctp burn <amount> <recipient> | cctp mint <burn tx>");
+  else if (cmd === "out") {
+    const v = JSON.parse(readFileSync(new URL("../../deployments/testnet-usdc.json", import.meta.url), "utf8")).vault;
+    await out(a, b, process.env.FEE_PAYER_SECRET!, v);
+  } else if (cmd === "claim") await claim(a);
+  else console.log("cctp burn <amount> <recipient> | mint <burn tx> | out <amount> <0x…> | claim <Stellar burn tx>");
 }

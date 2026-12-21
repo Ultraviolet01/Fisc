@@ -153,7 +153,7 @@ Blend adapter as its savings, and handed to the council (proposal #9: [`c3616469
 1,020.0004012; the agent took half back [`a431c6c0…`](https://stellar.expert/explorer/testnet/tx/a431c6c013e147c9df194711d472093b3f7404a96cc7010a3f4569d21d80cf83).
 The fixed-rate `contracts/savings` stays only as a local stand-in for tests.
 
-### Cross-chain: USDC from Ethereum into the vault
+### Cross-chain: USDC between Ethereum and the vault, both ways
 
 Circle's CCTP moves USDC between chains by burning it on one and minting it on the other. [`agent/src/cctp.ts`](agent/src/cctp.ts) brings USDC from Ethereum Sepolia straight into the USDC vault: it burns on Sepolia with `depositForBurnWithHook`, waits for Circle's attestation, then calls Circle's `CctpForwarder` on Stellar, which mints and forwards to the vault in one call. Circle warns that a burn to Stellar must name the forwarder as both `mintRecipient` and `destinationCaller`, or the USDC is stuck for good; the script refuses any other setting, and 3 tests check the hook layout and the refusal.
 
@@ -167,6 +167,22 @@ Run on testnet twice, 2 USDC first, then 18:
 | Burn 18 USDC on Ethereum Sepolia | [`0x5accc5ee…`](https://sepolia.etherscan.io/tx/0x5accc5eef0096a5d64078db8866debf63253295a209189c7d3700ea38a5a004f) |
 | Mint and forward on Stellar | [`b89931c3…`](https://stellar.expert/explorer/testnet/tx/b89931c35f382f4b41be55f67110d1a1367e2317f6dbd5d83d60da80d65bd563) |
 | Vault balance | 14 → 32 USDC |
+
+**And back out, Stellar → Ethereum.** `npm run cctp -- out <amount> <0x…>` has the vault's owner
+withdraw USDC, approve Circle's `TokenMessengerMinter` (`CDNG7HXA…RTHP`), and call
+`deposit_for_burn` for an Ethereum address; `npm run cctp -- claim <Stellar tx>` waits for Circle's
+attestation and calls `receiveMessage` on Sepolia. Stellar USDC has 7 decimals and CCTP 6, so the
+script refuses amounts with a 7th decimal instead of leaving dust (a test checks this).
+
+| Step | Transaction |
+|---|---|
+| Owner withdraws 5 USDC from the USDC vault | [`3dff1b68…`](https://stellar.expert/explorer/testnet/tx/3dff1b68b0ca0da4d2197a5b168fbb613960c8f190effa5d7ec8e2ef21b5a0ae) |
+| Approve Circle's contract to pull it | [`56aee62b…`](https://stellar.expert/explorer/testnet/tx/56aee62b381d9c4980afbeda63090d5e904ce1a64813b337b6772993c9aa2c12) |
+| Burn on Stellar for `0x2351…92AF` on Sepolia | [`393a4d78…`](https://stellar.expert/explorer/testnet/tx/393a4d78145e109428bbe9865b4f0758afed06c701440d477eca96aa4f856d2f) |
+| Circle attests; received on Sepolia | [`0x42353d94…`](https://sepolia.etherscan.io/tx/0x42353d944e894ee01a9c687531d14db4bb27137bf403291d7dcc859e6631ba5d) |
+| Sepolia wallet USDC | 0 → 5 |
+
+Moving USDC out is an owner action, not the agent's: the agent cannot send money off Stellar.
 
 ## The dashboard
 
@@ -190,7 +206,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 30 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cd agent && npm ci && npm test   # 31 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, council actions
 ```
 
