@@ -181,7 +181,7 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
           </div>
           <div>
             <span>Currency</span>
-            <span>USDC on Stellar testnet (the Blend pool's USDC, so savings can earn)</span>
+            <span>Circle's USDC on Stellar testnet</span>
           </div>
           <div>
             <span>Code</span>
@@ -429,7 +429,7 @@ export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaul
             </button>
           </span>
           <span className="hint">
-            Token <span className="mono">{short(token)}</span>, the Blend testnet pool's USDC.
+            Token <span className="mono">{short(token)}</span>, Circle's USDC on Stellar testnet.
           </span>
         </label>
         {signer ? (

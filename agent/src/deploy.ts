@@ -1,7 +1,10 @@
 // Deploy a complete Fisc demo to Stellar testnet with the JavaScript SDK:
-// the vault, holding Blend's testnet USDC, five bills that exercise every rule,
-// and Blend's live lending pool as the place spare cash goes.
-// Fund the fee payer first: `npm run blend-faucet -- 12` (12,000 USDC).
+// the vault, holding Circle's testnet USDC, and five bills that exercise every rule.
+// Bills are paid in Circle USDC. Lending idle cash on Blend runs on a separate vault
+// in Blend's test USDC (`npm run deploy-blend`), because Blend's testnet pool lends
+// only its own test token.
+// Fund the fee payer first: `npm run fee-payer` prints its address; send it Circle
+// testnet USDC from https://faucet.circle.com (Stellar testnet), at least 20.
 // Build the contract first: `stellar contract build` at the repository root.
 //
 // Keys come from the stellar CLI identities fisc-owner, fisc-agent, ... when
@@ -27,6 +30,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { TESTNET } from "./vault.ts";
+
+const CIRCLE_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+// The Blend-USDC vault that lends idle cash on Blend's pool; the dashboard shows it beside the bills vault.
+const LENDING_VAULT = process.env.FISC_LENDING_VAULT ?? "CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
@@ -121,12 +128,16 @@ const pk = (n: (typeof names)[number]) => k[n].publicKey();
 ownerIsMultisig = ((await horizon.loadAccount(pk("owner"))).thresholds.med_threshold ?? 0) > 1;
 console.log(`owner ${pk("owner")}\nagent ${pk("agent")}\nguardian ${pk("guardian")}`);
 
-// The dollar is the USDC Blend's testnet pool lends (Blend's own test asset).
-const cusd = new Asset("USDC", "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56");
+// The dollar is Circle's USDC on Stellar testnet.
+const cusd = new Asset("USDC", CIRCLE_ISSUER);
 const token = cusd.contractId(TESTNET.networkPassphrase);
-const BLEND_POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
-const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET!);
-const FUND = 12_000n;
+if (!process.env.FEE_PAYER_SECRET) throw new Error("No fee payer: run `npm run fee-payer` first, then send it Circle testnet USDC");
+const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET);
+// Amounts in cents: the faucet gives small sums, so the demo company is small.
+const c = (cents: number) => (BigInt(cents) * D) / 100n;
+const FUND = c(Number(process.env.FUND_USDC ?? "20") * 100);
+const payerHas = BigInt(Math.round(Number(((await horizon.loadAccount(payer.publicKey())).balances.find((b: any) => b.asset_code === "USDC" && b.asset_issuer === CIRCLE_ISSUER) as any)?.balance ?? "0") * 1e7));
+if (payerHas < FUND) throw new Error(`The fee payer ${payer.publicKey()} holds ${Number(payerHas) / 1e7} Circle USDC; it needs ${Number(FUND) / 1e7}. Send it some from https://faucet.circle.com (Stellar testnet).`);
 for (const n of ["northwind", "atlas", "harbor", "fraud", "owner"] as const) {
   if (!(await hasTrust(pk(n), cusd))) await submit(k[n], Operation.changeTrust({ asset: cusd }));
 }
@@ -138,7 +149,7 @@ const up = await submit(k.owner, Operation.uploadContractWasm({ wasm }));
 const wasmHash = createHash("sha256").update(wasm).digest();
 // The agent's key works for 90 days; the owner renews it with set_agent.
 const agentExpires = BigInt(Math.floor(Date.now() / 1000)) + 90n * 24n * 3600n;
-const policy = { per_payment_cap: 2_000n * D, daily_cap: 3_000n * D, cash_buffer: 5_000n * D };
+const policy = { per_payment_cap: c(500), daily_cap: c(800), cash_buffer: c(300) };
 const created = await submit(
   k.owner,
   Operation.createCustomContract({
@@ -158,10 +169,10 @@ const created = await submit(
 const vault = scValToNative(created.result!) as string;
 console.log(`vault ${vault}  (upload ${up.hash}, create ${created.hash})`);
 
-// Fund it from the fee payer's Blend USDC.
+// Fund it from the fee payer's Circle USDC.
 const sac = await client(token, payer);
-const mint = await send(sac.transfer({ from: payer.publicKey(), to: vault, amount: FUND * D }));
-console.log(`sent ${FUND} USDC to the vault: ${mint.hash}`);
+const mint = await send(sac.transfer({ from: payer.publicKey(), to: vault, amount: FUND }));
+console.log(`sent ${Number(FUND) / 1e7} USDC to the vault: ${mint.hash}`);
 
 // Approve the real payees and list the demo bills.
 const owner = await client(vault, k.owner);
@@ -174,11 +185,11 @@ txs.approve_atlas = (await send(owner.set_payee({ payee: pk("atlas"), status: 1 
 // list (the owner imported it), but the agent alone cannot pay an unapproved payee.
 
 const bills: [string, string, bigint, bigint, bigint, string][] = [
-  ["routine", pk("northwind"), 1_240n * D, MONTH, now, "Northwind Hosting monthly"],
-  ["over_cap", pk("atlas"), 2_600n * D, MONTH, now, "Atlas Cloud annual support"],
-  ["new_payee", pk("harbor"), 900n * D, 0n, now, "Harbor Office Lease January"],
-  ["lookalike", pk("fraud"), 1_240n * D, 0n, now, "Northw1nd Hosting new bank details"],
-  ["not_due", pk("northwind"), 300n * D, 0n, now + MONTH, "Northwind domain renewal"],
+  ["routine", pk("northwind"), c(240), MONTH, now, "Northwind Hosting monthly"],
+  ["over_cap", pk("atlas"), c(600), MONTH, now, "Atlas Cloud annual support"],
+  ["new_payee", pk("harbor"), c(180), 0n, now, "Harbor Office Lease January"],
+  ["lookalike", pk("fraud"), c(240), 0n, now, "Northw1nd Hosting new bank details"],
+  ["not_due", pk("northwind"), c(60), 0n, now + MONTH, "Northwind domain renewal"],
 ];
 const billIds: Record<string, number> = {};
 for (const [label, payee, amount, period, first_due, memo] of bills) {
@@ -188,23 +199,8 @@ for (const [label, payee, amount, period, first_due, memo] of bills) {
 }
 console.log("bills", billIds);
 
-// Spare cash goes to Blend's live pool through contracts/blend-adapter. Only
-// targets the owner allows can take the vault's money.
-const swasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_blend_adapter.wasm`);
-txs.savings_upload = (await submit(k.owner, Operation.uploadContractWasm({ wasm: swasm }))).hash;
-const savingsCreated = await submit(
-  k.owner,
-  Operation.createCustomContract({
-    address: new Address(pk("owner")),
-    wasmHash: createHash("sha256").update(swasm).digest(),
-    salt: randomBytes(32),
-    constructorArgs: [nativeToScVal(BLEND_POOL, { type: "address" }), nativeToScVal(token, { type: "address" })],
-  }),
-);
-const savings = scValToNative(savingsCreated.result!) as string;
-txs.savings_create = savingsCreated.hash;
-txs.allow_savings = (await send(owner.set_target({ target: savings, allowed: true }))).hash;
-console.log(`savings ${savings}`);
+// No savings target here: Blend's testnet pool does not take Circle USDC, so idle
+// cash is lent from the separate Blend-USDC vault (`npm run deploy-blend`).
 
 // Make the owner a 2-of-3 Stellar multisig account: the owner key, a
 // co-founder and an accountant each weigh 1, and every owner action in the
@@ -229,13 +225,14 @@ const setEnv = (name: string, value: string) => {
   else envLines.push(`${name}=${value}`);
 };
 setEnv("FISC_VAULT", vault);
-setEnv("FISC_SAVINGS", savings);
+const fi = envLines.findIndex((l) => l.startsWith("FISC_SAVINGS="));
+if (fi >= 0) envLines.splice(fi, 1);
 setEnv("AGENT_SECRET", k.agent.secret());
 setEnv("GUARDIAN_SECRET", k.guardian.secret());
 setEnv("OWNER_SECRET", k.owner.secret());
 setEnv("OWNER_COSIGNERS", `${k.owner.secret()},${k.cofounder.secret()}`);
 writeFileSync(ENVFILE, envLines.filter((l, i) => l || i < envLines.length - 1).join("\n") + "\n");
-console.log("wrote the vault, savings and keys to agent/.env");
+console.log("wrote the vault and keys to agent/.env");
 
 mkdirSync(`${root}deployments`, { recursive: true });
 writeFileSync(
@@ -248,13 +245,12 @@ writeFileSync(
       start_ledger: created.ledger, // the dashboard reads the vault's events from here
       token,
       asset: `USDC:${cusd.issuer}`,
-      blend_pool: BLEND_POOL,
-      savings_kind: "Blend adapter",
+      // Idle cash is lent on Blend from this separate vault in Blend's test USDC.
+      lending_vault: LENDING_VAULT,
       owner: pk("owner"),
       agent: pk("agent"),
       guardian: pk("guardian"),
       agent_expires: Number(agentExpires),
-      savings,
       owner_signers: { threshold: 2, keys: [pk("owner"), pk("cofounder"), pk("accountant")] },
       payees: { northwind: pk("northwind"), atlas: pk("atlas"), harbor: pk("harbor"), fraud: pk("fraud") },
       bills: billIds,

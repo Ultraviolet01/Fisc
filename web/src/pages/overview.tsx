@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { cashFlows } from "../chain";
+import { LendingCard } from "./lending";
 import { Check, Ledger } from "../icons";
 import { useSlider } from "../site";
-import { balanceSamples, checkLabel, dueText, fmt } from "../model";
-import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEvent, invested, proposalStatus, usd, who } from "./shared";
+import { balanceSamples, checkLabel, dueText, fmt, paidByAgent } from "../model";
+import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEvent, invested, proposalStatus, tokenName, usd, who } from "./shared";
 
 export function Overview(p: PageProps) {
   const s = p.snap;
@@ -58,7 +59,7 @@ export function Overview(p: PageProps) {
           <Amount raw={s.balance + invested(s)} />
           <div className="legend-row">
             <span className="muted small">
-              {usd(s.balance)} in the vault{invested(s) > 0n ? ` · ${usd(invested(s))} lent on Blend` : ""}
+              {usd(s.balance)} in the vault{invested(s) > 0n ? ` · ${usd(invested(s))} lent on Blend` : ""} · {tokenName(s.token)}
             </span>
             <span className="legend">
               <i className="lg-line" />
@@ -96,7 +97,7 @@ export function Overview(p: PageProps) {
 
       <div className="wallet-row">
         <VaultCard p={p} />
-        <SavingsCard p={p} />
+        <LendingCard p={p} />
       </div>
 
       <div className="ov-bottom">
@@ -134,27 +135,6 @@ function Step(props: { done: boolean; title: string; note: string; mono?: boolea
   );
 }
 
-function SavingsCard({ p }: { p: PageProps }) {
-  const s = p.snap;
-  const lent = invested(s);
-  const target = s.positions[0]?.[0];
-  return (
-    <section className="card card-pad add-wallet">
-      <b>Yield · Blend lending pool</b>
-      <span className="num">{lent > 0n ? `${amt(lent)} lent, interest included` : "Nothing lent right now"}</span>
-      <span className="muted small">
-        Fisc lends only spare cash: what is above your buffer and the next 14 days of bills ({amt(s.spare)} spare now). It comes back to this vault, and
-        the agent recalls it when bills need it.
-      </span>
-      {p.canAct && lent > 0n && target && (
-        <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={!!p.busy} onClick={() => p.send("Bring savings back", "recall", { caller: s.owner, target, amount: lent })}>
-          Bring it all back to the vault
-        </button>
-      )}
-    </section>
-  );
-}
-
 function Decisions({ p }: { p: PageProps }) {
   const s = p.snap;
   if (p.events === null) return <div className="empty">Reading the vault's history from Stellar…</div>;
@@ -175,7 +155,9 @@ function Decisions({ p }: { p: PageProps }) {
             </div>
             <span className="dec-reason">
               {e.kind === "paid"
-                ? "Listed bill, due, approved payee, inside the caps and the buffer"
+                ? paidByAgent(e.topic)
+                  ? "Listed bill, due, approved payee, inside the caps and the buffer"
+                  : "Approved by the owners, so the caps and the buffer did not apply"
                 : e.kind === "invest"
                   ? "Spare cash only: above the buffer and 14 days of bills"
                   : e.kind === "recall"

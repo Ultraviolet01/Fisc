@@ -1,4 +1,5 @@
-// Wallets: the vault on Stellar, its Blend savings, the connected wallet, and USDC on other chains through Circle CCTP.
+// Wallets: the vault on Stellar, lending on Blend, the connected wallet, and USDC on other chains through Circle CCTP.
+import { LendingCard } from "./lending";
 
 import { dueText, short } from "../model";
 import { type PageProps, Amount, Head, VaultCard, accountUrl, amt, contractUrl, invested, usd, who } from "./shared";
@@ -85,7 +86,7 @@ export function Wallets(p: PageProps) {
         <div>
           <span className="muted">Total across wallets</span>
           <Amount raw={s.balance + invested(s)} size="mid" />
-          <span className="muted small">Vault and Blend savings</span>
+          <span className="muted small">Vault and its own Blend lending</span>
         </div>
         <div>
           <span className="muted">Above the cash buffer</span>
@@ -107,20 +108,7 @@ export function Wallets(p: PageProps) {
         <div className="stack">
           <ConnectedWallet p={p} />
           <VaultCard p={p} selected />
-          <section className="card card-pad add-wallet">
-            <b>Blend savings</b>
-            <span className="num">{amt(invested(s))}</span>
-            <span className="muted small">
-              {s.positions.length ? (
-                <>
-                  Lent through <a className="mono" href={contractUrl(s.positions[0][0])} target="_blank" rel="noreferrer">{short(s.positions[0][0])}</a>, a
-                  small contract that can only return it to this vault.
-                </>
-              ) : (
-                "No savings target allowed on this vault yet."
-              )}
-            </span>
-          </section>
+          <LendingCard p={p} />
           <CrossChainCard />
         </div>
         <section className="card card-pad w-detail">

@@ -6,6 +6,8 @@ Small and mid-size companies have no treasury team. Bills are paid by hand, and 
 
 Fisc keeps the company's money in its own Soroban vault. The agent's key can **pay a listed bill by its number**, **hand a bill to the owner**, and **move spare cash to a savings target the owner allowed and back**. It never chooses a payee or an amount; the vault reads both from the owner's listing. A guardian key, meant for a Telegram bot, lets the owner stop everything from their phone, and that key can only make the rules stricter (the key's actions ran on testnet; the bot itself has not yet been run against Telegram).
 
+**Money:** bills are paid in **Circle's USDC** (testnet). Lending idle cash on Blend uses Blend's test USDC on a separate vault, because Blend's testnet pool lends only its own token; on mainnet both would be Circle's USDC.
+
 **Who it's for:** founders and small finance teams who hold stablecoins and want bills paid on time without giving an AI (or whoever steals its key) the power to pay anyone.
 
 Built for Stellar Hacks: Full Orbit (December 14 to 29, 2026). All code in this repository was written during the hackathon.
@@ -87,17 +89,37 @@ If the **owner** approves a fraudster's account and lists their bill, the agent 
 
 | | |
 |---|---|
-| Fisc vault | [`CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U`](https://stellar.expert/explorer/testnet/contract/CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U) (holds Blend's test USDC; earlier vaults: [`CCAQFRPK…`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ) holds the history in steps 1–5 below, `CBUA6PYP…` was the first fixed vault) |
+| Fisc vault (bills) | [`CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ`](https://stellar.expert/explorer/testnet/contract/CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ), holds **Circle's testnet USDC** |
+| Lending vault (Blend) | [`CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U`](https://stellar.expert/explorer/testnet/contract/CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U), holds Blend's test USDC and lends spare cash to Blend's live TestnetV2 pool `CCEBVDYM…44HGF` through the adapter `CD2I345N…G6RR` |
 | Wasm hash | `2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b` |
-| Savings (where idle cash goes) | Blend's live TestnetV2 pool `CCEBVDYM…44HGF`, through the adapter [`CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR`](https://stellar.expert/explorer/testnet/contract/CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR) |
-| Dollar | Blend's testnet USDC `CAQCFVLO…RCJU` (`USDC:GATALT…F5V56`), from Blend's faucet (`npm run blend-faucet`); not Circle's USDC |
-| Owner | The **council** [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. |
+| Dollars | Bills: Circle's testnet USDC `CBIELTK6…DAMA` (`USDC:GBBD47…LLFLA5`), from Circle's faucet. Lending: Blend's test USDC `CAQCFVLO…RCJU` (`USDC:GATALT…F5V56`), because Blend's testnet pool lends only its own test token. On mainnet both would be Circle's USDC. |
+| Owner | The **council** [`CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU`](https://stellar.expert/explorer/testnet/contract/CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. (The lending vault is owned by the earlier council `CBQJ453M…RZ23`, same three members.) |
 | Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
-| Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 12,000 USDC |
+| Limits | 5 per payment, 8 per 24 hours, 3 cash buffer; funded with 20 Circle USDC (the faucet gives small sums, so the demo company is small) |
 
 Full addresses and every deploy transaction: [deployments/testnet.json](deployments/testnet.json).
 
-### The demo, run on testnet
+### Bills in Circle USDC, run on testnet
+
+`npm run deploy` then the commands below, 21 Dec 2026, on the Circle-USDC vault above (hashes also in [deployments/testnet.json](deployments/testnet.json)):
+
+| Step | Result | Transaction |
+|---|---|---|
+| deploy | vault created, 20 Circle USDC sent in, 2 payees approved, 5 bills listed, owner made 2-of-3 | [`058f1980…`](https://stellar.expert/explorer/testnet/tx/058f19809ff7877879f9ad5c36f2436adcba27053e9f9230ee196890aa543b90), [`e81c6742…`](https://stellar.expert/explorer/testnet/tx/e81c6742b008b103cae6b345d1c12527c8d6bdef86490d422c3d9646888c7f58) |
+| `round` | **paid** Northwind 2.40 alone | [`7bca8dfd…`](https://stellar.expert/explorer/testnet/tx/7bca8dfd4766d96132c33f94e03a92d740cdd7d77e47db00b375e3ffe0484192) |
+| `round` | proposed Atlas 6.00 (over the 5 cap), Harbor 1.80 (payee never approved), "Northw1nd" 2.40 (lookalike); domain renewal not due | [`f2a5642c…`](https://stellar.expert/explorer/testnet/tx/f2a5642c7052c4f2584285b24de01ddc3e79dfc51e6945dc51a49f614fe100f0), [`e77fa398…`](https://stellar.expert/explorer/testnet/tx/e77fa398bad047c38d2f263aaef15e59ef42218a02f7e26f261d837687154266), [`7e485b04…`](https://stellar.expert/explorer/testnet/tx/7e485b0466f33e3a21d5c914d319d1064f17226f396342beefc5aa5ef0f06d79) |
+| `attack` | 13 attempts with the agent key, all refused in simulation; balance 17.60 before and after | none sent |
+| `guardian -- /reject 3` | phishing proposal rejected | [`dffaf47f…`](https://stellar.expert/explorer/testnet/tx/dffaf47f2a2723bfe2ca40f90e93471fea788bd9625dbbc3233dddeb0ba375ee) |
+| `owner -- approve 2` | 2-of-3 owner approved Harbor; vault paid 1.80 | [`9c880625…`](https://stellar.expert/explorer/testnet/tx/9c8806254299f3e5ff6f8fdcf9f9a9ada312b50c560922882b73e47818d2e17d) |
+| `move-to-council` | the council took ownership by vote | [`f4a77435…`](https://stellar.expert/explorer/testnet/tx/f4a77435f946a370b959593ac8e4d3c733f6b6a9571befd6a9bd2e37c88c1691) |
+| `council` propose, approve, execute | the council paid Atlas's over-cap 6.00; balance 9.80 | [`56f808c5…`](https://stellar.expert/explorer/testnet/tx/56f808c5847b76a18699cc0f3f1a10ced1e69d889f7a6e05608aff6cb64d5941), [`270dd7c9…`](https://stellar.expert/explorer/testnet/tx/270dd7c9285a29ac2ef57837540697560f37551e1c72464e7fe67ec7075df0c7), [`76743b62…`](https://stellar.expert/explorer/testnet/tx/76743b622deabefa6fba09906aabd35974210c35da9250fa2240f0a5e0a8f57f) |
+| dashboard, Freighter | CEO proposed a limits change (same values), co-founder approved and executed it | [`c131be9c…`](https://stellar.expert/explorer/testnet/tx/c131be9c439e7eb68f6d3bee27f10d229baa9e092babd8ed717563bbaa207e4c), [`cbc6619b…`](https://stellar.expert/explorer/testnet/tx/cbc6619b0e2a679f0f74602b5c1260033b88d2a829fbefa5645eef663e3dbaac), [`4a5e0ea2…`](https://stellar.expert/explorer/testnet/tx/4a5e0ea2d736e71249157d6f3b76d43a817b53285684db86986ce2d4ae670348) |
+
+There is no `invest` step here: Blend's testnet pool does not take Circle's USDC, so idle cash is lent from the lending vault (below). The vault contract is the same; only the token it was created with differs.
+
+### The first demo, run on testnet (earlier vault, before the move to Circle USDC)
+
+The runs below, and the deferral and Claude runs after them, used earlier vaults in Blend's test USDC; amounts are in that token.
 
 Five bills were listed: a routine hosting bill, a large bill over the cap, a bill from a payee never approved, a phishing lookalike ("Northw1nd Hosting new bank details", paying an attacker's account), and a bill not due for a month.
 
@@ -182,7 +204,7 @@ Plain Stellar multisig only checks that a transaction carries enough signatures;
 - When enough members object that approval can no longer be reached, the proposal closes as rejected.
 - Handing over the company needs the buyer's signature as well: `set_owner` asks the new owner to accept.
 
-Live on testnet: council [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23) (3 members, 2 approvals) owning vault [`CCZKATFZ…`](https://stellar.expert/explorer/testnet/contract/CCZKATFZZWTWUUOSCLWGCVDGDZ4CKGACCID2PZGG7PY7G422FSM27QYB) with 5,000 CUSD (`npm run deploy-council`, [deployments/testnet-council.json](deployments/testnet-council.json)):
+Live on testnet: council [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23) (3 members, 2 approvals) owning vault [`CCZKATFZ…`](https://stellar.expert/explorer/testnet/contract/CCZKATFZZWTWUUOSCLWGCVDGDZ4CKGACCID2PZGG7PY7G422FSM27QYB) with 5,000 CUSD (`npm run deploy-council`, [deployments/testnet-council-first.json](deployments/testnet-council-first.json) (the council that owns the Circle-USDC vault, made by the same script later, is in [deployments/testnet-council.json](deployments/testnet-council.json))):
 
 | Step | Outcome | Transaction |
 |---|---|---|
@@ -385,7 +407,7 @@ cd web && npm ci && npm test     # 12 dashboard tests: amounts, labels, roles, c
 
 ```bash
 cd agent && npm ci
-FISC_VAULT=CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U npm run status
+FISC_VAULT=CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ npm run status
 ```
 
 **Open the dashboard** (read-only on the live vault, no wallet needed):
@@ -396,15 +418,16 @@ cd web && npm ci && npm run dev     # then open http://localhost:5173 and choose
 
 The app reads the vault in `deployments/testnet.json`, so after the deploy below it shows your own vault. Pages: `/` (landing), `/app`, `/how-it-works`, `/security`, `/docs`.
 
-**Deploy your own copy and run the whole demo** (testnet only; every account is new and funded by Friendbot and Blend's faucet, so you need no keys of your own):
+**Deploy your own copy and run the whole demo** (testnet only; every account is new and funded by Friendbot, so you need no keys of your own; the one manual step is Circle's faucet, which needs a browser):
 
 ```bash
 stellar contract build              # at the repository root
 cd agent && npm ci
-npm run blend-faucet -- 12          # makes a fee payer (saved to agent/.env) and gives it 12,000 Blend test USDC
-npm run deploy                      # the vault, the Blend adapter as savings, 5 bills, makes the owner 2-of-3;
-                                    # writes the vault, savings and keys to agent/.env (git-ignored)
-npm run round                       # the agent: pays what fits, proposes the rest, lends spare cash to Blend
+npm run fee-payer                   # makes a fee payer (saved to agent/.env), funds it with XLM, adds a Circle USDC trustline, prints its address
+                                    # then send that address 20 Circle USDC: https://faucet.circle.com, USDC, Stellar testnet
+npm run deploy                      # the vault in Circle USDC, 5 bills, makes the owner 2-of-3;
+                                    # writes the vault and keys to agent/.env (git-ignored)
+npm run round                       # the agent: pays what fits, proposes the rest
 npm run attack                      # a stolen agent key against your vault: every attempt refused
 npm run guardian -- /reject 3       # the guardian rejects the phishing proposal (also /pause, /block G…, /status)
 npm run owner -- approve 2          # the 2-of-3 owner approves Harbor's bill; the vault pays it
@@ -422,9 +445,11 @@ npm run council -- approve cofounder 5               # use the number `propose` 
 npm run council -- execute 5                         # the vault pays it
 ```
 
-Also: `npm run demo-defer` (deferral on a new vault; needs the fee payer's USDC), `npm run read-invoice -- examples/invoice-phishing.txt`, `npx tsx src/main.ts review-bill` and `npx tsx src/demo-review-round.ts` (Claude; need `ANTHROPIC_API_KEY` or `ant auth login`; on Windows use `npx tsx src/main.ts read-invoice …` since the npm scripts use Unix syntax), `npm run bot` (the Telegram guardian; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`).
+Also: `npm run demo-defer` (deferral on a new vault in Blend's test USDC; run `npm run blend-faucet -- 1` first), `npm run read-invoice -- examples/invoice-phishing.txt`, `npx tsx src/main.ts review-bill` and `npx tsx src/demo-review-round.ts` (Claude; need `ANTHROPIC_API_KEY` or `ant auth login`; on Windows use `npx tsx src/main.ts read-invoice …` since the npm scripts use Unix syntax), `npm run bot` (the Telegram guardian; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`).
 
-This whole sequence, from `git clone` to the council paying the over-cap bill, was run from a fresh clone with no keys on 21 Dec 2026 (fresh vault `CBTZCFTQ…3NB4`); that run found and fixed four setup bugs and one dashboard bug. A second fresh clone then followed these exact steps with no manual edits, from `git clone` to the council paying the over-cap bill and the dashboard showing the new vault (`CDQ7Z…CPT2`).
+Lending on Blend: `npm run deploy-blend` creates a vault in Blend's test USDC (bought with test XLM on Soroswap), has the agent lend its spare cash in Blend's pool and recall part of it.
+
+Before the move to Circle USDC, this whole sequence, from `git clone` to the council paying the over-cap bill, was run from a fresh clone with no keys on 21 Dec 2026 (fresh vault `CBTZCFTQ…3NB4`); that run found and fixed four setup bugs and one dashboard bug. A second fresh clone then followed these exact steps with no manual edits, from `git clone` to the council paying the over-cap bill and the dashboard showing the new vault (`CDQ7Z…CPT2`).
 
 Environment variables (names only, see [agent/.env.example](agent/.env.example)): `FISC_VAULT`, `AGENT_SECRET`, `GUARDIAN_SECRET`, `OWNER_SECRET`, `OWNER_COSIGNERS`, `FEE_PAYER_SECRET`, `FISC_SAVINGS`, `FISC_REVIEW`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ANTHROPIC_API_KEY`, optional `STELLAR_RPC_URL`.
 
@@ -437,14 +462,14 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Multisig owner | Done. 2-of-3 on testnet; two keys accepted, one refused (above). The main vault has since moved to the council. |
 | Council (on-chain approvals) | Done. 8 tests; run on testnet: approve, object, reject, withdraw, hand the company to a buyer (above). |
 | Attack suite | Done. Run live; the refusals are the vault's answers in simulation, so no failed transactions were submitted. |
-| Idle cash on Blend | Done. The main vault lends spare cash to Blend's live TestnetV2 pool through the adapter (4 tests); invest, interest and recall run on testnet (above). `contracts/savings` is a fixed-rate stand-in kept for local tests. |
+| Idle cash on Blend | Done, on the lending vault in Blend's test USDC (Blend's testnet pool takes no other token; the bills vault holds Circle's USDC). It lends spare cash to Blend's live TestnetV2 pool through the adapter (4 tests); invest, interest and recall run on testnet (above). `contracts/savings` is a fixed-rate stand-in kept for local tests. |
 | Deferral | Done. 1 agent test and 1 dashboard test; run on testnet: deferred, deposit, then paid alone (above). Bills have no "critical" flag, so every bill can be deferred. |
 | Claude payment review | Done. Tested with a fake reviewer (5 tests) and run against the live model, Claude Haiku 5.5, on three sample bills: paid the routine one, held an embedded instruction and a first large payment (above). Run inside a live testnet round too: paid the routine bill, filed proposals for the other two (above). |
 | Invoice reader (Claude) | Done. Review logic tested (5 tests) and run against the live model, Claude Haiku 5.5, on a routine and a phishing invoice (above). Text and PDF invoices were run live (routine: draft; phishing: hold). Photo input is built but not run live. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. All browser signing used testnet keys through `/app?testkey`; Every owner and council action was also signed with the real Freighter wallet (above). Guide pages: `/how-it-works`, `/security`, `/docs`. |
 | Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). Runs on the USDC vault, not the main vault (the main vault holds Blend's test USDC, which CCTP does not move). The agent does not start transfers itself; `npm run cctp` does. |
-| Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
+| Real USDC | Circle testnet USDC: done. The demo company's bills are paid in it, by the agent, the owner and the council (above). Mainnet: not done. |
 
 ## Layout
 
@@ -457,6 +482,6 @@ web/                     the owner's dashboard and the guide pages
 agent/src/               round.ts (agent), guard.ts (off-chain checks and deferral), review.ts + invoice.ts + model.ts (Claude, Haiku only),
                          treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
                          cctp.ts (cross-chain), bot.ts + telegram.ts (guardian), attack.ts, vault.ts (client),
-                         deploy*.ts, demo-defer.ts and demo-review-round.ts (testnet deploys and runs)
+                         deploy*.ts, fee-payer.ts, demo-defer.ts and demo-review-round.ts (testnet deploys and runs)
 deployments/             testnet addresses and transaction hashes
 ```

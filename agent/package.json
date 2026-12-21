@@ -22,7 +22,8 @@
     "council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/council-cli.ts",
     "demo-defer": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/demo-defer.ts",
     "deploy-blend": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-blend.ts",
-    "blend-faucet": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/blend-faucet.ts"
+    "blend-faucet": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/blend-faucet.ts",
+    "fee-payer": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/fee-payer.ts"
   },
   "engines": {
     "node": ">=20"

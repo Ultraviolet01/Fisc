@@ -165,3 +165,7 @@ export function describeEvent(e: VaultEvent, s: Snapshot): { what: string; amoun
       return { what: e.kind, pill: { label: "Event", cls: "muted" } };
   }
 }
+
+/** Which USDC a vault holds: Circle's (bills) or Blend's test token (lending on Blend's testnet pool). */
+export const tokenName = (token: string) =>
+  token === "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" ? "Circle USDC" : token === "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU" ? "Blend test USDC" : "USDC";

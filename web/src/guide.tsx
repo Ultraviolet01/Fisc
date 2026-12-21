@@ -144,7 +144,7 @@ export function HowItWorks() {
         Cash above what you need sits in Blend's lending pool on Stellar testnet, earning interest from borrowers. The agent can lend only the <b>spare</b> cash: the balance minus your cash buffer minus every bill due in the next 14 days. It can lend only to a target you allowed, and cash it recalls can only come back to the vault.
       </p>
       <p>
-        On the demo vault the agent lent 1,020 USDC (<Tx h="85db1273d0c47041d7bcdef6aabf1d15e5fb22bcb4f970ed1ce77e8f864b427a" />); two minutes later it was worth 1,020.0004012. Then it took half back (<Tx h="a431c6c013e147c9df194711d472093b3f7404a96cc7010a3f4569d21d80cf83" />).
+        On the lending vault, which holds Blend's test USDC because Blend's testnet pool lends only that token, the agent lent 1,020 USDC (<Tx h="85db1273d0c47041d7bcdef6aabf1d15e5fb22bcb4f970ed1ce77e8f864b427a" />); two minutes later it was worth 1,020.0004012. Then it took half back (<Tx h="a431c6c013e147c9df194711d472093b3f7404a96cc7010a3f4569d21d80cf83" />).
       </p>
 
       <h2 id="council">A council of owners</h2>
@@ -306,7 +306,7 @@ export function Docs() {
 
       <h2 id="money">Deposits and savings</h2>
       <p>
-        Deposit from Wallets. Fisc lends cash above your buffer and the next 14 days of bills to Blend's lending pool, and brings it back when bills come due. You can bring it all back at any time. A vault holding Circle USDC can also move it to and from Ethereum, Arbitrum and Base through Circle's CCTP; on testnet this ran on a separate USDC vault.
+        Deposit from Wallets. Fisc lends cash above your buffer and the next 14 days of bills to Blend's lending pool, and brings it back when bills come due. You can bring it all back at any time. On testnet, bills are paid in Circle's USDC and lending runs from a separate vault in Blend's test USDC, since Blend's testnet pool lends only its own token; on mainnet both are Circle's USDC. A vault holding Circle USDC can also move it to and from Ethereum, Arbitrum and Base through Circle's CCTP.
       </p>
 
       <h2 id="faq">Questions</h2>
@@ -316,7 +316,7 @@ export function Docs() {
         <dt>What if the agent's key is stolen?</dt>
         <dd>The thief can only pay your listed bills, to approved payees, inside your limits, and the key expires. Pause from the app or Telegram, then switch the key off in Rules.</dd>
         <dt>Is this real money?</dt>
-        <dd>Not yet. Fisc runs on Stellar testnet, with test USDC.</dd>
+        <dd>Not yet. Fisc runs on Stellar testnet: bills in Circle's testnet USDC, lending in Blend's test USDC.</dd>
         <dt>Where is the code?</dt>
         <dd>
           <a href={REPO}>On GitHub</a>, with the setup steps, tests and every testnet transaction.

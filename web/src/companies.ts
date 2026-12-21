@@ -48,6 +48,6 @@ export const NAMES: Record<string, string> = {
   ),
   [deployment.agent]: "Fisc agent",
   [deployment.guardian]: "Telegram guardian",
-  [deployment.savings]: "Blend savings",
+  ...((deployment as { savings?: string }).savings ? { [(deployment as { savings?: string }).savings!]: "Blend savings" } : {}),
   [deployment.owner]: "Owners' council",
 };

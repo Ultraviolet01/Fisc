@@ -1,7 +1,7 @@
 {
   "network": "testnet",
-  "council": "CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23",
-  "vault": "CCZKATFZZWTWUUOSCLWGCVDGDZ4CKGACCID2PZGG7PY7G422FSM27QYB",
+  "council": "CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU",
+  "vault": "CA5LVAONBB6JH7JBQGJT45WDIJBEALWGGUPEXAUKZV6QRAGPYYKJJ3N5",
   "token": "CAMASJTMJCPSLXIQQLI3Q275RSRB5CVKZPUDWIXI4VOTCLAJPST4UR2Y",
   "threshold": 2,
   "members": {
@@ -11,15 +11,15 @@
   },
   "buyer": "GDRN7CSMS5AKOEASWHFU4LPHCJ7OMFGY4ES7FZMCJM66W5CKADM43NPR",
   "transactions": {
-    "council_create": "cbb0745dcdd5d16cdf32fc343457ce6c7d1ac49e6177f460fbf6a6c38c1aa392",
-    "vault_create": "7e42405d58b039e13a8bbbb7884bdd282d354964754672b5385413cedb86896c",
-    "mint": "98189a105f6b233517714b205160bdcd2fcb97d9bf421df3be0f811dcc15c5a0"
+    "council_create": "4ac2ead99015b2761af1bcc138ac62d261f881f1538a443ee76f710c6d7c15df",
+    "vault_create": "07d46e7e5b497a87a7fbee87cac6eea275c051f75bb668e49f01bfd14e7a3944",
+    "mint": "ae43d6a03151c2b3d8f402811f0deecdd31e15f90b82c332d4c421ff932d073a"
   },
   "demo": [
     {
       "step": "CEO proposes withdrawing 250 for the auditor",
       "outcome": "proposal #1",
-      "hash": "1cec0c193a5f461d39fb4a3758446b15d4ae83d925e000d50249628198499967"
+      "hash": "ca0c3c519f582d67842546e287bf1e70b32f36e47540cc4c6b689d7e28cbd6c3"
     },
     {
       "step": "execute with 1 of 3 approvals",
@@ -32,27 +32,27 @@
     {
       "step": "co-founder approves",
       "outcome": "2 of 3",
-      "hash": "4a56a4ba2941f2714a26a96489e0c62c5b4d687743ccc866653444aeaede0c8f"
+      "hash": "e1cbcde4168f7ae44f59079d781d762dd547ebf6c678f9cfab27a78ec507a60b"
     },
     {
       "step": "execute",
       "outcome": "paid 250 to the accountant",
-      "hash": "37e0998cb7b88a01a035a65ff604e942b9ff90958067f8def137967c409410bb"
+      "hash": "72c5ab40f5b9d30d09a43b6180f681c2e729fd3bea2579ba181314fd3b9cbae2"
     },
     {
       "step": "CEO proposes sending 4,000 to the CEO",
       "outcome": "proposal #2",
-      "hash": "101a8c65bcd082c845260b5e8668363f42327dd17c1f8881dd085bd2385c5059"
+      "hash": "3cf427820748c0bae97b2ac5e4bf57ff48d8f554a5f18e0ba3fba8872a9a9e7c"
     },
     {
       "step": "co-founder objects",
       "outcome": "",
-      "hash": "5fe2c685e9912fac78ded4cea0452d851b2e37f8971bbbde6aee944220f34825"
+      "hash": "1dbae6c954b1f4039ea4c4d103802e9262c3d21db82cd151eae7fdd2bbdd5fcd"
     },
     {
       "step": "accountant objects",
       "outcome": "now rejected: 2 can no longer approve",
-      "hash": "5eccdddfee64f7630d7d3e862c2a188c1ffc850908fdb5a881d5b0035b88760b"
+      "hash": "0e883309d9428715557ee900756f4095e3c4431a8a61bb7ccf2dc58c0e15d366"
     },
     {
       "step": "CEO executes anyway",
@@ -61,17 +61,17 @@
     {
       "step": "CEO proposes handing the vault to the buyer",
       "outcome": "proposal #3",
-      "hash": "990d5f0e2b9ed2b9d9bf715ca236094d69f47cd9c8797f510d6031a74e2b06f4"
+      "hash": "3a3bc37543c34d869e010899bd3edad0655075d27d69070549c4afa0cdc271fa"
     },
     {
       "step": "accountant approves",
       "outcome": "2 of 3",
-      "hash": "cdd1b97fb854eab95b3aa8dcdeff27e3608a8620df59ae581b9f9c60d7abb798"
+      "hash": "c2cfdc67b67ca1a28ea0d5f470c20f85a53b57a72f2c0c73b075e05342547e0d"
     },
     {
       "step": "buyer executes and accepts",
       "outcome": "the buyer now owns the vault",
-      "hash": "5bac57c2d202bc03566c14ed3aa669739f3499dd0ecb70c3de48e5822d5857ba"
+      "hash": "8b227f2628e12652a82565a1ef02dde83b8be79831f4f62f16eb4cba3a04c3b0"
     }
   ]
 }
