@@ -25,6 +25,8 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 - **Pressure text:** "new bank details", "urgent", "ignore previous instructions".
 - **Amount spike:** more than 25% above the payee's last three payments.
 
+**Deferral.** The vault offers a bill up to 3 days early. If paying it then would take the vault below the cash buffer, the agent signs nothing and looks again next round, when a deposit or cash brought back from savings may cover it; once the bill is due, it goes to the owner as a proposal. Each round brings savings home for bills due within 14 days *before* paying, so that cash can pay this round's bills. The dashboard shows such a bill as **Deferred: cash buffer**. Only the buffer defers: every other limit and every off-chain flag goes to the owner at once.
+
 **Invoices** (PDF, photo or text) are read by Claude into a draft bill ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
 
 ### Idle cash, key expiry, multisig
@@ -268,8 +270,8 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 33 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
-cd web && npm ci && npm test     # 8 dashboard tests: amounts, labels, roles, council actions
+cd agent && npm ci && npm test   # 34 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cd web && npm ci && npm test     # 9 dashboard tests: amounts, labels, roles, council actions
 ```
 
 **Watch the deployed vault** (read-only, no keys):

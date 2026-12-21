@@ -35,3 +35,9 @@ test("enums, fraud signals, due dates and refusals", () => {
   assert.equal(dueText(BigInt(1000 + 5 * 86400), 1000), "due in 5 days");
   assert.equal(refusal(new Error("HostError: Error(Contract, #5)")), "The vault refused: PayeeBlocked (#5)");
 });
+
+test("checkLabel: a buffer-breaking bill is deferred until due, then needs the owner", () => {
+  assert.equal(checkLabel(9, 2_000n, 1_000).text, "Deferred: cash buffer");
+  assert.equal(checkLabel(9, 1_000n, 1_000).text, "Needs you: would break cash buffer");
+  assert.equal(checkLabel(9).text, "Needs you: would break cash buffer");
+});

@@ -35,7 +35,9 @@ export const CHECKS = [
 ] as const;
 
 /** What a check result means for the owner, in plain words, and its tone. */
-export function checkLabel(code: number): { text: string; tone: "ok" | "wait" | "owner" | "stop" } {
+export function checkLabel(code: number, due?: bigint, now = Math.floor(Date.now() / 1000)): { text: string; tone: "ok" | "wait" | "owner" | "stop" } {
+  // The agent holds a buffer-breaking bill until it is due, then asks the owner.
+  if (CHECKS[code] === "BelowCashBuffer" && due !== undefined && due > BigInt(now)) return { text: "Deferred: cash buffer", tone: "wait" };
   switch (CHECKS[code]) {
     case "Ok": return { text: "Agent will pay", tone: "ok" };
     case "NotDue": return { text: "Not due yet", tone: "wait" };

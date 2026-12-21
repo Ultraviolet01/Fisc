@@ -66,3 +66,17 @@ test("decide: vault limits become proposals with the reason", () => {
   assert.equal(decide(bill("x"), Check.BelowCashBuffer, known, []).reason, "buffer");
   assert.equal(decide(bill("x"), Check.NotDue, known, []).action, "skip");
 });
+
+test("decide: a bill that would break the cash buffer waits until it is due, then goes to the owner", () => {
+  const now = 1_800_000_000n;
+  const early = { ...bill("rent"), due: now + 2n * 86_400n };
+  const due = { ...bill("rent"), due: now };
+  assert.equal(decide(early, Check.BelowCashBuffer, known, [], now).action, "defer");
+  assert.equal(decide(due, Check.BelowCashBuffer, known, [], now).action, "propose");
+  // Without a due date or a clock, it is never deferred: the owner hears at once.
+  assert.equal(decide(bill("rent"), Check.BelowCashBuffer, known, [], now).action, "propose");
+  // Only the buffer defers; other limits still go to the owner early.
+  assert.equal(decide(early, Check.OverPaymentCap, known, [], now).action, "propose");
+  // An off-chain flag is never deferred: a lookalike goes to the owner at once.
+  assert.equal(decide({ ...early, memo: "Northw1nd Hosting", payee: "GATTACKERXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" }, Check.BelowCashBuffer, known, [], now).action, "propose");
+});

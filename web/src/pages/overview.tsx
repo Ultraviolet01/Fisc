@@ -211,7 +211,7 @@ function UpcomingBills({ p }: { p: PageProps }) {
       ) : (
         <ul className="bills">
           {bills.map((b) => {
-            const c = checkLabel(s.checks[b.id] ?? -1);
+            const c = checkLabel(s.checks[b.id] ?? -1, b.next_due);
             const cls = c.tone === "ok" ? "ok" : c.tone === "stop" ? "bad" : c.tone === "owner" ? "warn" : "muted";
             return (
               <li key={b.id}>

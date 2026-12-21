@@ -34,13 +34,15 @@ export interface RoundOptions {
 
 export async function round(vault: Vault, known: KnownPayee[], opts: RoundOptions = {}): Promise<RoundLine[]> {
   const state = loadState();
-  const lines: RoundLine[] = [];
+  // Savings first: bring cash home for bills due soon, so they can be paid now.
+  const lines: RoundLine[] = [...(await treasuryStep(vault, opts))];
+  const now = BigInt(Math.floor(Date.now() / 1000));
   const bills = (await vault.bills()).filter((b) => b.active);
   for (const b of bills) {
     const check = await vault.check(b.id);
-    const view = { id: b.id, payee: b.payee, amount: b.amount, memo: b.memo };
+    const view = { id: b.id, payee: b.payee, amount: b.amount, memo: b.memo, due: b.next_due };
     const hist = historyOf(state, b.payee);
-    const d = await reviewed(decide(view, check, known, hist), view, known, hist, opts.reviewer);
+    const d = await reviewed(decide(view, check, known, hist, now), view, known, hist, opts.reviewer);
     const line: RoundLine = { bill: b.id, memo: b.memo, action: d.action, reason: d.reason };
     try {
       if (d.action === "pay") {
@@ -58,6 +60,8 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
             { text: "Block payee", data: `block:${b.payee}` },
           ],
         );
+      } else if (d.action === "defer") {
+        line.reason = d.detail;
       } else if (d.alert) {
         await notify(`Refused bill #${b.id} "${b.memo}": ${d.reason}. Nothing was signed.`);
       }
@@ -68,7 +72,6 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
     }
     lines.push(line);
   }
-  lines.push(...(await treasuryStep(vault, opts)));
   saveState(state);
   return lines;
 }

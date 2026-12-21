@@ -30,11 +30,14 @@ export interface BillView {
   payee: string;
   amount: bigint;
   memo: string;
+  /** When the bill falls due, in unix seconds. The vault offers it up to 3 days early. */
+  due?: bigint;
 }
 
 export type Decision =
   | { action: "pay"; reason: string }
   | { action: "propose"; reason: string; detail: string }
+  | { action: "defer"; reason: string; detail: string }
   | { action: "skip"; reason: string; alert?: boolean };
 
 const SUFFIXES = /\b(inc|llc|ltd|limited|co|corp|corporation|gmbh|plc|sa|company)\b/g;
@@ -124,7 +127,12 @@ export function isSpike(amount: bigint, history: bigint[]): boolean {
   return amount * 4n > median * 5n;
 }
 
-export function decide(bill: BillView, check: number, known: KnownPayee[], history: bigint[]): Decision {
+/**
+ * `now` is unix seconds. A bill that would break the cash buffer before it is
+ * due is deferred: nothing is signed and the next round looks again, when a
+ * deposit or cash back from savings may cover it. Once due, it goes to the owner.
+ */
+export function decide(bill: BillView, check: number, known: KnownPayee[], history: bigint[], now?: bigint): Decision {
   switch (check) {
     case Check.Paused:
     case Check.NoSuchBill:
@@ -170,6 +178,9 @@ export function decide(bill: BillView, check: number, known: KnownPayee[], histo
     case Check.OverDailyCap:
       return { action: "propose", reason: "overday", detail: "over the 24-hour budget" };
     case Check.BelowCashBuffer:
+      if (bill.due !== undefined && now !== undefined && bill.due > now) {
+        return { action: "defer", reason: "buffer", detail: "paying it now would take the vault below the cash buffer; waiting until it is due or more cash comes in" };
+      }
       return { action: "propose", reason: "buffer", detail: "would leave less than the cash buffer" };
   }
   return { action: "skip", reason: `unknown check ${check}`, alert: true };

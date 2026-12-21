@@ -117,8 +117,11 @@ export function HowItWorks() {
         <li>Skips it if it isn't due (it may pay up to 3 days early).</li>
         <li>Runs its own checks: a payee name that looks like one you pay but goes to another account, an address that mimics one you pay, pressure text such as "new bank details", or an amount more than 25% above recent payments.</li>
         <li>Pays it alone if it passes those and every vault rule. Otherwise it files a proposal, with the reason, for you to decide.</li>
-        <li>Moves spare cash to savings, or brings it back when bills come due.</li>
+        <li>Moves spare cash to savings, or brings it back when bills come due. This runs first, so cash coming back from Blend can pay this round's bills.</li>
       </ol>
+      <p>
+        <b>Deferred bills.</b> If a bill is offered early but paying it would take the vault below your cash buffer, the agent signs nothing and waits. A deposit or cash back from savings may cover it by the next round. Once the bill is due, it comes to you. Upcoming payments shows it as "Deferred: cash buffer" meanwhile.
+      </p>
       <p>The agent's checks can only make it stricter. They turn a payment into a proposal, never the other way round.</p>
 
       <h2 id="bill">One bill, start to finish</h2>
@@ -189,7 +192,7 @@ export function Security() {
         <li>The balance stays above your cash buffer.</li>
         <li>The vault isn't paused.</li>
       </ul>
-      <p>Anything else becomes a proposal that waits for you. Your approval can pass the caps and the buffer, but never pays a blocked payee or a bill edited since it was proposed.</p>
+      <p>Anything else becomes a proposal that waits for you; a bill held only by the buffer waits until it is due first. Your approval can pass the caps and the buffer, but never pays a blocked payee or a bill edited since it was proposed.</p>
 
       <h2 id="keys">Three keys, three powers</h2>
       <table className="docs-table">
