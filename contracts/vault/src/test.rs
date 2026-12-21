@@ -585,9 +585,23 @@ fn an_investment_cannot_be_approved_on_old_prices() {
     s.vault.set_target(&sv.address, &true);
     let id = s.vault.propose_invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
     let prices_at = s.vault.invest_proposal(&id).unwrap().prices_at;
-    s.env.ledger().with_mut(|l| l.timestamp = prices_at + INVEST_TTL_SECS);
+    // Approval is held to the same 2-hour price age a proof must meet, not longer.
+    assert_eq!(INVEST_TTL_SECS, crate::MAX_PRICE_AGE_SECS);
+    s.env.ledger().with_mut(|l| l.timestamp = prices_at + 2 * 3600);
     assert_eq!(err(s.vault.try_approve_invest(&id)), Error::InvestExpired);
     assert_eq!(s.vault.balance(), 10_000);
+}
+
+#[test]
+fn an_investment_approved_on_fresh_prices_moves() {
+    let s = setup();
+    let sv = savings(&s, 1_000);
+    s.vault.set_target(&sv.address, &true);
+    let id = s.vault.propose_invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
+    let prices_at = s.vault.invest_proposal(&id).unwrap().prices_at;
+    s.env.ledger().with_mut(|l| l.timestamp = prices_at + 2 * 3600 - 1);
+    s.vault.approve_invest(&id);
+    assert_eq!(s.vault.balance(), 9_000);
 }
 
 #[test]

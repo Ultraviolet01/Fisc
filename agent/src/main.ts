@@ -61,7 +61,7 @@ switch (cmd) {
     // contracts they rely on, now, and show each entry's time to live after.
     const secret = process.env.FEE_PAYER_SECRET ?? need("AGENT_SECRET");
     process.env.FISC_KEEPALIVE_NOW = "1";
-    await dailyKeepAlive(secret, await registeredVaults(), process.env.FISC_VAULT);
+    if (await dailyKeepAlive(secret, await registeredVaults(), process.env.FISC_VAULT)) process.exitCode = 1;
     break;
   }
   case "bot":
@@ -190,6 +190,11 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
   let least = Infinity;
   for (let i = 0; i < keys.length; i += 10) for (const e of (await lookup(server, keys.slice(i, i + 10))).entries) least = Math.min(least, (e.liveUntilLedgerSeq ?? 0) - latest);
   console.log(`keep-alive: shortest time to live now ${least} ledgers (about ${Math.round((least * 5) / 86400)} days)`);
-  console.log(`keep-alive: ${r.checked} storage entries checked, ${r.renewed} renewed, ${r.restored} restored${r.hashes.length ? ` (${r.hashes.map(explorer).join(", ")})` : ""}`);
+  console.log(`keep-alive: ${r.checked} storage entries checked, ${r.renewed} renewed, ${r.restored} restored, ${r.absent} never created${r.hashes.length ? ` (${r.hashes.map(explorer).join(", ")})` : ""}`);
+  // Not done while anything is left: the next round tries again instead of waiting a day.
+  if (r.failed.length) {
+    console.log(`keep-alive: ${r.failed.length} entries still need attention; will retry next round:\n  ${r.failed.join("\n  ")}`);
+    return r.failed.length;
+  }
   writeFileSync(stamp, String(Date.now()));
 }

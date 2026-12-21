@@ -177,8 +177,9 @@ pub struct InvestProposal {
 }
 
 /// How long after the proof's newest price the owners may still approve: the
-/// proof says nothing about the market after that.
-pub const INVEST_TTL_SECS: u64 = 6 * 3600;
+/// same limit a proof's prices must meet (MAX_PRICE_AGE_SECS), so money never
+/// moves on prices older than a proof itself may use.
+pub const INVEST_TTL_SECS: u64 = MAX_PRICE_AGE_SECS;
 
 #[contracttype]
 #[derive(Clone)]
@@ -704,7 +705,7 @@ impl Fisc {
         id
     }
 
-    /// The owners lend the proposed amount. Within 6 hours of the proof's newest price,
+    /// The owners lend the proposed amount. Within 2 hours (MAX_PRICE_AGE_SECS) of the proof's newest price,
     /// and only if it is still spare cash going to an allowed destination.
     pub fn approve_invest(env: Env, id: u32) {
         require_owner(&env);

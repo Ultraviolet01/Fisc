@@ -7,7 +7,7 @@ import { planTreasury } from "./treasury.ts";
 import { historyOf, loadState, recordPayment, saveState } from "./config.ts";
 import { prove, proverAvailable, readWindow, recordPrices, valueAtRisk, withinLimit } from "./risk.ts";
 import { notify } from "./telegram.ts";
-import { explorer, investDeadline, refusal, type Vault } from "./vault.ts";
+import { explorer, investDeadline, PRICE_TTL, refusal, type Vault } from "./vault.ts";
 
 export const fmt = (stroops: bigint, decimals = 7) => {
   const neg = stroops < 0n;
@@ -106,10 +106,11 @@ export async function proveInvestment(
   if (!r) return {};
   const now = (deps.now ?? (() => Date.now() / 1000))();
   let w = await deps.readWindow(r.prices);
-  // The vault takes a proof only on prices under 2 hours old, and the owners have
-  // 6 hours from the newest one: record Reflector's latest first if ours are 30 minutes old.
+  // The owners must approve within 2 hours of the proof's newest price, so prove
+  // only on fresh prices: record Reflector's latest if ours are 10 minutes old,
+  // and give up if they are still 30 minutes old (that leaves the owners 90 minutes).
   const newest = () => Number(w.at(-1)?.ts ?? 0);
-  if (now - newest() > 1800 && deps.record) {
+  if (now - newest() > 600 && deps.record) {
     try {
       await deps.record(r.prices);
       w = await deps.readWindow(r.prices);
@@ -117,7 +118,7 @@ export async function proveInvestment(
       return { skip: `could not record fresh prices (${refusal(e)})` };
     }
   }
-  if (now - newest() > 7200) return { skip: "the newest recorded price is over 2 hours old; Reflector has nothing newer" };
+  if (now - newest() > 1800) return { skip: "the newest recorded price is over 30 minutes old, too old to leave the owners time to approve; Reflector has nothing newer" };
   const lag = Number(r.lag);
   if (w.length < lag + 20) return { skip: `investing needs a proof, and only ${w.length} prices are recorded` };
   const v = valueAtRisk(w, amount, lag);
@@ -170,12 +171,13 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
         line.action = "propose";
         line.reason += `, value at risk ${fmt(gated.proof.var)} proven; investment #${p.id} waits for the owners`;
         await notify(
-          `Proposed investment #${p.id}: ${fmt(move.amount)} of spare cash to ${short(move.target)}. A RISC Zero proof puts its value at risk at ${fmt(gated.proof.var)}, inside your limit. Nothing moves until the owners approve (approve_invest ${p.id}); it lapses at ${new Date(((gated.pricesAt ?? Date.now() / 1000) + 6 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.\n${explorer(p.hash)}`,
+          `Proposed investment #${p.id}: ${fmt(move.amount)} of spare cash to ${short(move.target)}. A RISC Zero proof puts its value at risk at ${fmt(gated.proof.var)}, inside your limit. Nothing moves until the owners approve (approve_invest ${p.id}); it lapses at ${new Date(((gated.pricesAt ?? Date.now() / 1000) + PRICE_TTL) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.\n${explorer(p.hash)}`,
           [{ text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` }],
         );
       } else {
-        line.hash = (await vault.invest(move.target, move.amount)).hash;
-        await notify(`Moved ${fmt(move.amount)} of spare cash to savings ${short(move.target)}.\n${explorer(line.hash)}`);
+        // Current vault code has no unguarded invest: without a risk policy it cannot invest at all.
+        line.action = "none";
+        line.reason = "no risk policy on this vault, so spare cash stays put (the owners set one to allow investing)";
       }
     } else if (move.kind === "recall") {
       line.hash = (await vault.recall(move.target, move.amount)).hash;

@@ -31,10 +31,12 @@ export interface Proposal {
 export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; prices_at?: bigint; status: unknown }
 
 /**
- * Until when the owners may approve: 6 hours after the proof's newest price, or,
+ * Until when the owners may approve: 2 hours after the proof's newest price, or,
  * on vaults from before that rule, 24 hours after the proposal.
  */
-export const investDeadline = (p: InvestProposal) => (p.prices_at !== undefined ? Number(p.prices_at) + 6 * 3600 : Number(p.at) + 24 * 3600);
+/** Seconds after the proof's newest price that approval stays open (the vault's MAX_PRICE_AGE_SECS). */
+export const PRICE_TTL = 2 * 3600;
+export const investDeadline = (p: InvestProposal) => (p.prices_at !== undefined ? Number(p.prices_at) + PRICE_TTL : Number(p.at) + 24 * 3600);
 
 /** The owners' policy for investing: every investment needs a RISC Zero proof against it. */
 export interface VaultRisk { prices: string; verifier: string; image_id: Buffer; limit_bps: number; lag: number }
