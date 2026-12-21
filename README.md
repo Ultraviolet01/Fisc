@@ -184,6 +184,23 @@ script refuses amounts with a 7th decimal instead of leaving dust (a test checks
 
 Moving USDC out is an owner action, not the agent's: the agent cannot send money off Stellar.
 
+**Arbitrum Sepolia and Base Sepolia.** The same commands take a network: `sepolia` (the default),
+`arbitrum` or `base`, e.g. `npm run cctp -- out arbitrum 5 0x…`. Circle runs CCTP V2 at the same
+addresses on all three; only the domain (0, 3, 6), RPC and USDC differ. BNB Chain is not a CCTP
+network, so it is not supported (asking for it is refused, and a test checks that).
+
+Arbitrum Sepolia, both directions, 5 USDC:
+
+| Step | Transaction |
+|---|---|
+| Owner withdraws 5 from the USDC vault, burns on Stellar for Arbitrum | [`ba9b78e5…`](https://stellar.expert/explorer/testnet/tx/ba9b78e582cfafe0fb299dfaa991f7e7293cf0d03d440747fcfd25a899db0b8b), [`e20d6a64…`](https://stellar.expert/explorer/testnet/tx/e20d6a649cb3712f62ad1134f1edc7f769877f43b9196e110dd2cef714e06b6b) |
+| Received on Arbitrum Sepolia | [`0xbb0fdf14…`](https://sepolia.arbiscan.io/tx/0xbb0fdf141156220bfb2bc04ade9d06b098578479ae53ca944d5a3b0b9e3842d5) |
+| Burned on Arbitrum Sepolia, recipient the USDC vault | [`0xee9977f7…`](https://sepolia.arbiscan.io/tx/0xee9977f7b299cd0b5a205fc22068611962ff33a26098bc13683dfb6b7afb6d6d) |
+| Minted and forwarded into the vault on Stellar | [`c9901254…`](https://stellar.expert/explorer/testnet/tx/c9901254c8fe6d4596ab293907e8cb8f46e7655df2a60ed47ed04f3e4c5ac9bc) |
+
+Base Sepolia: 5 USDC burned on Stellar for Base [`bbe4d994…`](https://stellar.expert/explorer/testnet/tx/bbe4d99461a9847bd0d0af3367e0a90b3c59f4e7604798df95ef9f6bf4edc260);
+**not yet received on Base** (our Base wallet has no gas yet). Not verified until it is.
+
 ## The dashboard
 
 `web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
@@ -206,7 +223,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 31 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cd agent && npm ci && npm test   # 32 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, council actions
 ```
 
