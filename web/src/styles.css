@@ -322,78 +322,42 @@ select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px r
 .cap span { font-size: 14px; font-weight: 500; color: var(--teal); }
 .cap.heavy { position: absolute; top: 0; left: 0; opacity: 0; }
 .cap.heavy span { color: var(--brass); }
-/* Bills ride the rail on an 8 s loop. The listed bill slides in, the gate
-   lifts, it passes into the vault stamped PAID. Then a bill you never listed
-   slides in and stops at the lowered gate, stamped ASK OWNER. */
+/* Ship motion, matched to the Figma prototype: a constant swell (bob and a
+   slight rock, about 2 s) with the load on top. It rides light for 2.2 s,
+   settles 45 px over 0.9 s when the big payment loads, holds, and rises back
+   over 1.1 s. Each move eases in and out; nothing ever stands still. */
+.ship { animation: fisc-load 8s infinite; }
+.ship-bob { animation: fisc-swell 2s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; transform-box: fill-box; transform-origin: 50% 70%; }
 .cap.light { animation: fisc-cap-light 8s infinite; }
 .cap.heavy { animation: fisc-cap-heavy 8s infinite; }
-.slip-ok { animation: fisc-slip-ok 8s infinite; }
-.slip-stop { animation: fisc-slip-stop 8s infinite; }
-.slip-ok .stamp { animation: fisc-stamp-ok 8s infinite; }
-.slip-stop .stamp { animation: fisc-stamp-stop 8s infinite; }
-.gate-arm { transform-box: view-box; transform-origin: 937px 256px; animation: fisc-gate 8s infinite; }
-.vault-spokes { transform-box: view-box; transform-origin: 1160px 290px; animation: fisc-dial 8s infinite; }
-@keyframes fisc-slip-ok {
-  0% { transform: translateX(-260px); opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
-  14%, 18% { transform: translateX(500px); opacity: 1; animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1); }
-  30% { transform: translateX(1040px); opacity: 0; }
-  31%, 100% { transform: translateX(-260px); opacity: 0; }
+@keyframes fisc-load {
+  0%, 27.5% { transform: translateY(0); animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1); }
+  39%, 71% { transform: translateY(45px); animation-timing-function: cubic-bezier(0.5, 0, 0.4, 1); }
+  85%, 100% { transform: translateY(0); }
 }
-@keyframes fisc-slip-stop {
-  0%, 34% { transform: translateX(-260px); opacity: 0; }
-  35% { transform: translateX(-260px); opacity: 1; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
-  48%, 74% { transform: translateX(520px); opacity: 1; animation-timing-function: ease-in; }
-  80%, 100% { transform: translateX(520px); opacity: 0; }
+@keyframes fisc-swell {
+  from { transform: translateY(0) rotate(0deg); }
+  to { transform: translateY(3.5px) rotate(0.35deg); }
 }
-@keyframes fisc-gate {
-  0%, 16% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
-  20%, 28% { transform: rotate(78deg); animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
-  33%, 100% { transform: rotate(0deg); }
-}
-@keyframes fisc-dial { 0%, 24% { transform: rotate(0deg); } 32%, 100% { transform: rotate(120deg); } }
-@keyframes fisc-stamp-ok { 0%, 15% { opacity: 0; transform: translate(150px, 300px) rotate(-8deg) scale(1.4); } 18%, 100% { opacity: 1; transform: translate(150px, 300px) rotate(-8deg) scale(1); } }
-@keyframes fisc-stamp-stop { 0%, 50% { opacity: 0; transform: translate(130px, 300px) rotate(-6deg) scale(1.4); } 53%, 100% { opacity: 1; transform: translate(130px, 300px) rotate(-6deg) scale(1); } }
 @keyframes fisc-cap-light {
-  0%, 29% { opacity: 1; transform: translateY(0); animation-timing-function: ease-in; }
-  34% { opacity: 0; transform: translateY(-6px); }
+  0%, 27% { opacity: 1; transform: translateY(0); animation-timing-function: ease-in; }
+  33% { opacity: 0; transform: translateY(-6px); }
   80% { opacity: 0; transform: translateY(6px); animation-timing-function: ease-out; }
   86%, 100% { opacity: 1; transform: translateY(0); }
 }
 @keyframes fisc-cap-heavy {
-  0%, 35% { opacity: 0; transform: translateY(6px); animation-timing-function: ease-out; }
-  41%, 74% { opacity: 1; transform: translateY(0); animation-timing-function: ease-in; }
-  80%, 100% { opacity: 0; transform: translateY(-6px); }
+  0%, 34% { opacity: 0; transform: translateY(6px); animation-timing-function: ease-out; }
+  40%, 70% { opacity: 1; transform: translateY(0); animation-timing-function: ease-in; }
+  76%, 100% { opacity: 0; transform: translateY(-6px); }
 }
+.waves { animation: fisc-waves 6s linear infinite; }
+.waves.mid { animation-duration: 4.5s; }
+.waves.fast { animation-duration: 3.5s; opacity: 0.6; }
+.waves.back { animation-direction: reverse; animation-duration: 5.5s; }
+@keyframes fisc-waves { from { transform: translateX(0); } to { transform: translateX(70px); } }
 @media (prefers-reduced-motion: reduce) {
-  .cap.light, .cap.heavy, .slip-ok, .slip-stop, .slip .stamp, .gate-arm, .vault-spokes { animation: none; }
-  .slip-ok { transform: translateX(260px); }
-  .slip-stop { display: none; }
+  .ship, .ship-bob, .cap.light, .cap.heavy, .waves { animation: none; }
 }
-/* Scene parts, in theme colours. */
-.slip-card { fill: var(--surface); stroke: var(--line); }
-.slip-shadow { fill: rgba(15, 47, 58, 0.08); }
-.slip-label { font: 500 12px "Hanken Grotesk", sans-serif; fill: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
-.slip-payee { font: 600 18px Fraunces, serif; fill: var(--ink); }
-.slip-rule { stroke: var(--line); stroke-width: 2; }
-.slip-amt { font: 500 16px "Geist Mono", monospace; fill: var(--ink); }
-.slip-tag { font: 500 12px "Hanken Grotesk", sans-serif; }
-.stamp-box { fill: none; stroke-width: 2.5; }
-.stamp-box.ok { stroke: #1f8a5b; }
-.stamp-box.wait { stroke: #b07d24; }
-.stamp-text { font: 700 14px "Geist Mono", monospace; letter-spacing: 0.08em; }
-.stamp-text.ok { fill: #1f8a5b; }
-.stamp-text.wait { fill: #b07d24; }
-.vault-body { fill: #12313b; }
-.vault-door { fill: #174a54; stroke: #25454f; stroke-width: 2; }
-.vault-dial { fill: none; stroke: #c4922e; stroke-width: 3; }
-.vault-dial-in { fill: #0f5d5a; }
-.vault-spokes path { stroke: #e7eded; stroke-width: 4; stroke-linecap: round; }
-.vault-name { font: 600 16px Fraunces, serif; fill: var(--ink); letter-spacing: 0.2em; }
-.gate-post { fill: #12313b; }
-.gate-bar { fill: #c4922e; }
-.gate-stripe { stroke: #12313b; stroke-width: 6; }
-.gate-label { font: 500 13px "Hanken Grotesk", sans-serif; fill: var(--muted); }
-.rail-ticks path { stroke: var(--sea-edge); stroke-width: 3; }
 
 .l-how { padding: 120px 120px 112px; }
 .l-how h2 { font-size: 48px; }
@@ -805,6 +769,14 @@ input:hover:not(:focus):not(:disabled), textarea:hover:not(:focus), select:hover
 .scene .sky line { stroke: var(--sky-line); }
 .scene .sea, .scene .front-water { fill: var(--sea); }
 .scene .sea-edge { stroke: var(--sea-edge); }
+.scene .reflection { fill: var(--reflection); }
+.scene .compass-rose { stroke: var(--compass); }
+.scene .compass-n { fill: var(--muted); }
+
+/* The compass swings with the swell: same 2 s rhythm and easing as the ship. */
+.compass-swing { transform-box: fill-box; transform-origin: center; animation: fisc-compass 2s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+@keyframes fisc-compass { from { transform: rotate(-7deg) translateY(0); } to { transform: rotate(7deg) translateY(2px); } }
+
 
 
 /* Theme toggle */

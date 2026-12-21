@@ -95,6 +95,8 @@ const ERRORS = ["", "Paused", "NoSuchBill", "BillInactive", "NotDue", "PayeeBloc
 export function refusal(e: unknown): string {
   const t = e instanceof Error ? e.message : String(e);
   const m = t.match(/Error\(Contract, #(\d+)\)/);
+  // Error numbers belong to the contract that refused; only name them when the vault itself did.
+  if (m && /HostError: Error\(Contract/.test(t) && /transfer|balance/.test(t) && Number(m[1]) >= 8 && Number(m[1]) <= 13 && !/OverDailyCap|NoSuchProposal/.test(t)) return `The token refused the transfer (#${m[1]}): check the balance and trustline`;
   if (m) return `The vault refused: ${ERRORS[Number(m[1])] ?? "error"} (#${m[1]})`;
   if (/declined|rejected by user|User declined/i.test(t)) return "You declined in the wallet";
   return t.split("\n")[0].slice(0, 220);

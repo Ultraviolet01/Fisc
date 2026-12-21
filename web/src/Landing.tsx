@@ -1,11 +1,114 @@
-// Landing page. The scene: bills slide toward the vault's gate. A bill you
-// listed, inside your limits, goes through and is paid; one you did not list
-// stops at the gate and waits for you.
+// Landing page. The ship rides light while Fisc pays listed bills under the
+// line, then loads past its load line when a bill needs the owner.
 
 import { useEffect, useState } from "react";
 import { APP, REPO, SiteNav, useReveal } from "./site";
 
-/** True on phone and small tablet widths, where the scene frames the whole gate. */
+const CONTAINER_COLORS = ["#0f5d5a", "#5b6870", "#c4922e", "#0f5d5a", "#d9e2e5", "#174a54", "#a9c6d0"];
+
+/** Container stacks on deck: x position and how many boxes high. */
+const STACKS = [
+  [440, 2], [486, 3], [532, 3], [578, 4], [624, 3], [670, 4], [716, 3],
+  [762, 4], [808, 3], [854, 4], [900, 3], [946, 3], [992, 2], [1038, 2],
+];
+
+function deckY(x: number) {
+  // The deck slopes up toward the bow.
+  return 352 - ((x - 250) * 30) / 940;
+}
+
+function Ship() {
+  return (
+    <g className="ship">
+      <g className="ship-bob">
+      {/* reflection under the hull */}
+      <path d="M268 506 H1150 Q1170 506 1166 530 L1160 560 Q1155 572 1135 572 H300 Q275 572 270 548 Z" className="reflection" fill="#9cb8c0" />
+      {/* bridge and funnel */}
+      <rect x="282" y="208" width="96" height="146" fill="#e7eded" />
+      <rect x="270" y="196" width="122" height="12" fill="#d5dfe0" />
+      <rect x="322" y="150" width="30" height="46" fill="#0f5d5a" />
+      <rect x="322" y="160" width="30" height="7" fill="#c4922e" />
+      <path d="M398 118 V200 M386 132 H410" stroke="#12313b" strokeWidth="3" />
+      {[0, 1, 2, 3].map((r) =>
+        [0, 1, 2, 3, 4, 5].map((c) => (
+          <rect key={`${r}-${c}`} x={294 + c * 13} y={226 + r * 26} width="8" height="7" fill={r === 0 ? "#12313b" : "#5b6870"} />
+        )),
+      )}
+      {/* containers */}
+      {STACKS.map(([x, h], i) =>
+        Array.from({ length: h }, (_, j) => {
+          const color = CONTAINER_COLORS[(i * 3 + j * 5) % CONTAINER_COLORS.length];
+          const y = deckY(x + 22) - 24 * (j + 1);
+          const light = color === "#d9e2e5" || color === "#a9c6d0";
+          return (
+            <g key={`${i}-${j}`}>
+              <rect x={x} y={y} width="44" height="22" fill={color} />
+              {light &&
+                [8, 16, 24, 32].map((dx) => <line key={dx} x1={x + dx} x2={x + dx} y1={y + 4} y2={y + 18} stroke="#8fa7ad" strokeWidth="1" />)}
+            </g>
+          );
+        }),
+      )}
+      {/* hull */}
+      <path d="M250 356 L1192 324 L1150 504 L264 506 Z" fill="#12313b" />
+      <path d="M262 380 L1180 352" stroke="#25454f" strokeWidth="1.5" />
+      <rect x="264" y="492" width="886" height="12" fill="#0b5c55" />
+      <text x="1070" y="398" fill="#ffffff" fontFamily="Fraunces, serif" fontWeight="600" fontSize="24" letterSpacing="3">
+        FISC
+      </text>
+      <circle cx="1166" cy="392" r="5" fill="none" stroke="#8fa7ad" strokeWidth="1.5" />
+      {/* the load line */}
+      <g className="mark">
+        <path d="M700 470 H760" stroke="#c4922e" strokeWidth="2" />
+        <circle cx="730" cy="470" r="11" fill="none" stroke="#c4922e" strokeWidth="2" />
+        <text x="776" y="475" fill="#ffffff" fontFamily="Fraunces, serif" fontWeight="600" fontSize="15">
+          Your line
+        </text>
+        <text x="852" y="475" fill="#c9d6d9" fontFamily="Hanken Grotesk, sans-serif" fontSize="12">
+          the limit you set
+        </text>
+      </g>
+      </g>
+    </g>
+  );
+}
+
+function Compass() {
+  return (
+    <g transform="translate(1290 120)" className="compass-rose" stroke="#a7b4b7" fill="none">
+      <text className="compass-n" x="0" y="-52" textAnchor="middle" fill="#5f7378" stroke="none" fontFamily="Fraunces, serif" fontWeight="600" fontSize="14">
+        N
+      </text>
+      {/* The card swings with the swell, like a ship's compass. */}
+      <g className="compass-swing">
+      <circle r="40" />
+      <circle r="32" />
+      {Array.from({ length: 24 }, (_, i) => {
+        const a = (i * Math.PI) / 12;
+        return <line key={i} x1={Math.sin(a) * 32} y1={-Math.cos(a) * 32} x2={Math.sin(a) * 40} y2={-Math.cos(a) * 40} />;
+      })}
+      <path d="M-46 0 H46 M0 -46 V46" />
+      <path d="M0 -34 L6 0 L0 6 L-6 0 Z" fill="#c4922e" stroke="none" />
+      <path d="M0 34 L6 0 L0 -6 L-6 0 Z" fill="#8fa7ad" stroke="none" />
+      </g>
+    </g>
+  );
+}
+
+/** A row of wave crests. Each row drifts sideways in a seamless loop (one
+ * crest spacing per cycle), at its own speed and direction. */
+function Waves({ y, offset = 0, speed = "slow" }: { y: number; offset?: number; speed?: "slow" | "mid" | "fast" | "back" }) {
+  return (
+    <g className={`waves ${speed}`} stroke="#ffffff" strokeWidth="1.5" opacity="0.8" fill="none">
+      {Array.from({ length: 24 }, (_, i) => {
+        const x = offset - 70 + i * 70;
+        return <path key={i} d={`M${x} ${y} q16 -5 32 0`} />;
+      })}
+    </g>
+  );
+}
+
+/** True on phone and small tablet widths, where the scene frames the whole ship. */
 function useNarrow() {
   const query = "(max-width: 900px)";
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
@@ -18,92 +121,40 @@ function useNarrow() {
   return narrow;
 }
 
-/** One bill slip: a ruled card with a payee, an amount and a stamp area. */
-function Slip({ x, y, payee, amount, listed }: { x: number; y: number; payee: string; amount: string; listed: boolean }) {
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <rect className="slip-shadow" x="6" y="8" width="220" height="132" rx="6" />
-      <rect className="slip-card" width="220" height="132" rx="6" />
-      <rect width="220" height="8" rx="3" fill={listed ? "#0b5c55" : "#b07d24"} />
-      <text x="18" y="40" className="slip-label">Bill</text>
-      <text x="18" y="64" className="slip-payee">{payee}</text>
-      <path d="M18 82 H202 M18 98 H150" className="slip-rule" />
-      <text x="18" y="124" className="slip-amt">{amount}</text>
-      <text x="202" y="124" textAnchor="end" className="slip-tag" fill={listed ? "#0b5c55" : "#b07d24"}>
-        {listed ? "on your list" : "not on your list"}
-      </text>
-    </g>
-  );
-}
-
 function Scene() {
+  // Desktop fills the width and crops top and bottom; narrow screens show
+  // the whole ship, from the mast to the water under the hull.
   const narrow = useNarrow();
   return (
-    <div className="scene" role="img" aria-label="Bills slide toward the vault's gate. A bill on your list, inside your limits, passes and is paid. One that is not on your list stops at the gate and waits for you.">
+    <div className="scene" role="img" aria-label="A container ship marked with its load line. Light loads stay under the line; a heavy one sinks past it and waits for the owner.">
       <div className="scene-caption">
         <div className="cap light">
-          <b className="serif">A bill you listed, inside your limits</b>
-          <span>Through the gate, so Fisc pays it alone</span>
+          <b className="serif">A bill inside your limit</b>
+          <span>Under the line, so Fisc pays it alone</span>
         </div>
         <div className="cap heavy">
-          <b className="serif">A bill you never listed</b>
-          <span>Stopped at the gate, so it waits for you</span>
+          <b className="serif">A bill over your limit</b>
+          <span>Over the line, so it waits for your signature</span>
         </div>
       </div>
       <svg viewBox={narrow ? "200 96 1060 544" : "0 0 1440 640"} preserveAspectRatio={narrow ? "xMidYMid meet" : "xMidYMax slice"} aria-hidden="true">
-        <g className="sky">
+        <g className="sky" stroke="#e3e9e9" strokeWidth="1">
           {[120, 330, 540, 750, 960, 1170, 1380].map((x) => (
             <line key={x} x1={x} x2={x} y1="0" y2="430" />
           ))}
           <line x1="0" x2="1440" y1="150" y2="150" />
           <line x1="0" x2="1440" y1="300" y2="300" />
         </g>
-        {/* the ledger rail the bills travel on */}
-        <rect className="sea" x="0" y="430" width="1440" height="210" />
-        <line className="sea-edge" x1="0" x2="1440" y1="430" y2="430" strokeWidth="2" />
-        <g className="rail-ticks">
-          {Array.from({ length: 30 }, (_, i) => (
-            <path key={i} d={`M${i * 52} 470 h26`} />
-          ))}
-        </g>
-
-        {/* the vault and its gate */}
-        <g className="vault">
-          <rect x="1010" y="150" width="300" height="280" rx="8" className="vault-body" />
-          <rect x="1034" y="174" width="252" height="232" rx="4" className="vault-door" />
-          <circle cx="1160" cy="290" r="54" className="vault-dial" />
-          <circle cx="1160" cy="290" r="40" className="vault-dial-in" />
-          <g className="vault-spokes">
-            {[0, 60, 120].map((a) => (
-              <path key={a} d="M1112 290 H1208" transform={`rotate(${a} 1160 290)`} />
-            ))}
-          </g>
-          <text x="1160" y="140" textAnchor="middle" className="vault-name">FISC VAULT</text>
-        </g>
-        <g className="gate">
-          <rect x="930" y="250" width="14" height="180" rx="3" className="gate-post" />
-          <g className="gate-arm">
-            <rect x="760" y="250" width="184" height="12" rx="6" className="gate-bar" />
-            <path d="M780 250 v12 M820 250 v12 M860 250 v12 M900 250 v12" className="gate-stripe" />
-          </g>
-          <text x="937" y="236" textAnchor="middle" className="gate-label">your rules</text>
-        </g>
-
-        {/* the listed bill passes; the unlisted one stops at the gate */}
-        <g className="slip slip-ok">
-          <Slip x={0} y={290} payee="Northwind Hosting" amount="1,240 USDC" listed />
-          <g className="stamp" transform="translate(150 300) rotate(-8)">
-            <rect width="74" height="30" rx="4" className="stamp-box ok" />
-            <text x="37" y="21" textAnchor="middle" className="stamp-text ok">PAID</text>
-          </g>
-        </g>
-        <g className="slip slip-stop">
-          <Slip x={0} y={290} payee="Northwlnd Hosting" amount="12,400 USDC" listed={false} />
-          <g className="stamp" transform="translate(130 300) rotate(-6)">
-            <rect width="94" height="30" rx="4" className="stamp-box wait" />
-            <text x="47" y="21" textAnchor="middle" className="stamp-text wait">ASK OWNER</text>
-          </g>
-        </g>
+        <Compass />
+        <rect className="sea" x="0" y="430" width="1440" height="210" fill="#b3cfd6" />
+        <line className="sea-edge" x1="0" x2="1440" y1="430" y2="430" stroke="#93b3bc" strokeWidth="2" />
+        <Waves y={452} offset={20} speed="fast" />
+        <Ship />
+        {/* water in front of the hull, so the ship sinks into it */}
+        <rect className="front-water" x="0" y="500" width="1440" height="154" fill="#b3cfd6" opacity="0.92" />
+        <Waves y={506} speed="mid" />
+        <Waves y={560} offset={35} speed="back" />
+        <Waves y={620} speed="slow" />
       </svg>
     </div>
   );

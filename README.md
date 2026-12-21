@@ -248,7 +248,13 @@ Fast round trips on the other two networks, 5 USDC each way (times from block ti
 
 There is no separate Settings tab: the vault's settings live in Rules. On a vault owned by the council, a member's change on any page (limits, a bill, a payee, pause, an approval) is filed as a council proposal and runs once enough members approve it.
 
-Tested in a browser against the live vault, read-only. The earlier dashboard approved a proposal ([`bbbd4383…`](https://stellar.expert/explorer/testnet/tx/bbbd43837c92cf6bae8ebdb432ee327936604abe8b4720421db06c17905222d7)) and ran a council round (above) with a testnet key. Creating a vault from the browser, and Freighter signing, are built but not yet exercised.
+Tested end to end in a browser (Playwright, signing with testnet keys) on 21 Dec 2026:
+- A fresh friendbot account opened the app, named its first company and created vault [`CDDFSSAN…`](https://stellar.expert/explorer/testnet/contract/CDDFSSANO2OEFDAQIUR74O5BWOT4TPLHBBMSDVTEG6WHQJFGLQQXNV6G) [`66ff2d55…`](https://stellar.expert/explorer/testnet/tx/66ff2d55b2554b43db5c8a5a6e4095bb389174f8d4bae33b077b16e990913b4e).
+- As its owner it approved a payee [`735009a5…`](https://stellar.expert/explorer/testnet/tx/735009a53c23528a9a8322718acb3728cf77e09c46bc8e08e7f050d98d8eec4a), listed a bill [`7eb9f407…`](https://stellar.expert/explorer/testnet/tx/7eb9f4077b2e5f70f92fbfe1a68f7ccc56c93d0bec9589840d6f4bffbeda6de8), changed the limits [`a592668d…`](https://stellar.expert/explorer/testnet/tx/a592668d4a084ca51dbc7d07990bbc4eaf8b8dd797adfce33ffee6b9a191d79b), paused [`6eace657…`](https://stellar.expert/explorer/testnet/tx/6eace657a12d0ea84925297e13b6c2c79858d0936167f734c840758a9e0372f2), resumed [`83f13730…`](https://stellar.expert/explorer/testnet/tx/83f137300935b6219817471d54eca35d7f0bbe65aa109767089ef8f195567b61) and renewed the agent's key [`332b9165…`](https://stellar.expert/explorer/testnet/tx/332b916586d969d70551542e683545ccfd930085327946c5a5a5d303d21563ba).
+- Another account deposited 50 USDC into it [`a8b9a289…`](https://stellar.expert/explorer/testnet/tx/a8b9a2899c8fa0cc8eafa15394fcbbdac58b47cf7ea17dccde09646d499730d1).
+- On the demo vault, the accountant (a council member) edited the limits and the app filed it as council proposal [`12667538…`](https://stellar.expert/explorer/testnet/tx/12667538c4c637815408e85df7f3429967ace135c6025f85505db08fc48538e5).
+
+Freighter signing is built but not exercised: the test browser has no wallet extension.
 
 ```bash
 cd web && npm ci && npm run dev     # open http://localhost:5173/app (?vault=C… for another vault)

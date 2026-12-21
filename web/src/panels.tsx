@@ -398,7 +398,9 @@ export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaul
     setBusy(true);
     setError(null);
     try {
-      const hash = await deposit(signer, token, vaultId, toUnits(amount));
+      const units = toUnits(amount);
+      if (balance !== null && units > balance) throw new Error(`Your wallet holds only ${fmt(balance)} USDC`);
+      const hash = await deposit(signer, token, vaultId, units);
       setTx(hash);
       await onDone();
       setBalance(await tokenBalance(token, signer.address));
