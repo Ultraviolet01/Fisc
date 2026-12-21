@@ -1,10 +1,10 @@
 # Fisc
 
-**An AI agent that pays a company's bills on Stellar, but can only pay the bills the owner listed: that payee, that amount, when due.**
+**Fisc is an AI treasury agent for small companies on Stellar. It pays the bills the owner listed (that payee, that amount, when due), lends idle cash on Blend, defers bills that would break the cash buffer, and hands everything else to the owner. A Soroban vault enforces the rules, so the agent cannot pay anything else.**
 
 Small and mid-size companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds businesses face. An AI agent could do the paying, but handing it a wallet key lets it pay anyone, including the next phishing invoice, or an attacker who steals the key.
 
-Fisc keeps the company's money in its own Soroban vault. The agent's key can do exactly two things: **pay a listed bill by its number**, or **hand a bill to the owner**. It never chooses a payee or an amount; the vault reads both from the owner's listing. A Telegram guardian lets the owner stop everything from their phone, and that key can only make the rules stricter.
+Fisc keeps the company's money in its own Soroban vault. The agent's key can **pay a listed bill by its number**, **hand a bill to the owner**, and **move spare cash to a savings target the owner allowed and back**. It never chooses a payee or an amount; the vault reads both from the owner's listing. A guardian key, meant for a Telegram bot, lets the owner stop everything from their phone, and that key can only make the rules stricter (the key's actions ran on testnet; the bot itself has not yet been run against Telegram).
 
 **Who it's for:** founders and small finance teams who hold stablecoins and want bills paid on time without giving an AI (or whoever steals its key) the power to pay anyone.
 
@@ -27,7 +27,7 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 **Deferral.** The vault offers a bill up to 3 days early. If paying it then would take the vault below the cash buffer, the agent signs nothing and looks again next round, when a deposit or cash brought back from savings may cover it; once the bill is due, it goes to the owner as a proposal. Each round brings savings home for bills due within 14 days *before* paying, so that cash can pay this round's bills. The dashboard shows such a bill as **Deferred: cash buffer**. Only the buffer defers: every other limit and every off-chain flag goes to the owner at once.
 
-**Invoices** (PDF, photo or text) are read by Claude into a draft bill ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
+**Invoices** (PDF, photo or text) are read by Claude into a draft bill (built and tested with a fake model, not yet run against the live model; see Status) ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
 
 **Deferral, run on testnet** (`npm run demo-defer`, [deployments/testnet-defer.json](deployments/testnet-defer.json)): a vault [`CDASV2HS…`](https://stellar.expert/explorer/testnet/contract/CDASV2HS3QB4YXPBOINVETS2UMG26RSG2DOGYE4YJAKCJ3IVATIEX6WC) holding 100 USDC with a 50 buffer, and two bills to an approved payee that would each break it.
 
@@ -41,10 +41,10 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 ### Idle cash, key expiry, multisig
 
-- **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The savings contract on testnet ([`contracts/savings`](contracts/savings/src/lib.rs)) pays a fixed rate from a reserve; it stands in for a real Stellar lending pool, which plugs in through the same three-function interface (`deposit`, `withdraw`, `balance`).
+- **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The main vault's savings is Blend's live TestnetV2 lending pool, reached through [`contracts/blend-adapter`](contracts/blend-adapter/src/lib.rs) (see below). Any savings contract plugs in through the same three functions (`deposit`, `withdraw`, `balance`); [`contracts/savings`](contracts/savings/src/lib.rs), a fixed-rate stand-in, was used before Blend and in local runs.
 - **The agent's key expires.** It works until `agent_expires` (90 days at deploy); after that it can do nothing until the owner renews it with `set_agent`. A forgotten or leaked key stops on its own.
 - **The owners vote on chain.** The main vault is owned by the **council** contract (below): three members, two approvals needed, every proposal and vote a transaction. Before that it was owned by a 2-of-3 Stellar multisig account, which the vault also supports with no contract code ([`agent/src/multisig.ts`](agent/src/multisig.ts) signs one authorization with several keys); the multisig account handed the vault to the council by vote.
-- **Claude checks payments before they go out.** Before the agent pays a bill alone, Claude reviews it against the payee's history ([`agent/src/review.ts`](agent/src/review.ts)). It can only hold a payment for the owner, never approve one, and any error holds the payment.
+- **Claude checks payments before they go out.** Before the agent pays a bill alone, Claude reviews it against the payee's history ([`agent/src/review.ts`](agent/src/review.ts)). It can only hold a payment for the owner, never approve one, and any error holds the payment. Built and tested with a fake reviewer; not yet run against the live model, and the testnet rounds below ran with it off.
 
 ### What the vault cannot protect against
 
@@ -288,7 +288,7 @@ cd web && npm ci && npm test     # 9 dashboard tests: amounts, labels, roles, co
 
 ```bash
 cd agent && npm ci
-FISC_VAULT=CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M npm run status
+FISC_VAULT=CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U npm run status
 ```
 
 **Deploy your own copy and run the whole demo:**
@@ -325,23 +325,26 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Multisig owner | Done. 2-of-3 on testnet; two keys accepted, one refused (above). The main vault has since moved to the council. |
 | Council (on-chain approvals) | Done. 8 tests; run on testnet: approve, object, reject, withdraw, hand the company to a buyer (above). |
 | Attack suite | Done. Run live; the refusals are the vault's answers in simulation, so no failed transactions were submitted. |
-| Savings contract | A fixed-rate testnet stand-in, not a real lending pool. Interest is paid from a reserve the operator funds. |
+| Idle cash on Blend | Done. The main vault lends spare cash to Blend's live TestnetV2 pool through the adapter (4 tests); invest, interest and recall run on testnet (above). `contracts/savings` is a fixed-rate stand-in kept for local tests. |
+| Deferral | Done. 1 agent test and 1 dashboard test; run on testnet: deferred, deposit, then paid alone (above). Bills have no "critical" flag, so every bill can be deferred. |
 | Claude payment review | Built and tested with a fake reviewer (5 tests), but **not yet run against the live model**; the round above ran with it off. |
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
-| Owner dashboard | Tested in a browser against the live vault: balance, savings, bills due, agent key days left, and the council's proposals and votes. Council members propose (approve a waiting bill, withdraw, approve or block a payee, unpause, renew the agent), approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. Freighter signing built but not exercised. |
-| Cross-chain deposits | Done on testnet: Circle CCTP from Ethereum Sepolia into the USDC vault (above). The agent does not start transfers itself; `npm run cctp` does. |
+| Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. All browser signing used testnet keys through `/app?testkey`; **Freighter signing is built but not exercised**. Guide pages: `/how-it-works`, `/security`, `/docs`. |
+| Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). Runs on the USDC vault, not the main vault (the main vault holds Blend's test USDC, which CCTP does not move). The agent does not start transfers itself; `npm run cctp` does. |
 | Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 
 ## Layout
 
 ```
-contracts/vault/   the Soroban vault (Rust) and its tests
-contracts/savings/ the testnet savings account idle cash goes into
-contracts/council/ the owners' on-chain approval contract
-web/               the owner's dashboard
-agent/src/         round.ts (agent), guard.ts (off-chain checks), review.ts + invoice.ts (Claude),
-                   treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
-                   bot.ts + telegram.ts (guardian), attack.ts, deploy.ts, vault.ts (client)
-deployments/       testnet addresses and transaction hashes
+contracts/vault/         the Soroban vault (Rust) and its tests
+contracts/council/       the owners' on-chain approval contract
+contracts/blend-adapter/ lends the vault's spare cash to Blend's pool
+contracts/savings/       a fixed-rate savings stand-in for local tests
+web/                     the owner's dashboard and the guide pages
+agent/src/               round.ts (agent), guard.ts (off-chain checks and deferral), review.ts + invoice.ts (Claude),
+                         treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
+                         cctp.ts (cross-chain), bot.ts + telegram.ts (guardian), attack.ts, vault.ts (client),
+                         deploy*.ts and demo-defer.ts (testnet deploys and runs)
+deployments/             testnet addresses and transaction hashes
 ```

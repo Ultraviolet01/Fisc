@@ -60,7 +60,7 @@ function CrossChainCard() {
       </table>
       <span className="muted small">
         Circle burns USDC on one chain and mints it on the other: no bridge holds it. Fast mode lands in under a minute for a fee of about 0.01 to 0.013%.
-        Moves into the vault and out of it run from the agent's command line today (<span className="mono">npm run cctp</span>); the round trips and
+        On testnet these ran on a separate vault holding Circle USDC, from the agent's command line today (<span className="mono">npm run cctp</span>); the round trips and
         their transactions are in the README.
       </span>
     </section>

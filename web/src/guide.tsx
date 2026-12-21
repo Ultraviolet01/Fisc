@@ -157,7 +157,7 @@ export function HowItWorks() {
 
       <h2 id="chains">USDC from other chains</h2>
       <p>
-        Circle's CCTP moves USDC by burning it on one chain and minting it on the other, with no bridge holding funds. Fisc moves USDC between the vault and Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, both ways. Fast mode lands in under a minute for a fee of about 0.01 to 0.013%. Today these transfers run from the agent's command line (<code>npm run cctp</code>); the agent does not start them on its own.
+        Circle's CCTP moves USDC by burning it on one chain and minting it on the other, with no bridge holding funds. On testnet Fisc moved Circle USDC between its USDC vault and Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, both ways (the demo vault holds Blend's test USDC, which CCTP does not carry). Fast mode lands in under a minute for a fee of about 0.01 to 0.013%. Today these transfers run from the agent's command line (<code>npm run cctp</code>); the agent does not start them on its own.
       </p>
 
       <h2 id="claude">Where AI is used</h2>
@@ -229,7 +229,7 @@ export function Security() {
         </tbody>
       </table>
       <p>The council was tested the same way: running a proposal with 1 of 3 approvals (<code>NotEnoughApprovals</code>), an outsider proposing (<code>NotMember</code>), and running a proposal two members objected to (<code>NotOpen</code>).</p>
-      <p>The contracts have 37 tests (vault 25, council 8, Blend adapter 4), with real signature checks, not mocked ones.</p>
+      <p>The contracts have 37 tests (vault 25, council 8, Blend adapter 4). The vault tests check that every owner function refuses the agent and guardian keys with real signature checks, not mocked ones.</p>
 
       <h2 id="limits">What this does not cover</h2>
       <ul>
@@ -265,7 +265,7 @@ export function Docs() {
 
       <h2 id="start">Get started</h2>
       <ol>
-        <li>Install <a href="https://www.freighter.app" target="_blank" rel="noreferrer">Freighter</a>, set it to Testnet, and fund the account from Stellar's friendbot.</li>
+        <li>Install <a href="https://www.freighter.app" target="_blank" rel="noreferrer">Freighter</a>, set it to Testnet, and fund the account from Stellar's friendbot. (Freighter signing is built but not yet tested; the browser flows were tested with testnet keys.)</li>
         <li>Open the app and connect. If you don't own a company yet, name your first one and set its limits; Fisc creates your vault in one transaction you sign.</li>
         <li>Deposit USDC from your wallet, approve your payees, and list your bills.</li>
       </ol>
@@ -306,7 +306,7 @@ export function Docs() {
 
       <h2 id="money">Deposits and savings</h2>
       <p>
-        Deposit from Wallets. Fisc lends cash above your buffer and the next 14 days of bills to Blend's lending pool, and brings it back when bills come due. You can bring it all back at any time. USDC can also come in from Ethereum, Arbitrum and Base through Circle's CCTP.
+        Deposit from Wallets. Fisc lends cash above your buffer and the next 14 days of bills to Blend's lending pool, and brings it back when bills come due. You can bring it all back at any time. A vault holding Circle USDC can also move it to and from Ethereum, Arbitrum and Base through Circle's CCTP; on testnet this ran on a separate USDC vault.
       </p>
 
       <h2 id="faq">Questions</h2>
