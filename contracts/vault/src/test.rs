@@ -589,3 +589,26 @@ fn an_investment_cannot_be_approved_on_old_prices() {
     assert_eq!(err(s.vault.try_approve_invest(&id)), Error::InvestExpired);
     assert_eq!(s.vault.balance(), 10_000);
 }
+
+#[test]
+fn an_hourly_bill_reserves_every_installment_not_just_64() {
+    let s = setup();
+    // Due in 1 hour, every hour: 14 days hold 336 installments (hours 1..=336).
+    s.vault.add_bill(&s.vendor, &10, &3_600, &(T0 + 3_600), &memo(&s.env));
+    assert_eq!(s.vault.due_soon(), 3_360);
+}
+
+#[test]
+fn an_expired_investment_proposal_stops_waiting() {
+    let s = setup();
+    let sv = savings(&s, 1_000);
+    s.vault.set_target(&sv.address, &true);
+    let id = s.vault.propose_invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
+    assert_eq!(s.vault.open_investment().unwrap().id, id);
+    let at = s.vault.invest_proposal(&id).unwrap().prices_at;
+    s.env.ledger().with_mut(|l| l.timestamp = at + INVEST_TTL_SECS);
+    assert_eq!(s.vault.open_investment(), None);
+    // ...and the agent may propose again on fresh prices.
+    crate::testutils::gate(&s.env, &s.vault);
+    s.vault.propose_invest(&sv.address, &500, &0, &crate::testutils::proof(&s.env, &s.vault, 500, 0));
+}

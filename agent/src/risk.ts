@@ -72,6 +72,16 @@ export async function readWindow(prices: string): Promise<Point[]> {
   return ((await c.window()).result as { ts: bigint; price: bigint }[]).map((p) => ({ ts: BigInt(p.ts), price: BigInt(p.price) }));
 }
 
+/** Copy Reflector's newest prices into the recorder (contracts/risk-gate); anyone may. */
+export async function recordPrices(prices: string, signer: import("@stellar/stellar-sdk").Keypair): Promise<string> {
+  const { contract } = await import("@stellar/stellar-sdk");
+  const { TESTNET } = await import("./vault.ts");
+  const s = contract.basicNodeSigner(signer, TESTNET.networkPassphrase);
+  const c = (await contract.Client.from({ contractId: prices, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: signer.publicKey(), signTransaction: s.signTransaction })) as any;
+  const sent = await (await c.record()).signAndSend();
+  return sent.sendTransactionResponse?.hash ?? "";
+}
+
 export function imageId(): string {
   return execFileSync(proverBin, ["image-id"], { encoding: "utf8" }).trim();
 }

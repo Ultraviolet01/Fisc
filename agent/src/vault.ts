@@ -28,7 +28,13 @@ export interface Proposal {
   status: { tag: string } | number;
 }
 /** Spare cash the agent proposed to lend, waiting for the owners. */
-export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; status: unknown }
+export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; prices_at?: bigint; status: unknown }
+
+/**
+ * Until when the owners may approve: 6 hours after the proof's newest price, or,
+ * on vaults from before that rule, 24 hours after the proposal.
+ */
+export const investDeadline = (p: InvestProposal) => (p.prices_at !== undefined ? Number(p.prices_at) + 6 * 3600 : Number(p.at) + 24 * 3600);
 
 /** The owners' policy for investing: every investment needs a RISC Zero proof against it. */
 export interface VaultRisk { prices: string; verifier: string; image_id: Buffer; limit_bps: number; lag: number }
@@ -209,7 +215,7 @@ export class Vault {
   async addBill(payee: string, amount: bigint, period: bigint, first_due: bigint, memo: string) {
     return this.send(await this.c.add_bill({ payee, amount, period, first_due, memo }));
   }
-  /** Vaults from before proof gating: the agent invests alone. */
+  /** Only the first lending vault, made before proof gating (the gate approves, then the agent invests). Current vaults use proposeInvest. */
   async invest(target: string, amount: bigint) {
     return this.send(await this.c.invest({ target, amount }));
   }

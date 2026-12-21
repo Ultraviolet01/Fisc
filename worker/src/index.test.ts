@@ -62,3 +62,13 @@ test("commands that need no chain: help, unknown commands and bad arguments", as
   assert.match((await handle(env, "/rejectinv 0")).text, /usage: \/rejectinv <investment number>/);
   assert.match((await handle(env, "/block nobody")).text, /usage: \/block G/);
 });
+
+import { linkRefusal } from "./index.ts";
+test("a used link cannot be replayed by another member of the same group", () => {
+  const base = { used: "H", code: "H", linkedChat: "-100", chat: "-100", who: "42" };
+  assert.equal(linkRefusal({ ...base, from: "42" }), null); // the same person, relinking
+  assert.match(linkRefusal({ ...base, from: "43" })!, /someone else/); // another member, same group
+  assert.match(linkRefusal({ ...base, chat: "-200", from: "42" })!, /another chat/);
+  assert.equal(linkRefusal({ ...base, code: "NEW", from: "43" }), null); // a fresh code the owners signed
+  assert.equal(linkRefusal({ used: null, code: "H", linkedChat: null, chat: "1", who: null, from: "1" }), null);
+});

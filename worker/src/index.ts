@@ -199,6 +199,18 @@ export async function vaultChat(env: Env, vault?: string): Promise<string | null
 export const forVault = (env: Env, vault: string): Env => ({ ...env, FISC_VAULT: vault, LENDING_VAULT: vault === env.FISC_VAULT ? env.LENDING_VAULT : undefined });
 
 /**
+ * Whether a /start with a valid code may (re)link. A used code belongs to the chat
+ * and the person who used it: nobody else can replay it, in that chat or any other.
+ * Handing Telegram to someone new takes a fresh code, which only the owners can sign.
+ */
+export function linkRefusal(a: { used: string | null; code: string; linkedChat: string | null; chat: string; who: string | null; from?: string }): string | null {
+  if (a.used !== a.code) return null; // a fresh code from the owners
+  if (a.linkedChat && a.linkedChat !== a.chat) return "That link was already used by another chat.";
+  if (a.who && a.who !== a.from) return "That link was already used by someone else. Ask the owners for a new one.";
+  return null;
+}
+
+/**
  * "/start <code>": the code must hash to what some vault's owner signed in the
  * alert-link contract. The register says which vaults to look at, so every
  * founder's vault can link its own chat.
@@ -217,8 +229,8 @@ export async function link(env: Env, chat: string, code: string, vaults?: string
   if (!hit) return links.some((l) => l.hex) ? "That link does not match one the owners signed. Make a new one in the Fisc dashboard." : "No vault has linked Telegram yet: use Connect Telegram in the Fisc dashboard (Rules).";
   const vault = hit.v;
   const used = (await env.FISC.get(`link:${vault}`)) ?? (vault === env.FISC_VAULT ? await env.FISC.get("link") : null);
-  const owner = await vaultChat(env, vault);
-  if (used === h && owner && owner !== chat) return "That link was already used by another chat.";
+  const refused = linkRefusal({ used, code: h, linkedChat: await vaultChat(env, vault), chat, who: await env.FISC.get(`who:${vault}`), from });
+  if (refused) return refused;
   // A chat follows one vault: drop its earlier one, if any.
   const before = await chatVault(env, chat);
   if (before && before !== vault) await env.FISC.delete(`vault:${before}`);

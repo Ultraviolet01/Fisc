@@ -40,6 +40,7 @@ test("an investment is proven before it is sent, or not sent at all", async () =
     readWindow: async () => w,
     proverAvailable: () => prover,
     prove: () => (proved++, { var: "0", seal: "ab" }) as any,
+    now: () => Number(w.at(-1)?.ts ?? 0) + 60, // prices a minute old
   });
   assert.deepEqual(await proveInvestment(vault(undefined), 1_000n, deps(flat)), {}); // an older vault: no proof needed
   assert.match((await proveInvestment(vault(risk), 1_000_000_000n, deps(wild))).skip!, /over the owners' limit/);
@@ -49,4 +50,37 @@ test("an investment is proven before it is sent, or not sent at all", async () =
   const ok = await proveInvestment(vault(risk), 1_000_000_000n, deps(flat));
   assert.equal(proved, 1);
   assert.deepEqual(ok.proof, { var: 0n, seal: Buffer.from("ab", "hex") });
+  assert.equal(ok.pricesAt, Number(flat.at(-1)!.ts));
+});
+
+test("prices are recorded before proving when ours are old, and stale prices stop the proof", async () => {
+  const risk = { prices: "GATE", verifier: "V", image_id: Buffer.alloc(32), limit_bps: 500, lag: 12 };
+  const at = (t0: number) => Array.from({ length: 40 }, (_, i) => ({ ts: BigInt(t0 + i * 300), price: 100_000_000_000_000n }));
+  const vault = { risk: async () => risk } as any;
+  const NOW = 1_000_000;
+  let window = at(NOW - 3 * 3600 - 40 * 300); // newest price 3 hours old
+  const recorded: string[] = [];
+  const deps = (record: (p: string) => Promise<unknown>) => ({
+    readWindow: async () => window,
+    proverAvailable: () => true,
+    prove: () => ({ var: "0", seal: "ab" }) as any,
+    record,
+    now: () => NOW,
+  });
+  // Recording brings the window up to date: the proof goes ahead.
+  const ok = await proveInvestment(vault, 1_000_000_000n, deps(async (p) => { recorded.push(p); window = at(NOW - 39 * 300 - 60); }));
+  assert.deepEqual(recorded, ["GATE"]);
+  assert.ok(ok.proof);
+  // Reflector has nothing newer: no proof, a plain reason.
+  window = at(NOW - 3 * 3600 - 40 * 300);
+  assert.match((await proveInvestment(vault, 1_000_000_000n, deps(async () => {}))).skip!, /over 2 hours old/);
+  // Recording fails: no proof either.
+  assert.match((await proveInvestment(vault, 1_000_000_000n, deps(async () => { throw new Error("Error(Contract, #1)"); }))).skip!, /could not record/);
+});
+
+import { investDeadline } from "./vault.ts";
+test("an investment proposal past its approval window no longer blocks the agent", () => {
+  // Current code: 6 hours from the proof's newest price. Older code: 24 hours from the proposal.
+  assert.equal(investDeadline({ id: 1, target: "T", amount: 1n, var: 0n, at: 2_000n, prices_at: 1_000n, status: 0 }), 1_000 + 6 * 3600);
+  assert.equal(investDeadline({ id: 1, target: "T", amount: 1n, var: 0n, at: 2_000n, status: 0 }), 2_000 + 24 * 3600);
 });

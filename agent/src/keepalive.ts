@@ -7,7 +7,9 @@
 // This renews them from outside, with Stellar's own ExtendFootprintTTL
 // operation, so it works for every contract, the live vaults deployed before
 // this existed included. Anyone may extend any entry's lifetime; it needs no
-// authority over the contract and changes no data. The agent runs it once a day.
+// authority over the contract and changes no data. An entry already archived
+// (the job stopped for too long) is restored first with RestoreFootprint, which
+// anyone may also do. The agent runs it once a day.
 import { Address, BASE_FEE, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 
 /** Renew an entry once it has fewer than this many ledgers left (about 20 days). */
@@ -56,31 +58,66 @@ export function profileKeys(profile: string, vaults: string[], owners: string[])
 
 const keyId = (k: xdr.LedgerKey) => k.toXDR("base64");
 
+/** At most this many archived entries are restored in one run. */
+const MAX_RESTORES = 20;
+
+async function submit(server: rpc.Server, payer: Keypair, passphrase: string, op: xdr.Operation, data: xdr.SorobanTransactionData): Promise<string> {
+  let tx = new TransactionBuilder(await server.getAccount(payer.publicKey()), { fee: BASE_FEE, networkPassphrase: passphrase })
+    .addOperation(op)
+    .setSorobanData(data)
+    .setTimeout(120)
+    .build();
+  tx = await server.prepareTransaction(tx);
+  tx.sign(payer);
+  const s = await server.sendTransaction(tx);
+  if (s.status === "ERROR" || s.status === "TRY_AGAIN_LATER") throw new Error(`${s.hash} ${s.status}`);
+  const r = await server.pollTransaction(s.hash, { attempts: 60, sleepStrategy: () => 2_000 });
+  if (r.status !== "SUCCESS") throw new Error(`${s.hash} ${r.status}`);
+  return s.hash;
+}
+
 /** Keys per lookup: testnet RPC refuses larger ones now and then. */
 const LOOKUP = 10;
-async function lookup(server: rpc.Server, keys: xdr.LedgerKey[]) {
-  for (let attempt = 0; ; attempt++) {
+export async function lookup(server: rpc.Server, keys: xdr.LedgerKey[]): Promise<{ entries: rpc.Api.LedgerEntryResult[] }> {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await server.getLedgerEntries(...keys);
-    } catch (e) {
-      if (attempt >= 3) throw e;
+    } catch {
       await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
     }
   }
+  // Still refused: one key at a time, so one bad key cannot hide the rest.
+  const entries: rpc.Api.LedgerEntryResult[] = [];
+  for (const k of keys) {
+    try {
+      entries.push(...(await server.getLedgerEntries(k)).entries);
+    } catch (e) {
+      console.log(`keep-alive: the RPC would not read one entry (${(e as { message?: string }).message?.slice(0, 80)}); skipped`);
+    }
+  }
+  return { entries };
 }
 
 /**
  * Extends every given entry that exists and has less than RENEW_BELOW ledgers
  * left, and the contract code behind each instance. Returns the transaction hashes.
  */
-export async function keepAlive(server: rpc.Server, payer: Keypair, passphrase: string, keys: xdr.LedgerKey[]): Promise<{ renewed: number; checked: number; hashes: string[] }> {
+export async function keepAlive(server: rpc.Server, payer: Keypair, passphrase: string, keys: xdr.LedgerKey[]): Promise<{ renewed: number; restored: number; checked: number; hashes: string[] }> {
   const unique = [...new Map(keys.map((k) => [keyId(k), k])).values()];
   const latest = (await server.getLatestLedger()).sequence;
   const due: xdr.LedgerKey[] = [];
+  const archived: xdr.LedgerKey[] = [];
+  const found = new Set<string>();
   for (let i = 0; i < unique.length; i += LOOKUP) {
     const { entries } = await lookup(server, unique.slice(i, i + LOOKUP));
     for (const e of entries) {
-      if ((e.liveUntilLedgerSeq ?? 0) - latest < RENEW_BELOW) due.push(e.key);
+      found.add(keyId(e.key));
+      const left = (e.liveUntilLedgerSeq ?? 0) - latest;
+      if (left < 0) {
+        archived.push(e.key); // past its time to live: restore before it can be extended
+        continue;
+      }
+      if (left < RENEW_BELOW) due.push(e.key);
       // An instance names its code; the code entry expires too.
       const data = e.val as unknown as { type: string; contractData?: { val: { type: string; instance?: { executable: { type: string; wasmHash?: unknown } } } } };
       const inst = data.type === "contractData" ? data.contractData!.val : undefined;
@@ -94,21 +131,23 @@ export async function keepAlive(server: rpc.Server, payer: Keypair, passphrase: 
       }
     }
   }
+  // An entry the RPC did not return may never have existed (a settled bill's
+  // pending marker), or may be archived. Ask for a restore one at a time: the
+  // simulation refuses one with nothing to restore, and that costs nothing.
+  for (const k of unique) if (!found.has(keyId(k))) archived.push(k);
   const hashes: string[] = [];
-  for (let i = 0; i < due.length; i += BATCH) {
-    const data = new SorobanDataBuilder().setReadOnly(due.slice(i, i + BATCH)).build();
-    let tx = new TransactionBuilder(await server.getAccount(payer.publicKey()), { fee: BASE_FEE, networkPassphrase: passphrase })
-      .addOperation(Operation.extendFootprintTtl({ extendTo: EXTEND_TO }))
-      .setSorobanData(data)
-      .setTimeout(120)
-      .build();
-    tx = await server.prepareTransaction(tx);
-    tx.sign(payer);
-    const s = await server.sendTransaction(tx);
-    if (s.status === "ERROR" || s.status === "TRY_AGAIN_LATER") throw new Error(`keep-alive ${s.hash} ${s.status}`);
-    const r = await server.pollTransaction(s.hash, { attempts: 60, sleepStrategy: () => 2_000 });
-    if (r.status !== "SUCCESS") throw new Error(`keep-alive ${s.hash} ${r.status}`);
-    hashes.push(s.hash);
+  let restored = 0;
+  for (const k of archived.slice(0, MAX_RESTORES)) {
+    try {
+      hashes.push(await submit(server, payer, passphrase, Operation.restoreFootprint({}), new SorobanDataBuilder().setReadWrite([k]).build()));
+      restored++;
+      due.push(k); // and give it the full time to live
+    } catch {
+      // nothing archived under that key
+    }
   }
-  return { renewed: due.length, checked: unique.length, hashes };
+  for (let i = 0; i < due.length; i += BATCH) {
+    hashes.push(await submit(server, payer, passphrase, Operation.extendFootprintTtl({ extendTo: EXTEND_TO }), new SorobanDataBuilder().setReadOnly(due.slice(i, i + BATCH)).build()));
+  }
+  return { renewed: due.length, restored, checked: unique.length, hashes };
 }

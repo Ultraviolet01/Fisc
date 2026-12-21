@@ -56,6 +56,14 @@ switch (cmd) {
     }
     break;
   }
+  case "keepalive": {
+    // Renew (and if need be restore) the storage of every registered vault and the
+    // contracts they rely on, now, and show each entry's time to live after.
+    const secret = process.env.FEE_PAYER_SECRET ?? need("AGENT_SECRET");
+    process.env.FISC_KEEPALIVE_NOW = "1";
+    await dailyKeepAlive(secret, await registeredVaults(), process.env.FISC_VAULT);
+    break;
+  }
   case "bot":
     await runBot(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")), arg === "--once");
     break;
@@ -127,7 +135,7 @@ switch (cmd) {
     process.exitCode = 1;
 }
 } catch (e) {
-  console.error(`refused: ${refusal(e)}`);
+  console.error(`refused: ${refusal(e)}`, process.env.FISC_DEBUG ? e : "");
   process.exitCode = 1;
 }
 
@@ -152,7 +160,7 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
   const stamp = process.env.FISC_STATE ? `${process.env.FISC_STATE}.keepalive` : ".fisc-keepalive";
   const last = existsSync(stamp) ? Number(readFileSync(stamp, "utf8")) : 0;
   if (Date.now() - last < 23 * 3600_000 && !process.env.FISC_KEEPALIVE_NOW) return;
-  const { keepAlive, vaultKeys, profileKeys, instanceKey, dataKey, enumKey } = await import("./keepalive.ts");
+  const { keepAlive, vaultKeys, profileKeys, instanceKey, dataKey, enumKey, lookup } = await import("./keepalive.ts");
   const { rpc, Address } = await import("@stellar/stellar-sdk");
   const d = JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8"));
   const keys = [];
@@ -164,12 +172,24 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
     keys.push(...vaultKeys(id, bills, proposals, id === main ? knownPayees().map((p) => p.address) : []));
     owners.push(owner);
     if (owner.startsWith("C")) keys.push(instanceKey(owner)); // a council
+    // The price recorder and the proof verifier its risk policy names.
+    const risk = await v.risk();
+    if (risk) keys.push(instanceKey(risk.prices), instanceKey(risk.verifier));
     if (d.alert_link) keys.push(dataKey(d.alert_link, enumKey("Link", new Address(id).toScVal())));
   }
   const profile = profileId();
   if (profile) keys.push(...profileKeys(profile, await registeredVaults(profile), owners));
   if (d.alert_link) keys.push(instanceKey(d.alert_link));
+  const riskDeploy = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk.json", import.meta.url), "utf8"));
+  if (riskDeploy.gate) keys.push(instanceKey(riskDeploy.gate));
   const r = await keepAlive(new rpc.Server(TESTNET.rpcUrl), Keypair.fromSecret(secret), TESTNET.networkPassphrase, keys);
-  console.log(`keep-alive: ${r.checked} storage entries checked, ${r.renewed} renewed${r.hashes.length ? ` (${r.hashes.map(explorer).join(", ")})` : ""}`);
+  // Proof that it took: the shortest time to live left among the entries, after.
+  const { rpc: R } = await import("@stellar/stellar-sdk");
+  const server = new R.Server(TESTNET.rpcUrl);
+  const latest = (await server.getLatestLedger()).sequence;
+  let least = Infinity;
+  for (let i = 0; i < keys.length; i += 10) for (const e of (await lookup(server, keys.slice(i, i + 10))).entries) least = Math.min(least, (e.liveUntilLedgerSeq ?? 0) - latest);
+  console.log(`keep-alive: shortest time to live now ${least} ledgers (about ${Math.round((least * 5) / 86400)} days)`);
+  console.log(`keep-alive: ${r.checked} storage entries checked, ${r.renewed} renewed, ${r.restored} restored${r.hashes.length ? ` (${r.hashes.map(explorer).join(", ")})` : ""}`);
   writeFileSync(stamp, String(Date.now()));
 }

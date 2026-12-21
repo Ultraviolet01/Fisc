@@ -426,8 +426,8 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 **Tests** (no network, no keys):
 
 ```bash
-cargo test                       # 62 contract tests: vault 34, council 8, risk gate 10, Blend adapter 4, alert link 2, profile 4
-cd agent && npm ci && npm test   # 52 agent tests: guards, Claude review, treasury, VaR, multisig, cross-chain, bot
+cargo test                       # 64 contract tests: vault 36, council 8, risk gate 10, Blend adapter 4, alert link 2, profile 4
+cd agent && npm ci && npm test   # 54 agent tests: guards, Claude review, treasury, VaR, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 24 dashboard tests: amounts, labels, roles, council actions, balance chart, errors, the Excel report, CSV import
 ```
 
@@ -557,4 +557,17 @@ A strict review of the repository (21 December 2026) raised nine findings. Each 
 
 Noted, not changed: the payment-history spike check and the address-lookalike check are warnings that hold a payment for the owners, not guarantees. The vault's caps are the hard limits. The payment history is a local cache (carried between GitHub runs), so losing it only weakens the spike warning.
 
-The new vault code (`061d36dd…`, [upload](https://stellar.expert/explorer/testnet/tx/cdfea0a7e5effaa3e26c25020ad1866aa93e526e2d11b76be82dc42bac53e1df)) is what new founder vaults are created from. Vaults deployed earlier keep their code, but the storage renewal covers them.
+### Second review
+
+A second strict review of commit `ed986de` raised six more findings. Each was checked the same way.
+
+| Finding | Verdict | Fix |
+|---|---|---|
+| Telegram: a used link code, sent again in the same group by another member, takes the group over | **Confirmed.** The Worker checked the chat but not the person. | A used code is refused unless it comes from the same chat **and** the same Telegram user who first used it (`linkRefusal`). Test: `a used link cannot be replayed by another member of the same group`. **The Worker must be redeployed for this.** |
+| An expired investment proposal blocks the agent forever; the alert said "lapses after 24 hours" | **Confirmed.** `open_investment` still returned a proposal that could no longer be approved. | `open_investment` returns nothing once 6 hours have passed since the proof's newest price, and the agent ignores such a proposal on older vault code too (`investDeadline`). The alert now names the exact time it lapses (UTC). Tests: `an_expired_investment_proposal_stops_waiting` and the agent's deadline test. |
+| Keep-alive misses the risk gate, and nothing records prices on a schedule | **Confirmed.** | The daily renewal now also covers each vault's price recorder and verifier. Before proving, the agent records fresh Reflector prices on the gate if the newest is over 30 minutes old (`record` is open to anyone), and skips the proof if prices are still over 2 hours old. Test: the round records before proving. `npm run keepalive` runs it by hand: 57 entries checked, shortest time to live about 31 days. |
+| The RISC Zero gate is not wired to the scheduled agent (`gate.approve` is never called) | **Partly wrong.** Current vaults don't use the gate's `approve` route. They read prices from it, check the proof in `propose_invest`, and the owners approve. The scheduled agent already proves and proposes ([`round.ts`](agent/src/round.ts)). `gate.approve` and `invest()` serve only the first lending vault, deployed before proof gating, and `demo-risk.ts` demonstrates that vault. | Comments in [`demo-risk.ts`](agent/src/demo-risk.ts) and `invest()` say so. The real gap was price recording (row above). |
+| `due_soon` reserves at most 64 installments | **Confirmed.** An hourly bill under-reserved over a 14-day horizon. | The count is computed, not looped, and an overflow refuses the move rather than under-reserving. Test: `an_hourly_bill_reserves_every_installment_not_just_64` (336 installments). |
+| Archived entries are renewed, never restored | **Confirmed.** `ExtendFootprintTTL` cannot touch an archived entry. | The keep-alive restores any archived or missing entry with `RestoreFootprint` first, then renews it. |
+
+The new vault code (`4bb417aa…`) is what new founder vaults are created from. Vaults deployed earlier keep their code, but the storage renewal and the agent's own deadline check cover them.

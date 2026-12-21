@@ -1,3 +1,6 @@
+// Older design: this drives the FIRST lending vault, made before proof gating,
+// where the gate itself approves and the agent then calls invest(). Current
+// vaults check the proof in propose_invest and the owners approve (round.ts).
 // The risk gate, live on testnet: a RISC Zero proof, checked on chain, that a
 // move of the lending vault's idle cash stays within a value-at-risk limit,
 // over Reflector prices the gate itself recorded on chain.

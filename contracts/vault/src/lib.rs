@@ -341,18 +341,11 @@ fn due_soon(env: &Env) -> i128 {
     let mut sum = 0i128;
     for i in 1..n {
         if let Some(b) = load_bill(env, i) {
-            if b.active {
-                // Every installment inside the horizon: a weekly bill counts twice in 14 days.
-                let mut due = b.next_due;
-                let mut k = 0u32;
-                while due <= limit && k < 64 {
-                    sum += b.amount;
-                    k += 1;
-                    if b.period == 0 {
-                        break;
-                    }
-                    due = due.saturating_add(b.period);
-                }
+            if b.active && b.next_due <= limit {
+                // Every installment inside the horizon, counted, not walked: a weekly
+                // bill twice in 14 days, an hourly one 337 times. Overflow fails closed.
+                let n: i128 = if b.period == 0 { 1 } else { ((limit - b.next_due) / b.period + 1) as i128 };
+                sum = b.amount.checked_mul(n).and_then(|x| sum.checked_add(x)).unwrap_or_else(|| panic_with_error!(env, Error::BadAmount));
             }
         }
     }
@@ -767,9 +760,14 @@ impl Fisc {
         if next <= 1 { None } else { env.storage().persistent().get(&Key::Invest(next - 1)) }
     }
 
-    /// The investment waiting for the owners, if any.
+    /// The investment waiting for the owners, if any. One whose approval window
+    /// has passed is not waiting any more: the agent may propose afresh.
     pub fn open_investment(env: Env) -> Option<InvestProposal> {
-        inst(&env).get::<_, u32>(&Key::OpenInvest).and_then(|id| env.storage().persistent().get(&Key::Invest(id)))
+        let p: InvestProposal = inst(&env).get::<_, u32>(&Key::OpenInvest).and_then(|id| env.storage().persistent().get(&Key::Invest(id)))?;
+        if env.ledger().timestamp() >= p.prices_at + INVEST_TTL_SECS {
+            return None;
+        }
+        Some(p)
     }
 
     /// Bring cash back from a destination: the agent before bills fall due,
