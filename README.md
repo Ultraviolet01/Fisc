@@ -221,6 +221,17 @@ transfer. `CCTP_STANDARD=1` keeps the free, slow mode. Transfers out of Stellar 
 | Time, burn sent → USDC in the vault | 45 seconds (standard mode took ~15–20 minutes) |
 | Fee Circle charged | 0.0005 USDC (1 basis point) |
 
+Fast round trips on the other two networks, 5 USDC each way (times from block timestamps):
+
+| | Arbitrum Sepolia | Base Sepolia |
+|---|---|---|
+| Owner withdraws from the vault, approves, burns on Stellar | [`6e868b81…`](https://stellar.expert/explorer/testnet/tx/6e868b8114771349b069fcb065d7c4e2f6174c04aa3d16aab063e7831cad68bb), [`6096b8ac…`](https://stellar.expert/explorer/testnet/tx/6096b8aca70e4b364c5e73c36de02f7f1a8fbdf1c907fd432b89ba62a482dc58), [`d45831bd…`](https://stellar.expert/explorer/testnet/tx/d45831bd54356123a1ace7f89ea6c7985db2b16e1a989d41290e117c6d7da386) | [`a13ae4f9…`](https://stellar.expert/explorer/testnet/tx/a13ae4f95d42c707da51d9105c50f298394ea4f72853ccda93c257d6cb79935a), [`8b874707…`](https://stellar.expert/explorer/testnet/tx/8b874707be1e8bb7496fe3a0c317de4cb431437266ef74fd265ec0ee0b84bb5e), [`125a3537…`](https://stellar.expert/explorer/testnet/tx/125a3537986b54f592574f1da161f63fb79beddded79d0d1b20096369aefbd38) |
+| Received on the EVM chain | [`0x81c9d7eb…`](https://sepolia.arbiscan.io/tx/0x81c9d7eb7cc84c038a8b3ca802ee447845a916a12973596c404971dca2d49810), 25 s after the burn | [`0x8a99b51e…`](https://base-sepolia.blockscout.com/tx/0x8a99b51e1c7866dc517a8b085d1257ba79f47ef80df0332d7d496028f9ec0f86), 24 s after the burn |
+| Burned back, fast mode | [`0x452e48e2…`](https://sepolia.arbiscan.io/tx/0x452e48e249a6303101202bef99e747291903f89de99bd8092bd2e10839f6eaed) | [`0x3f43a182…`](https://base-sepolia.blockscout.com/tx/0x3f43a1820fc472c7e5aaebee25cfd5d86d619e01da57564e3d6c9b6966afc84f) |
+| Minted into the vault on Stellar | [`88befbbb…`](https://stellar.expert/explorer/testnet/tx/88befbbb339d4216744177a50a3ab3157efa3eb5c406143dc9b242b20e325d6f), 9 s after the burn | [`5f7905d7…`](https://stellar.expert/explorer/testnet/tx/5f7905d7733e482599bb9b737261942eba329c10e4bddebada5aab704df358be), 10 s after the burn |
+| Whole round trip | 50 s | 55 s |
+| Fee Circle charged coming back | 0.00065 USDC (1.3 bp; cap 0.00115) | 0.00065 USDC (1.3 bp; cap 0.00115) |
+
 ## The dashboard
 
 `web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
