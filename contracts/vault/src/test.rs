@@ -35,7 +35,7 @@ fn setup() -> Setup<'static> {
     let policy = Policy { per_payment_cap: 1_000, daily_cap: 1_500, cash_buffer: 2_000 };
     let id = env.register(
         Fisc,
-        (owner.clone(), agent.clone(), Some(guardian.clone()), sac.address(), policy),
+        (owner.clone(), agent.clone(), T0 + 90 * DAY, Some(guardian.clone()), sac.address(), policy),
     );
     let vault = FiscClient::new(&env, &id);
     StellarAssetClient::new(&env, &sac.address()).mint(&id, &10_000);
@@ -234,7 +234,8 @@ fn agent_key_cannot_call_owner_functions() {
     refused!(try_set_payee, "set_payee", (attacker_payee, PayeeStatus::Approved));
     refused!(try_set_policy, "set_policy", (pol));
     refused!(try_add_bill, "add_bill", (attacker_payee, 1_000i128, 0u64, T0, memo(&s.env)));
-    refused!(try_set_agent, "set_agent", (attacker_payee));
+    refused!(try_set_agent, "set_agent", (attacker_payee, u64::MAX));
+    refused!(try_set_target, "set_target", (attacker_payee, true));
     refused!(try_set_guardian, "set_guardian", (Some(attacker_payee.clone())));
     refused!(try_unpause, "unpause", ());
     refused!(try_approve, "approve", (1u32));
@@ -326,4 +327,105 @@ fn views_list_bills_and_proposals() {
     assert_eq!(s.vault.owner(), s.owner);
     assert_eq!(s.vault.agent(), s.agent);
     assert_eq!(s.vault.guardian(), Some(s.guardian.clone()));
+}
+
+// ------------------------------------------------------------- agent session
+
+#[test]
+fn expired_agent_key_can_do_nothing() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    s.env.ledger().set_timestamp(T0 + 90 * DAY);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::AgentExpired);
+    assert_eq!(err(s.vault.try_propose(&id, &symbol_short!("x"))), Error::AgentExpired);
+    // The owner renews the session.
+    s.vault.set_agent(&s.agent, &(T0 + 120 * DAY));
+    s.vault.update_bill(&id, &s.vendor, &100, &0, &(T0 + 90 * DAY));
+    s.vault.pay(&id);
+}
+
+// ------------------------------------------------------------- idle cash
+
+fn savings(s: &Setup, rate_bps: u32) -> fisc_savings::SavingsClient<'static> {
+    let id = s.env.register(fisc_savings::Savings, (s.usdc.address.clone(), rate_bps));
+    fisc_savings::SavingsClient::new(&s.env, &id)
+}
+
+#[test]
+fn agent_invests_only_spare_cash_into_an_allowed_target() {
+    let s = setup();
+    let sv = savings(&s, 1_000); // 10% a year
+    // Balance 10,000, buffer 2,000, a 1,500 bill due in 10 days: spare is 6,500.
+    s.vault.add_bill(&s.vendor, &1_500, &0, &(T0 + 10 * DAY), &memo(&s.env));
+    assert_eq!(s.vault.spare(), 6_500);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &100)), Error::TargetNotAllowed);
+    s.vault.set_target(&sv.address, &true);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &6_501)), Error::OverSpareCash);
+    s.vault.invest(&sv.address, &6_500);
+    assert_eq!(s.vault.balance(), 3_500);
+    assert_eq!(s.vault.spare(), 0);
+    assert_eq!(sv.balance(&s.vault.address), 6_500);
+    assert_eq!(s.vault.positions().get(0).unwrap().1, 6_500);
+}
+
+#[test]
+fn bills_due_beyond_the_horizon_do_not_lock_cash() {
+    let s = setup();
+    s.vault.add_bill(&s.vendor, &1_500, &0, &(T0 + 30 * DAY), &memo(&s.env));
+    assert_eq!(s.vault.spare(), 8_000);
+}
+
+#[test]
+fn savings_accrue_and_recall_brings_cash_home() {
+    let s = setup();
+    let sv = savings(&s, 1_000);
+    StellarAssetClient::new(&s.env, &s.usdc.address).mint(&sv.address, &10_000); // interest reserve
+    s.vault.set_target(&sv.address, &true);
+    s.vault.invest(&sv.address, &8_000);
+    s.env.ledger().set_timestamp(T0 + 365 * DAY / 2);
+    s.vault.set_agent(&s.agent, &(T0 + 365 * DAY));
+    assert_eq!(sv.balance(&s.vault.address), 8_400); // half a year at 10%
+    s.vault.recall(&s.agent, &sv.address, &8_400);
+    assert_eq!(s.vault.balance(), 10_400);
+    assert_eq!(sv.balance(&s.vault.address), 0);
+}
+
+#[test]
+fn owner_can_recall_but_outsiders_cannot_and_expired_agent_cannot_invest() {
+    let s = setup();
+    let sv = savings(&s, 0);
+    s.vault.set_target(&sv.address, &true);
+    s.vault.invest(&sv.address, &1_000);
+    let o = Address::generate(&s.env);
+    assert_eq!(err(s.vault.try_recall(&o, &sv.address, &1_000)), Error::NotOwnerOrAgent);
+    s.vault.recall(&s.owner, &sv.address, &500);
+    s.env.ledger().set_timestamp(T0 + 91 * DAY);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &100)), Error::AgentExpired);
+    assert_eq!(err(s.vault.try_recall(&s.agent, &sv.address, &100)), Error::AgentExpired);
+    s.vault.recall(&s.owner, &sv.address, &500);
+    assert_eq!(s.vault.balance(), 10_000);
+}
+
+#[test]
+fn a_forbidden_target_takes_no_new_money_and_pause_stops_investing() {
+    let s = setup();
+    let sv = savings(&s, 0);
+    s.vault.set_target(&sv.address, &true);
+    s.vault.invest(&sv.address, &1_000);
+    s.vault.set_target(&sv.address, &false);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &1)), Error::TargetNotAllowed);
+    s.vault.set_target(&sv.address, &true);
+    s.vault.pause(&s.guardian);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &1)), Error::Paused);
+}
+
+#[test]
+fn invested_cash_cannot_be_used_to_dodge_the_buffer() {
+    // Money in savings is not liquid: bills still need the buffer intact in the vault.
+    let s = setup();
+    let sv = savings(&s, 0);
+    s.vault.set_target(&sv.address, &true);
+    s.vault.invest(&sv.address, &8_000); // 2,000 left = the buffer
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    assert_eq!(err(s.vault.try_pay(&id)), Error::BelowCashBuffer);
 }

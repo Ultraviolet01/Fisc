@@ -14,14 +14,28 @@
 #![allow(deprecated)]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, token,
-    Address, Env, String, Symbol, Vec,
+    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
+    contract, contractclient, contracterror, contractimpl, contracttype, panic_with_error,
+    symbol_short, token, vec, Address, Env, IntoVal, String, Symbol, Vec,
 };
 
 /// How early before its due time a bill may be paid.
 pub const LEAD_SECS: u64 = 3 * 24 * 60 * 60;
 /// The window of the rolling daily budget.
 pub const DAY_SECS: u64 = 24 * 60 * 60;
+/// Cash the vault keeps liquid for bills due this soon, on top of the buffer.
+pub const HORIZON_SECS: u64 = 14 * DAY_SECS;
+
+/// What a yield destination must offer: the owner allowlists each one.
+#[contractclient(name = "YieldClient")]
+pub trait YieldTarget {
+    /// Pull `amount` of the vault's token from `from` (who authorises it).
+    fn deposit(env: Env, from: Address, amount: i128);
+    /// Send `amount` back to `to` (who authorises it).
+    fn withdraw(env: Env, to: Address, amount: i128);
+    /// What `of` could withdraw now, interest included.
+    fn balance(env: Env, of: Address) -> i128;
+}
 const TTL_BUMP: u32 = 535_000; // about 30 days of ledgers
 const TTL_MIN: u32 = 100_000;
 
@@ -46,6 +60,10 @@ pub enum Error {
     BadPolicy = 15,
     InsufficientFunds = 16,
     NotOwnerOrGuardian = 17,
+    AgentExpired = 18,
+    TargetNotAllowed = 19,
+    OverSpareCash = 20,
+    NotOwnerOrAgent = 21,
 }
 
 /// What the vault would do with a bill right now if the agent asked it to pay.
@@ -131,7 +149,9 @@ enum Key {
     Owner,
     Guardian,
     Agent,
+    AgentExpires,
     Token,
+    Targets,
     Policy,
     Paused,
     NextBill,
@@ -159,6 +179,40 @@ fn put<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, val
     let p = env.storage().persistent();
     p.set(key, val);
     p.extend_ttl(key, TTL_MIN, TTL_BUMP);
+}
+
+/// The agent key's signature, and only while its session lasts.
+fn require_agent(env: &Env) {
+    inst(env).get::<_, Address>(&Key::Agent).unwrap().require_auth();
+    let expires: u64 = inst(env).get(&Key::AgentExpires).unwrap_or(u64::MAX);
+    if env.ledger().timestamp() >= expires {
+        panic_with_error!(env, Error::AgentExpired);
+    }
+}
+
+fn targets(env: &Env) -> soroban_sdk::Map<Address, bool> {
+    inst(env).get(&Key::Targets).unwrap_or(soroban_sdk::Map::new(env))
+}
+
+/// Bills that fall due within the horizon, which must stay liquid.
+fn due_soon(env: &Env) -> i128 {
+    let n: u32 = inst(env).get(&Key::NextBill).unwrap();
+    let limit = env.ledger().timestamp() + HORIZON_SECS;
+    let mut sum = 0i128;
+    for i in 1..n {
+        if let Some(b) = load_bill(env, i) {
+            if b.active && b.next_due <= limit {
+                sum += b.amount;
+            }
+        }
+    }
+    sum
+}
+
+/// Liquid cash above the buffer and the next 14 days of bills: the only cash that may be invested.
+fn spare(env: &Env) -> i128 {
+    let s = balance(env) - policy(env).cash_buffer - due_soon(env);
+    if s > 0 { s } else { 0 }
 }
 
 fn owner(env: &Env) -> Address {
@@ -292,6 +346,7 @@ impl Fisc {
         env: Env,
         owner: Address,
         agent: Address,
+        agent_expires: u64,
         guardian: Option<Address>,
         token: Address,
         policy: Policy,
@@ -300,6 +355,7 @@ impl Fisc {
         let s = inst(&env);
         s.set(&Key::Owner, &owner);
         s.set(&Key::Agent, &agent);
+        s.set(&Key::AgentExpires, &agent_expires);
         if let Some(g) = guardian {
             s.set(&Key::Guardian, &g);
         }
@@ -316,7 +372,7 @@ impl Fisc {
     /// The agent pays a listed bill. It names only the bill: the payee and
     /// amount come from the owner's listing.
     pub fn pay(env: Env, bill_id: u32) {
-        inst(&env).get::<_, Address>(&Key::Agent).unwrap().require_auth();
+        require_agent(&env);
         bump(&env);
         let c = evaluate(&env, bill_id);
         if c != Check::Ok {
@@ -333,7 +389,7 @@ impl Fisc {
     /// new or lookalike payee, an amount spike, or a broken limit. One open
     /// proposal per bill per due date, so a stolen key cannot flood the owner.
     pub fn propose(env: Env, bill_id: u32, reason: Symbol) -> u32 {
-        inst(&env).get::<_, Address>(&Key::Agent).unwrap().require_auth();
+        require_agent(&env);
         bump(&env);
         match evaluate(&env, bill_id) {
             c @ (Check::Paused
@@ -430,10 +486,79 @@ impl Fisc {
         env.events().publish((symbol_short!("policy"),), policy);
     }
 
-    pub fn set_agent(env: Env, agent: Address) {
+    /// Give the agent a key for a session; it stops working at `expires`.
+    pub fn set_agent(env: Env, agent: Address, expires: u64) {
         require_owner(&env);
         inst(&env).set(&Key::Agent, &agent);
-        env.events().publish((symbol_short!("agent"),), agent);
+        inst(&env).set(&Key::AgentExpires, &expires);
+        env.events().publish((symbol_short!("agent"),), (agent, expires));
+    }
+
+    /// Allow or forbid a yield destination for idle cash.
+    pub fn set_target(env: Env, target: Address, allowed: bool) {
+        require_owner(&env);
+        let mut t = targets(&env);
+        t.set(target.clone(), allowed);
+        inst(&env).set(&Key::Targets, &t);
+        env.events().publish((symbol_short!("target"), target), allowed);
+    }
+
+    // --------------------------------------------------------- idle cash
+
+    /// The agent moves spare cash (above the buffer and the next 14 days of
+    /// bills) into a destination the owner allowed. Nothing else is possible.
+    pub fn invest(env: Env, target: Address, amount: i128) {
+        require_agent(&env);
+        bump(&env);
+        if inst(&env).get::<_, bool>(&Key::Paused).unwrap_or(false) {
+            panic_with_error!(&env, Error::Paused);
+        }
+        if amount <= 0 {
+            panic_with_error!(&env, Error::BadAmount);
+        }
+        if !targets(&env).get(target.clone()).unwrap_or(false) {
+            panic_with_error!(&env, Error::TargetNotAllowed);
+        }
+        if amount > spare(&env) {
+            panic_with_error!(&env, Error::OverSpareCash);
+        }
+        let me = env.current_contract_address();
+        let tok: Address = inst(&env).get(&Key::Token).unwrap();
+        // Authorise exactly one token transfer, from the vault to the target, for this amount.
+        env.authorize_as_current_contract(vec![
+            &env,
+            InvokerContractAuthEntry::Contract(SubContractInvocation {
+                context: ContractContext {
+                    contract: tok,
+                    fn_name: Symbol::new(&env, "transfer"),
+                    args: (me.clone(), target.clone(), amount).into_val(&env),
+                },
+                sub_invocations: Vec::new(&env),
+            }),
+        ]);
+        YieldClient::new(&env, &target).deposit(&me, &amount);
+        env.events().publish((symbol_short!("invest"), target), amount);
+    }
+
+    /// Bring cash back from a destination: the agent before bills fall due,
+    /// or the owner at any time. Only ever moves money back into the vault.
+    pub fn recall(env: Env, caller: Address, target: Address, amount: i128) {
+        caller.require_auth();
+        if caller == inst(&env).get::<_, Address>(&Key::Agent).unwrap() {
+            require_agent(&env);
+        } else if caller != owner(&env) {
+            panic_with_error!(&env, Error::NotOwnerOrAgent);
+        }
+        if amount <= 0 {
+            panic_with_error!(&env, Error::BadAmount);
+        }
+        let me = env.current_contract_address();
+        let before = balance(&env);
+        YieldClient::new(&env, &target).withdraw(&me, &amount);
+        if balance(&env) - before != amount {
+            panic!("the target did not return the funds");
+        }
+        env.events().publish((symbol_short!("recall"), target), amount);
     }
 
     pub fn set_guardian(env: Env, guardian: Option<Address>) {
@@ -566,6 +691,32 @@ impl Fisc {
 
     pub fn policy(env: Env) -> Policy {
         policy(&env)
+    }
+
+    pub fn agent_expires(env: Env) -> u64 {
+        inst(&env).get(&Key::AgentExpires).unwrap_or(u64::MAX)
+    }
+
+    /// Cash that may be invested now.
+    pub fn spare(env: Env) -> i128 {
+        spare(&env)
+    }
+
+    /// Bills due within 14 days, kept liquid.
+    pub fn due_soon(env: Env) -> i128 {
+        due_soon(&env)
+    }
+
+    /// Each allowed destination and what the vault holds there now.
+    pub fn positions(env: Env) -> Vec<(Address, i128)> {
+        let me = env.current_contract_address();
+        let mut out = Vec::new(&env);
+        for (t, ok) in targets(&env).iter() {
+            if ok {
+                out.push_back((t.clone(), YieldClient::new(&env, &t).balance(&me)));
+            }
+        }
+        out
     }
 
     pub fn spent_today(env: Env) -> i128 {
