@@ -44,8 +44,8 @@ export interface Update {
   callback_query?: { id: string; data?: string; message?: { chat: { id: number } } };
 }
 
-export async function getUpdates(cfg: TgConfig, offset: number | undefined): Promise<Update[]> {
-  return api(cfg, "getUpdates", { offset, timeout: 30, allowed_updates: ["message", "callback_query"] });
+export async function getUpdates(cfg: TgConfig, offset: number | undefined, timeout = 30): Promise<Update[]> {
+  return api(cfg, "getUpdates", { offset, timeout, allowed_updates: ["message", "callback_query"] });
 }
 export async function answer(cfg: TgConfig, callbackId: string, text: string) {
   await api(cfg, "answerCallbackQuery", { callback_query_id: callbackId, text });

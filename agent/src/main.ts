@@ -29,7 +29,7 @@ switch (cmd) {
     break;
   }
   case "bot":
-    await runBot(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")));
+    await runBot(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")), arg === "--once");
     break;
   case "guardian": // the bot's commands from a terminal: guardian /pause, /block G…, /reject 3
     console.log(await handle(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")), [arg, ...rest].join(" ")));

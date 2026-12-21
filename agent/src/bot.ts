@@ -30,7 +30,8 @@ export async function status(vault: Vault): Promise<string> {
   ].join("\n");
 }
 
-export async function runBot(vault: Vault) {
+/** `once`: answer the commands waiting now and stop (for a scheduled job, e.g. every 15 minutes). */
+export async function runBot(vault: Vault, once = false) {
   const cfg = tgConfig();
   if (!cfg) throw new Error("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID");
   const state = loadState();
@@ -38,9 +39,10 @@ export async function runBot(vault: Vault) {
   for (;;) {
     let updates;
     try {
-      updates = await getUpdates(cfg, state.telegramOffset);
+      updates = await getUpdates(cfg, state.telegramOffset, once ? 0 : 30);
     } catch (e) {
       console.error(e);
+      if (once) return;
       await new Promise((r) => setTimeout(r, 5_000));
       continue;
     }
@@ -54,6 +56,7 @@ export async function runBot(vault: Vault) {
       if (u.callback_query) await answer(cfg, u.callback_query.id, reply.split("\n")[0].slice(0, 190)).catch(() => {});
       await notify(reply);
     }
+    if (once) return;
   }
 }
 
