@@ -42,9 +42,9 @@ If the **owner** approves a fraudster's account and lists their bill, the agent 
 
 | | |
 |---|---|
-| Fisc vault | [`CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ) |
-| Wasm hash | `61c80caa2d9914967645e8a2746bb11c96634f4b539bfdd45a630246ed5b35b5` |
-| Savings (where idle cash goes) | [`CBYCUMMOGBNIM4WYEVHUN6KRB432QWPTD6AHQO7OFNYVITD3B4HAGH77`](https://stellar.expert/explorer/testnet/contract/CBYCUMMOGBNIM4WYEVHUN6KRB432QWPTD6AHQO7OFNYVITD3B4HAGH77), 8% a year from a 2,000 CUSD reserve |
+| Fisc vault | [`CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M`](https://stellar.expert/explorer/testnet/contract/CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M) (redeployed Dec 21 with the agent-recall fix; the first vault, [`CCAQFRPK…`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ), holds the history in steps 1–5 below) |
+| Wasm hash | `2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b` |
+| Savings (where idle cash goes) | [`CBGUV6PVW4V7PFVKGHFWVXMEAV3ITQ5MDXVV4NDQ3SCAT76HWSEOIWDQ`](https://stellar.expert/explorer/testnet/contract/CBGUV6PVW4V7PFVKGHFWVXMEAV3ITQ5MDXVV4NDQ3SCAT76HWSEOIWDQ), 8% a year from a 2,000 CUSD reserve |
 | CUSD test dollar (Stellar Asset Contract) | `CAMASJTMJCPSLXIQQLI3Q275RSRB5CVKZPUDWIXI4VOTCLAJPST4UR2Y` |
 | Owner | The **council** [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. |
 | Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
@@ -140,8 +140,11 @@ Full IDs and hashes: `deployments/testnet-blend.json`.
 
 While wiring this with real (unmocked) authorisation, a test found a bug in the vault: when the
 agent called `recall`, its signature was checked twice, which Soroban refuses. It is fixed in
-`contracts/vault` (`require_agent_live`). The Blend vault runs the fixed code; **the main demo
-vault (`CCAQFRPK…`) was deployed before the fix, so the agent cannot `recall` there** (the owners can).
+`contracts/vault` (`require_agent_live`). The main vault was then redeployed with the fix
+(`CBUA6PYP…`) and handed to the council again (proposal #8: [`e87583fd…`](https://stellar.expert/explorer/testnet/tx/e87583fd1671ffba38456b1332d9366fe59d333a2d8512c7f1c69d7d45f544c0), [`44dc9645…`](https://stellar.expert/explorer/testnet/tx/44dc96455b558037b60321087d890dfbfdd85bf9cc4ed04882601fe31be9ee66),
+[`cbd5dfca…`](https://stellar.expert/explorer/testnet/tx/cbd5dfcafd22680324cfdb4991c0ff7b7cb1f8c0b770feabef2363351d05ee08)). On the new vault the agent invested 5,000 in savings [`7143cf38…`](https://stellar.expert/explorer/testnet/tx/7143cf382c21ff3c77150cc7c13af46d7aaa817c408e1998a1f41455f6159268)
+and recalled 1,000 on its own [`25384cd0…`](https://stellar.expert/explorer/testnet/tx/25384cd086dd28359dc1952991b2620e9b7405a26675e768efaf47c8b8e4f7c3). The first vault
+(`CCAQFRPK…`) still runs the old code and is kept only for its history.
 
 ### Cross-chain: USDC from Ethereum into the vault
 
@@ -185,7 +188,7 @@ cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, co
 
 ```bash
 cd agent && npm ci
-FISC_VAULT=CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ npm run status
+FISC_VAULT=CBUA6PYPXA72SDE7ST3ETDJKB2HCCP5JCO5HOKZJ3BJ3KD2BCVYQIK6M npm run status
 ```
 
 **Deploy your own copy and run the whole demo:**

@@ -68,7 +68,7 @@ async function submit(source: Keypair, op: xdr.Operation, extraSigners: Keypair[
     .setTimeout(120)
     .build();
   if (tx.operations[0].type === "invokeHostFunction") tx = await server.prepareTransaction(tx);
-  tx.sign(source, ...extraSigners);
+  tx.sign(source, ...extraSigners, ...cosignersFor(source));
   const sent = await server.sendTransaction(tx);
   if (sent.status === "ERROR") throw new Error(`send failed: ${JSON.stringify(sent.errorResult)}`);
   const done = await server.pollTransaction(sent.hash, { attempts: 60 });
@@ -81,14 +81,25 @@ async function hasTrust(account: string, asset: Asset) {
   return a.balances.some((b: any) => b.asset_code === asset.code && b.asset_issuer === asset.issuer);
 }
 
+/** Once the owner account is 2-of-3, its transactions need a second key. */
+function cosignersFor(kp: Keypair): Keypair[] {
+  return kp.publicKey() === pk("owner") ? [k.cofounder] : [];
+}
+
 function client(contractId: string, kp: Keypair) {
   const s = contract.basicNodeSigner(kp, TESTNET.networkPassphrase);
+  const extra = cosignersFor(kp);
+  const signTransaction = async (xdrTx: string) => {
+    const tx = TransactionBuilder.fromXDR(xdrTx, TESTNET.networkPassphrase);
+    tx.sign(kp, ...extra);
+    return { signedTxXdr: tx.toXDR(), signerAddress: kp.publicKey() };
+  };
   return contract.Client.from({
     contractId,
     rpcUrl: TESTNET.rpcUrl,
     networkPassphrase: TESTNET.networkPassphrase,
     publicKey: kp.publicKey(),
-    signTransaction: s.signTransaction,
+    signTransaction,
     signAuthEntry: s.signAuthEntry,
     server,
   }) as Promise<any>;
