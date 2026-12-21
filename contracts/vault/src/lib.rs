@@ -184,6 +184,12 @@ fn put<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, val
 /// The agent key's signature, and only while its session lasts.
 fn require_agent(env: &Env) {
     inst(env).get::<_, Address>(&Key::Agent).unwrap().require_auth();
+    require_agent_live(env);
+}
+
+/// The agent's key works only until it expires. Separate from the signature
+/// check, because an address may be asked to authorise a call only once.
+fn require_agent_live(env: &Env) {
     let expires: u64 = inst(env).get(&Key::AgentExpires).unwrap_or(u64::MAX);
     if env.ledger().timestamp() >= expires {
         panic_with_error!(env, Error::AgentExpired);
@@ -545,7 +551,7 @@ impl Fisc {
     pub fn recall(env: Env, caller: Address, target: Address, amount: i128) {
         caller.require_auth();
         if caller == inst(&env).get::<_, Address>(&Key::Agent).unwrap() {
-            require_agent(&env);
+            require_agent_live(&env);
         } else if caller != owner(&env) {
             panic_with_error!(&env, Error::NotOwnerOrAgent);
         }

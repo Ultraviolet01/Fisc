@@ -121,6 +121,28 @@ A second vault holds **Circle's testnet USDC** (issuer `GBBD47…LLFLA5`) instea
 | Atlas Cloud, 6 USDC | proposed: over the per-payment cap | [`d67484d7…`](https://stellar.expert/explorer/testnet/tx/d67484d771745503b5abc195893bedc333a91763cd727add36bd2bba1ae3f96a) |
 | "Northw1nd Hosting new bank details", 3 USDC | proposed: lookalike | [`58e16843…`](https://stellar.expert/explorer/testnet/tx/58e1684336385ba6371fdf183da00fa8a885b5eb273d7a331952fc4698074749) |
 
+### Idle cash lent on Blend (live testnet pool)
+
+`contracts/blend-adapter` lets the vault lend spare cash to Blend's live TestnetV2 pool
+(`CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF`). The adapter supplies through
+Blend's `submit`, tracks each depositor's bTokens, and reports value as shares × Blend's `b_rate`.
+Blend's testnet pool uses its own test USDC (`USDC:GATALT…F5V56`), not Circle's, so this vault
+holds that token; the test USDC was bought on Soroswap for XLM. Run it with `npm run deploy-blend`.
+
+| Step | Result | Transaction |
+|---|---|---|
+| Vault `CARW6TMD…CS3N`, adapter `CCQGJYJC…VGC4` | funded 336 | `634f1204…13e5` |
+| Agent invests spare cash in Blend | 316 lent | `5a0bd510…1cfda9` |
+| Two minutes later | 316.0001329 (interest from Blend's borrowers) | read-only |
+| Agent recalls 25 | vault cash 20 → 45 | `7879e504…46d8` |
+
+Full IDs and hashes: `deployments/testnet-blend.json`.
+
+While wiring this with real (unmocked) authorisation, a test found a bug in the vault: when the
+agent called `recall`, its signature was checked twice, which Soroban refuses. It is fixed in
+`contracts/vault` (`require_agent_live`). The Blend vault runs the fixed code; **the main demo
+vault (`CCAQFRPK…`) was deployed before the fix, so the agent cannot `recall` there** (the owners can).
+
 ### Cross-chain: USDC from Ethereum into the vault
 
 Circle's CCTP moves USDC between chains by burning it on one and minting it on the other. [`agent/src/cctp.ts`](agent/src/cctp.ts) brings USDC from Ethereum Sepolia straight into the USDC vault: it burns on Sepolia with `depositForBurnWithHook`, waits for Circle's attestation, then calls Circle's `CctpForwarder` on Stellar, which mints and forwards to the vault in one call. Circle warns that a burn to Stellar must name the forwarder as both `mintRecipient` and `destinationCaller`, or the USDC is stuck for good; the script refuses any other setting, and 3 tests check the hook layout and the refusal.
@@ -154,7 +176,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 **Tests** (no network, no keys):
 
 ```bash
-cargo test                       # 33 contract tests: vault 25, council 8
+cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
 cd agent && npm ci && npm test   # 30 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, council actions
 ```
