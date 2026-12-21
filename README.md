@@ -150,13 +150,16 @@ and recalled 1,000 on its own [`25384cd0…`](https://stellar.expert/explorer/te
 
 Circle's CCTP moves USDC between chains by burning it on one and minting it on the other. [`agent/src/cctp.ts`](agent/src/cctp.ts) brings USDC from Ethereum Sepolia straight into the USDC vault: it burns on Sepolia with `depositForBurnWithHook`, waits for Circle's attestation, then calls Circle's `CctpForwarder` on Stellar, which mints and forwards to the vault in one call. Circle warns that a burn to Stellar must name the forwarder as both `mintRecipient` and `destinationCaller`, or the USDC is stuck for good; the script refuses any other setting, and 3 tests check the hook layout and the refusal.
 
-Run on testnet, 2 USDC first:
+Run on testnet twice, 2 USDC first, then 18:
 
 | Step | Transaction |
 |---|---|
 | Burn 2 USDC on Ethereum Sepolia, recipient the USDC vault | [`0x039ae458…`](https://sepolia.etherscan.io/tx/0x039ae458d5f17a97171dfbc582f5fa5c2761d1c1afa7354a80f1badc8b48705b) |
 | Circle attests; mint and forward on Stellar | [`946bf718…`](https://stellar.expert/explorer/testnet/tx/946bf718cdce6d893344a287c1039f8f7b50e13374f23670e833f673f7f750bb) |
 | Vault balance | 12 → 14 USDC |
+| Burn 18 USDC on Ethereum Sepolia | [`0x5accc5ee…`](https://sepolia.etherscan.io/tx/0x5accc5eef0096a5d64078db8866debf63253295a209189c7d3700ea38a5a004f) |
+| Mint and forward on Stellar | [`b89931c3…`](https://stellar.expert/explorer/testnet/tx/b89931c35f382f4b41be55f67110d1a1367e2317f6dbd5d83d60da80d65bd563) |
+| Vault balance | 14 → 32 USDC |
 
 ## The dashboard
 
