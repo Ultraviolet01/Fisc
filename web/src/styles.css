@@ -900,3 +900,22 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--t
 /* Long Stellar addresses wrap instead of widening the page. */
 .bill-meta .mono, .bills .mono, .ad-title .mono, .connected .mono { overflow-wrap: anywhere; word-break: break-all; }
 .bills li { min-width: 0; }
+
+/* Phones: one column for card rows; decisions wrap; the chain table and wallet column fit. */
+.wallets-grid > *, .stack > * { min-width: 0; }
+@media (max-width: 600px) {
+  .wallet-row, .stat4, .stat-strip { grid-template-columns: minmax(0, 1fr); }
+  .dec-line { flex-wrap: wrap; row-gap: 4px; }
+  .dec-line b { white-space: normal; flex-basis: 100%; order: 2; }
+  .dec-line .dec-amt { order: 3; }
+  .dec-line .muted { order: 4; margin-left: auto; }
+  .evm-chains td, .evm-chains td:first-child { white-space: normal; }
+  .legend-row { flex-wrap: wrap; gap: 6px; }
+  .pchart-foot { gap: 8px; }
+  .bills li { grid-template-columns: minmax(0, 1fr) auto; }
+}
+.w-detail .card-head { flex-wrap: wrap; gap: 12px; }
+.w-detail .card-head > div { min-width: 0; flex: 1 1 240px; }
+.w-detail .card-head .mono, .connected .mono, .wallet .mono { overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
+.w-detail td:last-child, .w-detail td:nth-last-child(2) { white-space: nowrap; word-break: normal; }
+@media (max-width: 600px) { .w-detail td { padding-left: 6px; padding-right: 6px; } }
