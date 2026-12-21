@@ -4,7 +4,8 @@
 // sends its alerts through POST /alert.
 //
 // Secrets (set in Cloudflare, never in the repo): TELEGRAM_BOT_TOKEN, GUARDIAN_SECRET.
-// KV binding FISC: the linked chat. Vars: FISC_VAULT, ALERT_LINK, LENDING_VAULT, RPC_URL.
+// KV binding FISC: chat:<chat> -> vault, vault:<vault> -> chat, link:<vault> -> used code hash.
+// Vars: FISC_VAULT (the main vault), ALERT_LINK, PROFILE (names and the vault register), LENDING_VAULT, RPC_URL.
 // Visit GET /setup once to point the bot at this Worker.
 
 import { Keypair, contract } from "@stellar/stellar-sdk";
@@ -159,19 +160,66 @@ export async function handle(env: Env, text: string): Promise<{ text: string; bu
   }
 }
 
-/** "/start <code>": the code must hash to what the vault's owner signed in the alert-link contract. */
-async function link(env: Env, chat: string, code: string): Promise<string> {
-  const l = await read(await client(env, env.ALERT_LINK), "get", { vault: env.FISC_VAULT });
-  if (!l) return "The vault's owners have not linked Telegram yet: use Connect Telegram in the Fisc dashboard (Rules).";
-  const want = Array.from(new Uint8Array(l.code_hash), (x: number) => x.toString(16).padStart(2, "0")).join("");
+/** Every vault in the on-chain register (contracts/profile), the main vault first. */
+async function registered(env: Env): Promise<string[]> {
+  const out = [env.FISC_VAULT];
+  if (!env.PROFILE) return out;
+  try {
+    const c = await client(env, env.PROFILE);
+    for (let start = 0; start < 5000; start += 50) {
+      const page = (await read(c, "vaults", { start })) as string[];
+      out.push(...page);
+      if (page.length < 50) break;
+    }
+  } catch {}
+  return [...new Set(out)];
+}
+
+/** The vault a chat is linked to. Before per-chat links, the one chat was the main vault's. */
+export async function chatVault(env: Env, chat: string): Promise<string | null> {
+  return (await env.FISC.get(`chat:${chat}`)) ?? ((await env.FISC.get("chat")) === chat ? env.FISC_VAULT : null);
+}
+/** The chat a vault's alerts go to. */
+export async function vaultChat(env: Env, vault?: string): Promise<string | null> {
+  const v = vault ?? env.FISC_VAULT;
+  return (await env.FISC.get(`vault:${v}`)) ?? (v === env.FISC_VAULT ? await env.FISC.get("chat") : null);
+}
+/** The same Worker, acting on one vault: the main vault keeps its lending vault alongside. */
+export const forVault = (env: Env, vault: string): Env => ({ ...env, FISC_VAULT: vault, LENDING_VAULT: vault === env.FISC_VAULT ? env.LENDING_VAULT : undefined });
+
+/**
+ * "/start <code>": the code must hash to what some vault's owner signed in the
+ * alert-link contract. The register says which vaults to look at, so every
+ * founder's vault can link its own chat.
+ */
+export async function link(env: Env, chat: string, code: string, vaults?: string[]): Promise<string> {
   const h = await sha256hex(code);
-  if (h !== want) return "That link does not match the one the owners signed. Make a new one in the Fisc dashboard.";
-  const used = await env.FISC.get("link");
-  const owner = await env.FISC.get("chat");
+  const ids = vaults ?? (await registered(env));
+  const links = await Promise.all(
+    ids.map(async (v) => {
+      const l = await read(await client(env, env.ALERT_LINK), "get", { vault: v }).catch(() => null);
+      const hex = l ? Array.from(new Uint8Array(l.code_hash), (x: number) => x.toString(16).padStart(2, "0")).join("") : "";
+      return { v, hex };
+    }),
+  );
+  const hit = links.find((l) => l.hex === h);
+  if (!hit) return links.some((l) => l.hex) ? "That link does not match one the owners signed. Make a new one in the Fisc dashboard." : "No vault has linked Telegram yet: use Connect Telegram in the Fisc dashboard (Rules).";
+  const vault = hit.v;
+  const used = (await env.FISC.get(`link:${vault}`)) ?? (vault === env.FISC_VAULT ? await env.FISC.get("link") : null);
+  const owner = await vaultChat(env, vault);
   if (used === h && owner && owner !== chat) return "That link was already used by another chat.";
-  await env.FISC.put("chat", chat);
-  await env.FISC.put("link", h);
-  return `Connected to Fisc vault ${short(env.FISC_VAULT)}. Alerts come here, and I answer at once.\n\n${HELP}`;
+  // A chat follows one vault: drop its earlier one, if any.
+  const before = await chatVault(env, chat);
+  if (before && before !== vault) await env.FISC.delete(`vault:${before}`);
+  await env.FISC.put(`chat:${chat}`, vault);
+  await env.FISC.put(`vault:${vault}`, chat);
+  await env.FISC.put(`link:${vault}`, h);
+  if (vault === env.FISC_VAULT) {
+    await env.FISC.put("chat", chat);
+    await env.FISC.put("link", h);
+  }
+  const name = await companyName(env, vault);
+  return `Connected to ${name ? `${name}, ` : ""}Fisc vault ${short(vault)}. Alerts come here, and I answer at once.\n\n${HELP}`;
 }
 
 async function onUpdate(env: Env, u: any) {
@@ -180,12 +228,12 @@ async function onUpdate(env: Env, u: any) {
   if (!chat) return;
   const start = text.match(/^\/start\s+([A-Za-z0-9_-]{16,64})$/);
   if (start) return send(env, chat, await link(env, chat, start[1]));
-  const owner = await env.FISC.get("chat");
-  if (chat !== owner) {
+  const vault = await chatVault(env, chat);
+  if (!vault) {
     if (u.message) await send(env, chat, "This chat is not linked to a Fisc vault. The owners link it with Connect Telegram in the Fisc dashboard.");
     return;
   }
-  const r = await handle(env, text);
+  const r = await handle(forVault(env, vault), text);
   if (u.callback_query) await tg(env, "answerCallbackQuery", { callback_query_id: u.callback_query.id, text: r.text.split("\n")[0].slice(0, 190) }).catch(() => {});
   await send(env, chat, r.text, r.buttons ?? []);
 }
@@ -223,9 +271,10 @@ export default {
     if (req.method === "POST" && url.pathname === "/alert") {
       // From the agent's run: the same derived key, so no extra secret is needed.
       if (req.headers.get("x-fisc-auth") !== secret) return new Response("forbidden", { status: 403 });
-      const chat = await env.FISC.get("chat");
-      if (!chat) return new Response("no chat linked", { status: 409 });
-      const { text, buttons } = (await req.json()) as { text: string; buttons?: Button[] };
+      const { text, buttons, vault } = (await req.json()) as { text: string; buttons?: Button[]; vault?: string };
+      // Each vault's alerts go to the chat its owners linked.
+      const chat = await vaultChat(env, vault);
+      if (!chat) return new Response("no chat linked for this vault", { status: 409 });
       await send(env, chat, String(text).slice(0, 4000), buttons ?? []);
       return new Response("sent");
     }

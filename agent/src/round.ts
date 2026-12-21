@@ -41,14 +41,16 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   for (const b of bills) {
     const check = await vault.check(b.id);
     const view = { id: b.id, payee: b.payee, amount: b.amount, memo: b.memo, due: b.next_due };
-    const hist = historyOf(state, b.payee);
+    // Each vault keeps its own payment history; the main vault keeps its original keys.
+    const hk = !process.env.FISC_VAULT || vault.id === process.env.FISC_VAULT ? b.payee : `${vault.id}/${b.payee}`;
+    const hist = historyOf(state, hk);
     const d = await reviewed(decide(view, check, known, hist, now), view, known, hist, opts.reviewer);
     const line: RoundLine = { bill: b.id, memo: b.memo, action: d.action, reason: d.reason };
     try {
       if (d.action === "pay") {
         const { hash } = await vault.pay(b.id);
         line.hash = hash;
-        recordPayment(state, b.payee, b.amount);
+        recordPayment(state, hk, b.amount);
         await notify(`Paid bill #${b.id} "${b.memo}": ${fmt(b.amount)} to ${short(b.payee)}\n${explorer(hash)}`);
       } else if (d.action === "propose") {
         const { hash, result } = await vault.propose(b.id, d.reason);

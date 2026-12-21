@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
-import { act, companyNameOf, councilSnapshot, history, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
+import { act, companiesOf, companyNameOf, councilSnapshot, history, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
 import { companiesFor, DEMO, saveCompany, type Company } from "./companies";
 import { vaultCall, vaultCallArgs } from "./councilActions";
 import { refusal, roleOf, short } from "./model";
@@ -38,6 +38,16 @@ export function App() {
     const list = companiesFor(signer?.address ?? null);
     if (linked && !list.some((c) => c.vault === linked)) list.unshift({ vault: linked, name: `Vault ${short(linked)}` });
     setCompanies(list);
+    // Add the companies this wallet registered on chain, so a new device lists them too.
+    if (signer) {
+      companiesOf((deployment as { profile?: string }).profile, signer.address).then((onChain) => {
+        const fresh = onChain.filter((c) => !list.some((x) => x.vault === c.vault));
+        if (!fresh.length) return;
+        for (const c of fresh) saveCompany(signer.address, c);
+        setCompanies((cs) => [...fresh, ...cs.filter((x) => !fresh.some((c) => c.vault === x.vault))]);
+        setSelected((cur) => (cur && cur !== deployment.vault ? cur : fresh[0].vault));
+      }).catch(() => {});
+    }
     // A wallet that just connected opens its own first company, not the demo the page showed before.
     setSelected((cur) => (linked ? linked : signer ? (list[0]?.vault ?? null) : cur && list.some((c) => c.vault === cur) ? cur : (list[0]?.vault ?? null)));
   }, [signer]);

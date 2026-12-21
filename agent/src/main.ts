@@ -9,6 +9,9 @@ import { defaultReviewer } from "./review.ts";
 import { handle, replyText, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
 import { Vault, explorer, refusal } from "./vault.ts";
+import { Keypair } from "@stellar/stellar-sdk";
+import { alertsFor } from "./telegram.ts";
+import { registeredVaults, vaultsToServe } from "./registry.ts";
 
 const [cmd, arg, ...rest] = process.argv.slice(2);
 
@@ -23,9 +26,32 @@ const vaultId = () => need("FISC_VAULT");
 try {
 switch (cmd) {
   case "round": {
-    const vault = await Vault.connect(vaultId(), need("AGENT_SECRET"));
-    const lines = await round(vault, knownPayees(), { reviewer: defaultReviewer(), savings: process.env.FISC_SAVINGS });
-    console.table(lines);
+    if (arg !== "--all") {
+      const vault = await Vault.connect(vaultId(), need("AGENT_SECRET"));
+      alertsFor(vault.id);
+      console.table(await round(vault, knownPayees(), { reviewer: defaultReviewer(), savings: process.env.FISC_SAVINGS }));
+      break;
+    }
+    // Every registered vault that gave its agent role to this key (contracts/profile).
+    const secret = need("AGENT_SECRET");
+    const me = Keypair.fromSecret(secret).publicKey();
+    const main = process.env.FISC_VAULT;
+    const { serve, skipped } = await vaultsToServe(me, main, await registeredVaults(), async (id) => {
+      const v = await Vault.connect(id);
+      return { agent: await v.agent(), expires: await v.agentExpires() };
+    });
+    for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
+    for (const id of serve.slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
+      console.log(`\n== vault ${id}`);
+      try {
+        const vault = await Vault.connect(id, secret);
+        alertsFor(id);
+        // The payee directory is the main company's; other vaults rely on the vault's own payee list.
+        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : undefined }));
+      } catch (e) {
+        console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
+      }
+    }
     break;
   }
   case "bot":
@@ -95,7 +121,7 @@ switch (cmd) {
     await attack(await Vault.connect(vaultId(), need("AGENT_SECRET")));
     break;
   default:
-    console.log("usage: tsx src/main.ts round | bot | status | read-invoice <file> | attack | owner <action>");
+    console.log("usage: tsx src/main.ts round [--all] | bot | status | read-invoice <file> | attack | owner <action>");
     process.exitCode = 1;
 }
 } catch (e) {

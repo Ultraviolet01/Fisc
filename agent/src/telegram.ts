@@ -40,17 +40,25 @@ export async function alertKey(token: string): Promise<string> {
   return createHash("sha256").update(`fisc-webhook:${token}`).digest("hex").slice(0, 48);
 }
 
+/** Which vault the alerts that follow are about; the Worker sends them to that vault's chat. */
+let alertVault: string | undefined;
+export function alertsFor(vault: string | undefined) {
+  alertVault = vault;
+}
+
 export async function notify(text: string, buttons: Button[] = []): Promise<void> {
   console.log(`[alert] ${text}`);
   // With the Worker, it knows the linked chat: hand it the alert.
   const url = process.env.FISC_ALERT_URL, token = process.env.TELEGRAM_BOT_TOKEN;
   if (url && token) {
-    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-fisc-auth": await alertKey(token) }, body: JSON.stringify({ text, buttons }) });
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-fisc-auth": await alertKey(token) }, body: JSON.stringify({ text, buttons, vault: alertVault }) });
     if (!r.ok) console.log(`[alert] the Telegram worker answered ${r.status}: ${await r.text()}`);
     return;
   }
   const cfg = tgConfig();
   if (!cfg?.chatId) return;
+  // Without the Worker there is one chat: it belongs to the main vault only.
+  if (alertVault && process.env.FISC_VAULT && alertVault !== process.env.FISC_VAULT) return;
   await api(cfg, "sendMessage", {
     chat_id: cfg.chatId,
     text,

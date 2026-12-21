@@ -53,6 +53,7 @@ interface VaultMethods {
   spare(): Tx<bigint>;
   due_soon(): Tx<bigint>;
   positions(): Tx<[string, bigint][]>;
+  agent(): Tx<string>;
   agent_expires(): Tx<bigint>;
   set_target(a: { target: string; allowed: boolean }): Tx<null>;
   set_agent(a: { agent: string; expires: bigint }): Tx<null>;
@@ -151,6 +152,7 @@ export class Vault {
   async spare() { return (await this.c.spare()).result; }
   async dueSoon() { return (await this.c.due_soon()).result; }
   async positions() { return (await this.c.positions()).result.map(([target, amount]) => ({ target, amount })); }
+  async agent() { return (await this.c.agent()).result; }
   async agentExpires() { return (await this.c.agent_expires()).result; }
   async check(bill_id: number) { return checkCode((await this.c.check({ bill_id })).result); }
 

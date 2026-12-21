@@ -1,4 +1,4 @@
-# Fisc's agent: one round on the live bills vault every 15 minutes. The clock is the
+# Fisc's agent: every 15 minutes, one round on each vault in the on-chain register (contracts/profile) that gave its agent role to this key, the live bills vault first. The clock is the
 # Cloudflare Worker's cron (worker/wrangler.toml), which starts this workflow on time;
 # GitHub's own schedule below is an hourly fallback, since GitHub may start it late.
 # Needs the repository secret AGENT_SECRET (the agent's Stellar key). Without it
@@ -52,4 +52,4 @@ jobs:
           mkdir -p ../.fisc-state
           export FISC_STATE="$GITHUB_WORKSPACE/.fisc-state/state.json"
           export FISC_VAULT=$(node -p "require('../deployments/testnet.json').vault")
-          npx tsx src/main.ts round
+          npx tsx src/main.ts round --all

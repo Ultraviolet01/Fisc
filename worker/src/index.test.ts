@@ -21,3 +21,21 @@ test("cron starts agent.yml on GitHub, and skips without a token", async () => {
   assert.equal(JSON.parse(seen.i.body).ref, "main");
   assert.equal(await dispatchRound({} as any, f), "skipped: no GH_DISPATCH_TOKEN");
 });
+
+import { chatVault, vaultChat, forVault } from "./index.ts";
+const kv = (init: Record<string, string> = {}) => {
+  const m = new Map(Object.entries(init));
+  return { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => void m.set(k, v), delete: async (k: string) => void m.delete(k) } as any;
+};
+test("each chat follows its own vault; the main vault keeps its old link", async () => {
+  const env = { FISC_VAULT: "MAIN", LENDING_VAULT: "LEND", FISC: kv({ chat: "100", "chat:200": "FOUNDER", "vault:FOUNDER": "200" }) } as any;
+  assert.equal(await chatVault(env, "100"), "MAIN");
+  assert.equal(await chatVault(env, "200"), "FOUNDER");
+  assert.equal(await chatVault(env, "300"), null);
+  assert.equal(await vaultChat(env, undefined), "100");
+  assert.equal(await vaultChat(env, "MAIN"), "100");
+  assert.equal(await vaultChat(env, "FOUNDER"), "200");
+  assert.equal(await vaultChat(env, "STRANGER"), null);
+  assert.equal(forVault(env, "FOUNDER").LENDING_VAULT, undefined);
+  assert.equal(forVault(env, "MAIN").LENDING_VAULT, "LEND");
+});

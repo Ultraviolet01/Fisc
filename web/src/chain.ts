@@ -315,3 +315,11 @@ export async function companyNameOf(profile: string | undefined, vault: string):
   if (!profile) return null;
   return (await view<string | undefined>(await client(profile), "name", { vault }).catch(() => undefined)) ?? null;
 }
+
+/** The founder's companies from the on-chain register, with their names: the same on any device. */
+export async function companiesOf(profile: string | undefined, owner: string): Promise<{ vault: string; name: string }[]> {
+  if (!profile) return [];
+  const c = await client(profile);
+  const vaults = (await view<string[] | undefined>(c, "vaults_of", { owner }).catch(() => undefined)) ?? [];
+  return Promise.all(vaults.map(async (vault) => ({ vault, name: (await view<string | undefined>(c, "name", { vault }).catch(() => undefined)) ?? `Vault ${vault.slice(0, 5)}…` })));
+}
