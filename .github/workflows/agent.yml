@@ -1,4 +1,4 @@
-# Fisc's agent on a schedule: one round on the live bills vault every 6 hours.
+# Fisc's agent on a schedule: one round on the live bills vault every 15 minutes (GitHub may start a run late; the vault lets bills be paid up to 3 days early, so that is fine).
 # Needs the repository secret AGENT_SECRET (the agent's Stellar key). Without it
 # the job says so and stops. The agent can only pay bills the owners listed,
 # inside the vault's caps; everything else becomes a proposal. With the optional
@@ -6,8 +6,12 @@
 name: agent round
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
+concurrency:
+  group: fisc-agent
+  cancel-in-progress: false
+
 jobs:
   round:
     runs-on: ubuntu-latest
