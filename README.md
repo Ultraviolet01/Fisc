@@ -10,6 +10,46 @@ Fisc keeps the company's money in its own Soroban vault. The agent's key can **p
 
 Built for Stellar Hacks: Full Orbit (December 14 to 29, 2026). All code in this repository was written during the hackathon.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph People
+    O["Owners<br/>(council, 2 of 3)"]
+    G["Guardian<br/>(Telegram bot)"]
+    W["Dashboard<br/>(React, Freighter)"]
+  end
+  subgraph Agent["Fisc agent (Node, off-chain)"]
+    R["round.ts<br/>pay / defer / propose"]
+    GU["guard.ts<br/>lookalike, pressure, spikes, deferral"]
+    C["Claude Haiku 5.5<br/>invoice reader + payment review"]
+    T["treasury.ts<br/>idle cash"]
+    X["cctp.ts<br/>cross-chain"]
+  end
+  subgraph Stellar["Stellar testnet (Soroban)"]
+    V[("Fisc vault<br/>bills, payees, caps, buffer")]
+    CO["Council contract"]
+    BA["Blend adapter"]
+    BP[("Blend pool")]
+    U["USDC token"]
+  end
+  E["Ethereum / Arbitrum / Base Sepolia<br/>(Circle CCTP)"]
+
+  R --> GU --> C
+  R -- "pay(bill) / propose" --> V
+  T -- "invest / recall spare cash" --> V
+  V --> BA --> BP
+  V -- "transfers" --> U
+  O -- "propose, approve, execute" --> CO -- "owner calls" --> V
+  G -- "pause, block, reject" --> V
+  W -- "reads, signs owner actions" --> V
+  W --> CO
+  X <--> E
+  X --> U
+```
+
+The vault is the only place money moves. The agent's key can call `pay`, `propose`, `invest` and `recall`, and the vault checks each one against the owner's rules; Claude and the off-chain checks can only turn a payment into a proposal, never the reverse.
+
 ## What the vault enforces
 
 | Who | Can | Cannot |
@@ -304,7 +344,26 @@ Tested end to end in a browser (Playwright, signing with testnet keys through `/
 - Another account deposited 50 USDC into it [`a8b9a289…`](https://stellar.expert/explorer/testnet/tx/a8b9a2899c8fa0cc8eafa15394fcbbdac58b47cf7ea17dccde09646d499730d1).
 - On the demo vault, the accountant (a council member) edited the limits and the app filed it as council proposal [`12667538…`](https://stellar.expert/explorer/testnet/tx/12667538c4c637815408e85df7f3429967ace135c6025f85505db08fc48538e5).
 
-Freighter signing is built but not exercised: the test browser has no wallet extension.
+**Signed with the real Freighter wallet** (21 Dec 2026). Freighter v5.31.1, built from Stellar's source and loaded into Chromium, with a fresh wallet imported from a new recovery phrase and switched to Test Net. Every click below went through Freighter's own popups (connect, review, sign):
+
+| As | Action in the dashboard | Transaction |
+|---|---|---|
+| founder | created a vault `CA7F…25OI` | in the account's history |
+| founder | deposited 400 USDC | [`307308a9…`](https://stellar.expert/explorer/testnet/tx/307308a9a9bd41d15a4245bfb8c9eae6e8ee319b2fd57a7283a7fc77c9bf3608) |
+| founder | approved a payee | [`e8bd2a81…`](https://stellar.expert/explorer/testnet/tx/e8bd2a81736940a7419ac2b18ffe555bb8e3ce4887c5d39fa528cca3b6428469) |
+| founder | changed the limits | [`f69a0689…`](https://stellar.expert/explorer/testnet/tx/f69a068981e57b03b3ac1d167233f9d4b04263f8d751b9eb66dfa8f381b8ba3f) |
+| founder | listed two bills (the agent then paid one alone and proposed the other) | [`14abd8dd…`](https://stellar.expert/explorer/testnet/tx/14abd8dde39583a8455b78e121ab268faf5e7c7ff5c3064d5ec1a466b7491d29), [`d651c402…`](https://stellar.expert/explorer/testnet/tx/d651c402917a051dca047f33e089922e4d8ddbd7ad10e636f811fcfcc941e4c4) |
+| founder | approved the agent's proposal: the vault paid 150 | [`6624a042…`](https://stellar.expert/explorer/testnet/tx/6624a042869487aa0687a0c689c7213ca85dd2a98835b85ec05b6f980b8e6903) |
+| founder | rejected a proposal to an unapproved payee, then blocked that payee | [`2fccfa16…`](https://stellar.expert/explorer/testnet/tx/2fccfa16a57315d20ec7b9a990fff424084634aed5c1172b2ebdfec5f482037c), [`2798a894…`](https://stellar.expert/explorer/testnet/tx/2798a8947e22e2b0708820f831ac1afcf2fbb8bf66fce63f8f98a75e4def4b55) |
+| founder | paused, resumed | [`558ad966…`](https://stellar.expert/explorer/testnet/tx/558ad966a14e336662e4fea213fe178ca14d351352dad9466a0533c136fe5fb1), [`7f43c725…`](https://stellar.expert/explorer/testnet/tx/7f43c7251397caa29c9fd3d3bb716a28a9e97529702d3d0c4c5a54c1539130c6) |
+| founder | renewed the agent's key, then switched the agent off | [`7d353ea1…`](https://stellar.expert/explorer/testnet/tx/7d353ea16ae9f1265987f72e798ab6545d678fd2e6363e0474af5bfdf075d1a2), [`f3e14a01…`](https://stellar.expert/explorer/testnet/tx/f3e14a0177c565ed5e654a87c8c7ec3957b7e3383ad63858a6a550033b1382c4) |
+| cofounder (demo council) | proposed a limits change (same values, so the demo is unchanged) | [`a776c9bf…`](https://stellar.expert/explorer/testnet/tx/a776c9bf432594854b9079105879ecd8ca7e236daa8b7447ed90114e768e3809) |
+| CEO (demo council) | approved it, executed it | [`885d90e1…`](https://stellar.expert/explorer/testnet/tx/885d90e120aa14d2509bf6c98c2ba1873330320233e0759ca245d422904e0459), [`5097cda7…`](https://stellar.expert/explorer/testnet/tx/5097cda753c065617160f05e98d0f38f6d2d432492aaa510b870d5208fc03272) |
+| CEO (demo council) | objected to an older proposal | [`450ddc6f…`](https://stellar.expert/explorer/testnet/tx/450ddc6ff8657aaedd28cf4de5a0d5f7738ea9daae1ec2f65577de581d7ab2b0) |
+
+Every transaction succeeded on chain, and the browser logged no errors. The run found and fixed three dashboard bugs: a wallet that reconnected after a reload opened the demo company instead of its own, a network error thrown as a plain object showed as "[object Object]", and switching the agent off was listed as "Agent key set or renewed".
+
+What a judge needs: Freighter from the Chrome Web Store, set to **Test Net**, an account funded by [Friendbot](https://friendbot.stellar.org) (XLM for fees), and, only for a deposit, Blend's test USDC in that account (Blend's testnet faucet, the one [`agent/src/blend-faucet.ts`](agent/src/blend-faucet.ts) calls, returns a transaction that adds the trustline and 1,000 USDC for the account to sign; every other action needs only XLM). The test browser could not reach Freighter's own balance service, so a small local stand-in served balances from Horizon; signing did not depend on it.
 
 ```bash
 cd web && npm ci && npm run dev     # open http://localhost:5173/app (?vault=C… for another vault)
@@ -319,7 +378,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
 cd agent && npm ci && npm test   # 36 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
-cd web && npm ci && npm test     # 10 dashboard tests: amounts, labels, roles, council actions
+cd web && npm ci && npm test     # 12 dashboard tests: amounts, labels, roles, council actions, balance chart, errors
 ```
 
 **Watch the deployed vault** (read-only, no keys):
@@ -383,7 +442,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Claude payment review | Done. Tested with a fake reviewer (5 tests) and run against the live model, Claude Haiku 5.5, on three sample bills: paid the routine one, held an embedded instruction and a first large payment (above). Run inside a live testnet round too: paid the routine bill, filed proposals for the other two (above). |
 | Invoice reader (Claude) | Done. Review logic tested (5 tests) and run against the live model, Claude Haiku 5.5, on a routine and a phishing invoice (above). Text and PDF invoices were run live (routine: draft; phishing: hold). Photo input is built but not run live. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
-| Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. All browser signing used testnet keys through `/app?testkey`; **Freighter signing is built but not exercised**. Guide pages: `/how-it-works`, `/security`, `/docs`. |
+| Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. All browser signing used testnet keys through `/app?testkey`; Every owner and council action was also signed with the real Freighter wallet (above). Guide pages: `/how-it-works`, `/security`, `/docs`. |
 | Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). Runs on the USDC vault, not the main vault (the main vault holds Blend's test USDC, which CCTP does not move). The agent does not start transfers itself; `npm run cctp` does. |
 | Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 

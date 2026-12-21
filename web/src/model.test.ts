@@ -57,3 +57,9 @@ test("balance chart rises on deposits and falls on payments", () => {
   assert.equal(at(5000), 200n);
   assert.equal(at(9000), 150n);
 });
+
+test("errors thrown as plain objects read as text", () => {
+  assert.equal(refusal({ message: "Request failed with status code 429" }), "Request failed with status code 429");
+  assert.equal(refusal({ code: 500, error: { message: "rpc down" } }), "rpc down");
+  assert.equal(refusal({ code: -32600 }), '{"code":-32600}');
+});

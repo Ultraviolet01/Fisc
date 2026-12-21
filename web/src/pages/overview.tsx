@@ -62,7 +62,7 @@ export function Overview(p: PageProps) {
             </span>
             <span className="legend">
               <i className="lg-line" />
-              Forecast with listed bills
+              Balance over time
             </span>
           </div>
           <Forecast p={p} />

@@ -94,8 +94,28 @@ export function dueText(due: bigint, now = Math.floor(Date.now() / 1000)): strin
 
 const ERRORS = ["", "Paused", "NoSuchBill", "BillInactive", "NotDue", "PayeeBlocked", "NewPayee", "OverPaymentCap", "OverDailyCap", "BelowCashBuffer", "NoSuchProposal", "ProposalClosed", "ProposalStale", "AlreadyProposed", "BadAmount", "BadPolicy", "InsufficientFunds", "NotOwnerOrGuardian"];
 /** A readable refusal from whatever the SDK or wallet threw. */
+/** Readable text from anything thrown: Errors, strings, and the plain objects RPC and wallet libraries throw. */
+function errorText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  if (e && typeof e === "object") {
+    const o = e as Record<string, unknown>;
+    for (const k of ["message", "error", "detail", "statusText"]) {
+      const v = o[k];
+      if (typeof v === "string" && v) return v;
+      if (v && typeof v === "object" && typeof (v as { message?: unknown }).message === "string") return (v as { message: string }).message;
+    }
+    try {
+      return JSON.stringify(e, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    } catch {
+      /* fall through */
+    }
+  }
+  return String(e);
+}
+
 export function refusal(e: unknown): string {
-  const t = e instanceof Error ? e.message : String(e);
+  const t = errorText(e);
   const m = t.match(/Error\(Contract, #(\d+)\)/);
   // Error numbers belong to the contract that refused; only name them when the vault itself did.
   if (m && /HostError: Error\(Contract/.test(t) && /transfer|balance/.test(t) && Number(m[1]) >= 8 && Number(m[1]) <= 13 && !/OverDailyCap|NoSuchProposal/.test(t)) return `The token refused the transfer (#${m[1]}): check the balance and trustline`;

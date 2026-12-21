@@ -38,7 +38,8 @@ export function App() {
     const list = companiesFor(signer?.address ?? null);
     if (linked && !list.some((c) => c.vault === linked)) list.unshift({ vault: linked, name: `Vault ${short(linked)}` });
     setCompanies(list);
-    setSelected((cur) => (cur && list.some((c) => c.vault === cur) ? cur : (list[0]?.vault ?? null)));
+    // A wallet that just connected opens its own first company, not the demo the page showed before.
+    setSelected((cur) => (linked ? linked : signer ? (list[0]?.vault ?? null) : cur && list.some((c) => c.vault === cur) ? cur : (list[0]?.vault ?? null)));
   }, [signer]);
 
   const load = useCallback(async () => {

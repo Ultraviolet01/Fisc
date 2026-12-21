@@ -152,8 +152,11 @@ export function describeEvent(e: VaultEvent, s: Snapshot): { what: string; amoun
       return { what: "Payments resumed", pill: { label: "Resumed", cls: "ok" } };
     case "owner":
       return { what: `Ownership moved to ${who(String(v))}`, pill: { label: "Owner", cls: "muted" } };
-    case "agent":
-      return { what: "Agent key set or renewed", pill: { label: "Agent", cls: "muted" } };
+    case "agent": {
+      // The value is (agent, expires): an expiry at or before the event means the owner switched the agent off.
+      const exp = Array.isArray(v) ? Number((v as unknown[])[1]) * 1000 : NaN;
+      return exp <= e.at ? { what: "Agent switched off", pill: { label: "Agent off", cls: "warn" } } : { what: "Agent key set or renewed", pill: { label: "Agent", cls: "muted" } };
+    }
     case "target":
       return { what: `${v ? "Allowed" : "Removed"} ${who(String(e.topic[1]))} as a savings target`, pill: { label: "Rules", cls: "muted" } };
     case "guardian":
