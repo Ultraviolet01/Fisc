@@ -15,3 +15,32 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm run verify
+
+  # The real prover, end to end short of the Groth16 wrap: build it, check it proves
+  # the program the vaults trust (image ID), and prove a real 48-price window from
+  # testnet. The receipt is verified against that image ID, and its value at risk
+  # must equal what the shared VaR core computes without the zkVM.
+  prover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: prover
+      - run: |
+          curl -sSfL https://risczero.com/install | bash
+          echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
+      - run: rzup install cargo-risczero 3.2.0
+      - working-directory: prover
+        run: RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
+      - working-directory: prover
+        run: |
+          want=$(node -p "require('../deployments/testnet-risk.json').image_id")
+          got=$(target/release/fisc-prove image-id)
+          echo "image ID $got"; test "$got" = "$want"
+          expected=$(target/release/fisc-prove check fixtures/input.json | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).var")
+          RISC0_DEV_MODE=0 target/release/fisc-prove prove fixtures/input.json proof.json
+          proved=$(node -p "require('./proof.json').var")
+          echo "value at risk: core $expected, proved $proved"; test "$proved" = "$expected"

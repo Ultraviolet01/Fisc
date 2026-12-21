@@ -76,6 +76,7 @@ pub enum Error {
     InvestPending = 27,
     /// The owners waited too long; the proof's prices are out of date.
     InvestExpired = 28,
+    Arrears = 29,
 }
 
 /// What the vault would do with a bill right now if the agent asked it to pay.
@@ -96,6 +97,9 @@ pub enum Check {
     OverPaymentCap = 7,
     OverDailyCap = 8,
     BelowCashBuffer = 9,
+    /// A recurring bill more than one installment behind: the arrears go to the
+    /// owners one installment at a time, so the agent never catches up alone.
+    Arrears = 10,
 }
 
 #[contracttype]
@@ -166,11 +170,15 @@ pub struct InvestProposal {
     /// The proven value at risk.
     pub var: i128,
     pub at: u64,
+    /// The newest price the proof rests on. Approval must come within
+    /// INVEST_TTL_SECS of it, so the owners never approve on old prices.
+    pub prices_at: u64,
     pub status: ProposalStatus,
 }
 
-/// How long the owners have to approve an investment before its proof goes stale.
-pub const INVEST_TTL_SECS: u64 = 24 * 3600;
+/// How long after the proof's newest price the owners may still approve: the
+/// proof says nothing about the market after that.
+pub const INVEST_TTL_SECS: u64 = 6 * 3600;
 
 #[contracttype]
 #[derive(Clone)]
@@ -262,7 +270,8 @@ pub fn journal(env: &Env, window: &BytesN<32>, amount: i128, limit_bps: u32, lag
 }
 
 /// Check the proof for investing `amount`, and spend it.
-fn check_risk(env: &Env, amount: i128, var: i128, seal: &Bytes) {
+/// Checks and spends the proof; returns the time of the newest price it rests on.
+fn check_risk(env: &Env, amount: i128, var: i128, seal: &Bytes) -> u64 {
     let r: Risk = inst(env).get(&Key::Risk).unwrap_or_else(|| panic_with_error!(env, Error::NoRiskPolicy));
     if var < 0 {
         panic_with_error!(env, Error::BadAmount);
@@ -286,6 +295,7 @@ fn check_risk(env: &Env, amount: i128, var: i128, seal: &Bytes) {
     VerifierClient::new(env, &r.verifier).verify(seal, &r.image_id, &digest);
     env.storage().persistent().set(&used, &true);
     env.storage().persistent().extend_ttl(&used, TTL_MIN, TTL_BUMP);
+    w.last().unwrap().ts
 }
 
 #[contract]
@@ -331,8 +341,18 @@ fn due_soon(env: &Env) -> i128 {
     let mut sum = 0i128;
     for i in 1..n {
         if let Some(b) = load_bill(env, i) {
-            if b.active && b.next_due <= limit {
-                sum += b.amount;
+            if b.active {
+                // Every installment inside the horizon: a weekly bill counts twice in 14 days.
+                let mut due = b.next_due;
+                let mut k = 0u32;
+                while due <= limit && k < 64 {
+                    sum += b.amount;
+                    k += 1;
+                    if b.period == 0 {
+                        break;
+                    }
+                    due = due.saturating_add(b.period);
+                }
             }
         }
     }
@@ -452,6 +472,9 @@ fn evaluate(env: &Env, bill_id: u32) -> Check {
         PayeeStatus::Unknown => return Check::NewPayee,
         PayeeStatus::Approved => {}
     }
+    if b.period > 0 && b.next_due.saturating_add(b.period) <= env.ledger().timestamp() {
+        return Check::Arrears;
+    }
     let p = policy(env);
     if b.amount > p.per_payment_cap {
         return Check::OverPaymentCap;
@@ -477,6 +500,7 @@ fn check_to_error(c: Check) -> Error {
         Check::OverPaymentCap => Error::OverPaymentCap,
         Check::OverDailyCap => Error::OverDailyCap,
         Check::BelowCashBuffer => Error::BelowCashBuffer,
+        Check::Arrears => Error::Arrears,
     }
 }
 
@@ -672,28 +696,28 @@ impl Fisc {
         bump(&env);
         if let Some(open) = inst(&env).get::<_, u32>(&Key::OpenInvest) {
             let p: InvestProposal = env.storage().persistent().get(&Key::Invest(open)).unwrap();
-            if env.ledger().timestamp() < p.at + INVEST_TTL_SECS {
+            if env.ledger().timestamp() < p.prices_at + INVEST_TTL_SECS {
                 panic_with_error!(&env, Error::InvestPending);
             }
         }
         invest_checks(&env, &target, amount);
-        check_risk(&env, amount, var, &seal);
+        let prices_at = check_risk(&env, amount, var, &seal);
         let id: u32 = inst(&env).get(&Key::NextInvest).unwrap_or(1);
         inst(&env).set(&Key::NextInvest, &(id + 1));
         inst(&env).set(&Key::OpenInvest, &id);
-        let p = InvestProposal { id, target: target.clone(), amount, var, at: env.ledger().timestamp(), status: ProposalStatus::Open };
+        let p = InvestProposal { id, target: target.clone(), amount, var, at: env.ledger().timestamp(), prices_at, status: ProposalStatus::Open };
         put(&env, &Key::Invest(id), &p);
         env.events().publish((symbol_short!("investp"), id), (target, amount, var));
         id
     }
 
-    /// The owners lend the proposed amount. Within 24 hours of the proposal,
+    /// The owners lend the proposed amount. Within 6 hours of the proof's newest price,
     /// and only if it is still spare cash going to an allowed destination.
     pub fn approve_invest(env: Env, id: u32) {
         require_owner(&env);
         bump(&env);
         let mut p = open_invest(&env, id);
-        if env.ledger().timestamp() >= p.at + INVEST_TTL_SECS {
+        if env.ledger().timestamp() >= p.prices_at + INVEST_TTL_SECS {
             panic_with_error!(&env, Error::InvestExpired);
         }
         invest_checks(&env, &p.target, p.amount);
@@ -730,6 +754,11 @@ impl Fisc {
 
     pub fn invest_proposal(env: Env, id: u32) -> Option<InvestProposal> {
         env.storage().persistent().get(&Key::Invest(id))
+    }
+
+    /// Whether the owners allowed this destination for idle cash.
+    pub fn allowed(env: Env, target: Address) -> bool {
+        targets(&env).get(target).unwrap_or(false)
     }
 
     /// The latest investment proposal, whatever became of it.

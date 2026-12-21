@@ -113,6 +113,9 @@ function burnArgsUnchecked() {
  * so we refuse amounts with a seventh digit rather than leave dust behind.
  * destination_caller is zero, so anyone may relay the message on Ethereum.
  */
+/** "1.5" to Stellar's 7-decimal units, exactly: no floating point, nothing rounded. */
+export const stellarUnits = (amountUsdc: string) => parseUnits(amountUsdc, 7);
+
 export function exportArgs(amount7: bigint, evmRecipient: string, to: EvmChain = "sepolia") {
   if (!/^0x[0-9a-fA-F]{40}$/.test(evmRecipient)) throw new Error(`not an Ethereum address: ${evmRecipient}`);
   if (amount7 <= 0n) throw new Error("amount must be positive");
@@ -144,7 +147,7 @@ async function attestation(domain: number, txHash: string) {
 /** The vault's owner takes USDC out of the USDC vault and burns it for an Ethereum address. */
 export async function out(to: EvmChain, amountUsdc: string, evmRecipient: string, ownerSecret: string, vaultId: string) {
   const owner = Keypair.fromSecret(ownerSecret);
-  const amount = BigInt(Math.round(Number(amountUsdc) * 1e6)) * 10n;
+  const amount = stellarUnits(amountUsdc);
   const a = exportArgs(amount, evmRecipient, to);
   const s = contract.basicNodeSigner(owner, TESTNET.networkPassphrase);
   const opts = { rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: owner.publicKey(), signTransaction: s.signTransaction };

@@ -39,3 +39,26 @@ test("each chat follows its own vault; the main vault keeps its old link", async
   assert.equal(forVault(env, "FOUNDER").LENDING_VAULT, undefined);
   assert.equal(forVault(env, "MAIN").LENDING_VAULT, "LEND");
 });
+
+import { handle, mayCommand } from "./index.ts";
+test("only the person who linked the chat may command it, even in a group", async () => {
+  const env = { FISC: kv({ "who:V": "42" }) } as any;
+  assert.equal(await mayCommand(env, "-100", "V", "42"), true); // the linker, in a group
+  assert.equal(await mayCommand(env, "-100", "V", "43"), false); // another group member
+  assert.equal(await mayCommand(env, "-100", "V", ""), false); // no sender (a channel post)
+  // A chat linked before the linker was recorded: only a private chat's own user.
+  const old = { FISC: kv() } as any;
+  assert.equal(await mayCommand(old, "42", "V", "42"), true);
+  assert.equal(await mayCommand(old, "-100", "V", "42"), false);
+});
+
+test("commands that need no chain: help, unknown commands and bad arguments", async () => {
+  const env = {} as any;
+  const help = await handle(env, "/help");
+  assert.match(help.text, /\/reject <n>: reject a waiting payment/);
+  assert.match(help.text, /\/rejectinv <n>: reject a proposed investment/);
+  assert.match(help.text, /\/block G… reason: block a payee for good/);
+  assert.match((await handle(env, "/reject x")).text, /usage: \/reject <proposal number>/);
+  assert.match((await handle(env, "/rejectinv 0")).text, /usage: \/rejectinv <investment number>/);
+  assert.match((await handle(env, "/block nobody")).text, /usage: \/block G/);
+});

@@ -181,6 +181,15 @@ async function registered(env: Env): Promise<string[]> {
 export async function chatVault(env: Env, chat: string): Promise<string | null> {
   return (await env.FISC.get(`chat:${chat}`)) ?? ((await env.FISC.get("chat")) === chat ? env.FISC_VAULT : null);
 }
+/**
+ * Whether this Telegram user may command the vault from this chat: the person who
+ * linked it, or, for a chat linked before that was recorded, a private chat's own user.
+ */
+export async function mayCommand(env: Env, chat: string, vault: string, from: string): Promise<boolean> {
+  if (!from) return false;
+  const who = await env.FISC.get(`who:${vault}`);
+  return who ? who === from : chat === from;
+}
 /** The chat a vault's alerts go to. */
 export async function vaultChat(env: Env, vault?: string): Promise<string | null> {
   const v = vault ?? env.FISC_VAULT;
@@ -194,7 +203,7 @@ export const forVault = (env: Env, vault: string): Env => ({ ...env, FISC_VAULT:
  * alert-link contract. The register says which vaults to look at, so every
  * founder's vault can link its own chat.
  */
-export async function link(env: Env, chat: string, code: string, vaults?: string[]): Promise<string> {
+export async function link(env: Env, chat: string, code: string, vaults?: string[], from?: string): Promise<string> {
   const h = await sha256hex(code);
   const ids = vaults ?? (await registered(env));
   const links = await Promise.all(
@@ -216,6 +225,9 @@ export async function link(env: Env, chat: string, code: string, vaults?: string
   await env.FISC.put(`chat:${chat}`, vault);
   await env.FISC.put(`vault:${vault}`, chat);
   await env.FISC.put(`link:${vault}`, h);
+  // Only the person who used the owners' link may command the vault from this chat,
+  // even if the chat is a group.
+  if (from) await env.FISC.put(`who:${vault}`, from);
   if (vault === env.FISC_VAULT) {
     await env.FISC.put("chat", chat);
     await env.FISC.put("link", h);
@@ -226,13 +238,19 @@ export async function link(env: Env, chat: string, code: string, vaults?: string
 
 async function onUpdate(env: Env, u: any) {
   const chat = String(u.message?.chat?.id ?? u.callback_query?.message?.chat?.id ?? "");
+  const from = String(u.message?.from?.id ?? u.callback_query?.from?.id ?? "");
   const text: string = u.message?.text ?? u.callback_query?.data ?? "";
   if (!chat) return;
   const start = text.match(/^\/start\s+([A-Za-z0-9_-]{16,64})$/);
-  if (start) return send(env, chat, await link(env, chat, start[1]));
+  if (start) return send(env, chat, await link(env, chat, start[1], undefined, from));
   const vault = await chatVault(env, chat);
   if (!vault) {
     if (u.message) await send(env, chat, "This chat is not linked to a Fisc vault. The owners link it with Connect Telegram in the Fisc dashboard.");
+    return;
+  }
+  if (!(await mayCommand(env, chat, vault, from))) {
+    if (u.callback_query) await tg(env, "answerCallbackQuery", { callback_query_id: u.callback_query.id, text: "Only the person who linked Fisc here can use it." }).catch(() => {});
+    else await send(env, chat, "Only the person who linked Fisc to this chat can use its commands.");
     return;
   }
   const r = await handle(forVault(env, vault), text);

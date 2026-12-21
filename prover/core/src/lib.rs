@@ -142,4 +142,30 @@ mod tests {
         assert_ne!(a, journal(&w, 5, 100, 12, 2));
         assert_ne!(a, journal(&[8u8; 32], 5, 100, 12, 1));
     }
+
+    // Overflow boundaries. The arithmetic is plain i128 with overflow checks on
+    // (the guest is built the same way), so an input that would overflow stops
+    // the program: no proof exists for it, and nothing wraps around silently.
+
+    #[test]
+    fn realistic_extremes_do_not_overflow() {
+        // A trillion USDC (7 decimals) at a price of 10^18, halving over the window.
+        let p = series(|i| 1_000_000_000_000_000_000 - (i as i128) * 10_000_000_000_000_000);
+        let var = value_at_risk(&p, 1_000_000_000_000_0000000, 12).unwrap();
+        assert!(var > 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow")]
+    fn a_price_move_times_an_absurd_amount_fails_closed() {
+        let p = series(|i| 1 + (i as i128) * 1_000_000_000_000_000_000);
+        let _ = value_at_risk(&p, i128::MAX / 2, 12);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow")]
+    fn an_absurd_limit_product_fails_closed() {
+        let p = series(|_| 100);
+        let _ = check(&Input { points: p, amount: i128::MAX, limit_bps: 10_000, lag: 12 });
+    }
 }

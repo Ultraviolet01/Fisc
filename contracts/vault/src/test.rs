@@ -545,3 +545,47 @@ fn only_the_owner_approves_an_investment() {
     assert!(r.is_err());
     assert_eq!(s.vault.balance(), 10_000);
 }
+
+#[test]
+fn a_weekly_bill_reserves_every_installment_inside_the_horizon() {
+    let s = setup();
+    // 10,000 held, buffer 2,000. A weekly 1,000 bill first due in 2 days falls
+    // due on days 2 and 9 inside the 14-day horizon: 2,000 reserved, not 1,000.
+    s.vault.add_bill(&s.vendor, &1_000, &(7 * DAY), &(T0 + 2 * DAY), &memo(&s.env));
+    assert_eq!(s.vault.due_soon(), 2_000);
+    assert_eq!(s.vault.spare(), 6_000);
+}
+
+#[test]
+fn arrears_go_to_the_owners_one_installment_at_a_time() {
+    let s = setup();
+    s.vault.set_payee(&s.vendor, &PayeeStatus::Approved);
+    let id = s.vault.add_bill(&s.vendor, &500, &(30 * DAY), &T0, &memo(&s.env));
+    // Three months later the bill is three installments behind.
+    s.env.ledger().with_mut(|l| l.timestamp = T0 + 61 * DAY);
+    assert_eq!(s.vault.check(&id), Check::Arrears);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::Arrears);
+    // The agent may only propose it; the owner approves one installment.
+    let p = s.vault.propose(&id, &Symbol::new(&s.env, "arrears"));
+    s.vault.approve(&p);
+    assert_eq!(s.vault.balance(), 9_500);
+    assert_eq!(s.vault.bill(&id).unwrap().next_due, T0 + 30 * DAY);
+    // One installment behind is ordinary: the agent pays it alone.
+    let p2 = s.vault.propose(&id, &Symbol::new(&s.env, "arrears"));
+    s.vault.approve(&p2);
+    assert_eq!(s.vault.check(&id), Check::Ok);
+    s.vault.pay(&id);
+    assert_eq!(s.vault.balance(), 8_500);
+}
+
+#[test]
+fn an_investment_cannot_be_approved_on_old_prices() {
+    let s = setup();
+    let sv = savings(&s, 1_000);
+    s.vault.set_target(&sv.address, &true);
+    let id = s.vault.propose_invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
+    let prices_at = s.vault.invest_proposal(&id).unwrap().prices_at;
+    s.env.ledger().with_mut(|l| l.timestamp = prices_at + INVEST_TTL_SECS);
+    assert_eq!(err(s.vault.try_approve_invest(&id)), Error::InvestExpired);
+    assert_eq!(s.vault.balance(), 10_000);
+}

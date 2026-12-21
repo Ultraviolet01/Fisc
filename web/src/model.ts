@@ -32,6 +32,7 @@ export const CHECKS = [
   "OverPaymentCap",
   "OverDailyCap",
   "BelowCashBuffer",
+  "Arrears",
 ] as const;
 
 /** What a check result means for the owner, in plain words, and its tone. */
@@ -48,6 +49,7 @@ export function checkLabel(code: number, due?: bigint, now = Math.floor(Date.now
     case "OverPaymentCap": return { text: "Needs you: over per-payment cap", tone: "owner" };
     case "OverDailyCap": return { text: "Needs you: over 24h budget", tone: "owner" };
     case "BelowCashBuffer": return { text: "Needs you: would break cash buffer", tone: "owner" };
+    case "Arrears": return { text: "Needs you: missed installments", tone: "owner" };
     default: return { text: `Unknown (${code})`, tone: "stop" };
   }
 }
@@ -61,6 +63,7 @@ const REASONS: Record<string, string> = {
   overcap: "Over the per-payment cap",
   overday: "Over the 24-hour budget",
   buffer: "Would leave less than the cash buffer",
+  arrears: "More than one installment behind: you decide each missed one",
 };
 export const reasonText = (r: string) => REASONS[r] ?? r;
 /** Reasons that point at fraud rather than a limit: shown in red, Approve asks twice. */

@@ -16,6 +16,7 @@ export const Check = {
   OverPaymentCap: 7,
   OverDailyCap: 8,
   BelowCashBuffer: 9,
+  Arrears: 10,
 } as const;
 export type CheckCode = (typeof Check)[keyof typeof Check];
 export const checkName = (c: number) => Object.entries(Check).find(([, v]) => v === c)?.[0] ?? `Unknown(${c})`;
@@ -182,6 +183,8 @@ export function decide(bill: BillView, check: number, known: KnownPayee[], histo
         return { action: "defer", reason: "buffer", detail: "paying it now would take the vault below the cash buffer; waiting until it is due or more cash comes in" };
       }
       return { action: "propose", reason: "buffer", detail: "would leave less than the cash buffer" };
+    case Check.Arrears:
+      return { action: "propose", reason: "arrears", detail: "more than one installment behind: the owners decide each missed installment" };
   }
   return { action: "skip", reason: `unknown check ${check}`, alert: true };
 }

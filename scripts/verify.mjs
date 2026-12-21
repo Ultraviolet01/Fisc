@@ -23,7 +23,7 @@ function summary(r) {
   return cargo ? `${cargo} tests` : "";
 }
 
-for (const dir of ["agent", "web"]) if (!existsSync(`${root}${dir}/node_modules`)) step(`install ${dir}`, "npm", ["ci", "--no-audit", "--no-fund"], dir);
+for (const dir of ["agent", "web", "worker"]) if (!existsSync(`${root}${dir}/node_modules`)) step(`install ${dir}`, "npm", ["ci", "--no-audit", "--no-fund"], dir);
 
 if (run("cargo", ["--version"], "").status === 0) {
   step("contracts: cargo test", "cargo", ["test", "--quiet"], "");
@@ -33,6 +33,7 @@ if (run("cargo", ["--version"], "").status === 0) {
 step("agent: typecheck", "npm", ["run", "-s", "typecheck"], "agent");
 step("agent: tests", "npm", ["test", "-s"], "agent");
 step("web: tests", "npm", ["test", "-s"], "web");
+step("telegram worker: tests", "npm", ["test", "-s"], "worker");
 step("web: typecheck and build", "npm", ["run", "-s", "build"], "web");
 
 const main = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"));

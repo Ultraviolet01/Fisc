@@ -114,7 +114,7 @@ export async function snapshot(vault: string): Promise<Snapshot> {
   await Promise.all(
     active.map(async (b) => {
       const v = await view<unknown>(c, "check", { bill_id: b.id });
-      checks[b.id] = typeof v === "number" ? v : ["Ok", "Paused", "NoSuchBill", "BillInactive", "NotDue", "PayeeBlocked", "NewPayee", "OverPaymentCap", "OverDailyCap", "BelowCashBuffer"].indexOf((v as { tag: string }).tag);
+      checks[b.id] = typeof v === "number" ? v : ["Ok", "Paused", "NoSuchBill", "BillInactive", "NotDue", "PayeeBlocked", "NewPayee", "OverPaymentCap", "OverDailyCap", "BelowCashBuffer", "Arrears"].indexOf((v as { tag: string }).tag);
     }),
   );
   const payees: Record<string, number> = {};

@@ -2,16 +2,17 @@
 // `read-invoice <file>` (Claude reads an invoice into a draft bill),
 // `status`, and `attack` (a hijacked agent key against the live vault).
 
+import { BLEND_ADAPTER } from "./risk-config.ts";
 import { knownPayees, need } from "./config.ts";
 import { review, readInvoice } from "./invoice.ts";
 import { round } from "./round.ts";
 import { defaultReviewer } from "./review.ts";
 import { handle, replyText, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
-import { Vault, explorer, refusal } from "./vault.ts";
+import { TESTNET, Vault, explorer, refusal } from "./vault.ts";
 import { Keypair } from "@stellar/stellar-sdk";
 import { alertsFor } from "./telegram.ts";
-import { registeredVaults, vaultsToServe } from "./registry.ts";
+import { profileId, registeredVaults, vaultsToServe } from "./registry.ts";
 
 const [cmd, arg, ...rest] = process.argv.slice(2);
 
@@ -41,13 +42,14 @@ switch (cmd) {
       return { agent: await v.agent(), expires: await v.agentExpires() };
     });
     for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
+    await dailyKeepAlive(secret, serve, main).catch((e) => console.log(`keep-alive failed: ${(e as Error).message.split("\n")[0]}`));
     for (const id of serve.slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
       console.log(`\n== vault ${id}`);
       try {
         const vault = await Vault.connect(id, secret);
         alertsFor(id);
         // The payee directory is the main company's; other vaults rely on the vault's own payee list.
-        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : undefined }));
+        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault) }));
       } catch (e) {
         console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
       }
@@ -127,4 +129,47 @@ switch (cmd) {
 } catch (e) {
   console.error(`refused: ${refusal(e)}`);
   process.exitCode = 1;
+}
+
+/**
+ * A founder's vault lends spare cash to Blend when it holds Blend's test USDC and
+ * the owners allowed the Blend adapter. Investing still needs a proof and the
+ * owners' approval; Circle-USDC vaults keep their cash (Blend's pool takes no other token).
+ */
+async function savingsFor(vault: Vault): Promise<string | undefined> {
+  const { readFileSync } = await import("node:fs");
+  const d = JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8"));
+  if ((await vault.token().catch(() => "")) !== d.lending_token) return undefined;
+  return (await vault.allowed(BLEND_ADAPTER)) ? BLEND_ADAPTER : undefined;
+}
+
+/**
+ * Once a day, renew the storage lifetimes of every vault this agent serves, the
+ * register, the alert link and the councils that own the vaults (src/keepalive.ts).
+ */
+async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
+  const { existsSync, readFileSync, writeFileSync } = await import("node:fs");
+  const stamp = process.env.FISC_STATE ? `${process.env.FISC_STATE}.keepalive` : ".fisc-keepalive";
+  const last = existsSync(stamp) ? Number(readFileSync(stamp, "utf8")) : 0;
+  if (Date.now() - last < 23 * 3600_000 && !process.env.FISC_KEEPALIVE_NOW) return;
+  const { keepAlive, vaultKeys, profileKeys, instanceKey, dataKey, enumKey } = await import("./keepalive.ts");
+  const { rpc, Address } = await import("@stellar/stellar-sdk");
+  const d = JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8"));
+  const keys = [];
+  const owners: string[] = [];
+  const all = [...new Set([...(main ? [main] : []), ...serve])];
+  for (const id of all) {
+    const v = await Vault.connect(id);
+    const [bills, proposals, owner] = await Promise.all([v.bills(), v.proposals(), v.owner()]);
+    keys.push(...vaultKeys(id, bills, proposals, id === main ? knownPayees().map((p) => p.address) : []));
+    owners.push(owner);
+    if (owner.startsWith("C")) keys.push(instanceKey(owner)); // a council
+    if (d.alert_link) keys.push(dataKey(d.alert_link, enumKey("Link", new Address(id).toScVal())));
+  }
+  const profile = profileId();
+  if (profile) keys.push(...profileKeys(profile, await registeredVaults(profile), owners));
+  if (d.alert_link) keys.push(instanceKey(d.alert_link));
+  const r = await keepAlive(new rpc.Server(TESTNET.rpcUrl), Keypair.fromSecret(secret), TESTNET.networkPassphrase, keys);
+  console.log(`keep-alive: ${r.checked} storage entries checked, ${r.renewed} renewed${r.hashes.length ? ` (${r.hashes.map(explorer).join(", ")})` : ""}`);
+  writeFileSync(stamp, String(Date.now()));
 }

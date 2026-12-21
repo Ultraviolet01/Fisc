@@ -189,13 +189,16 @@ fn a_proven_move_goes_through_the_vault_once() {
     let amount = 5_000_0000000;
     let var = var_of(&s.gate.window(), amount);
     assert!(var * 10_000 <= amount * LIMIT as i128);
-    s.gate.approve(&s.vault.address, &amount, &var, &proof(&s, amount, var));
+    let gate_seal = proof(&s, amount, var);
+    s.gate.approve(&s.vault.address, &amount, &var, &gate_seal);
     { let id = s.vault.propose_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)); s.vault.approve_invest(&id); }
     assert_eq!(s.usdc.balance(&s.target.address), amount);
     assert_eq!(s.gate.balance(&s.vault.address), amount);
     // The proof is spent: the same move again is refused.
     assert!(s.vault.try_propose_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)).is_err());
     assert_eq!(s.gate.approval(&s.vault.address), None);
+    // Replaying the same proof cannot make a second approval while the window is unchanged.
+    assert_eq!(err(s.gate.try_approve(&s.vault.address, &amount, &var, &gate_seal)), Error::ProofUsed);
 }
 
 #[test]

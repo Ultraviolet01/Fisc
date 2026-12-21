@@ -58,6 +58,9 @@ interface VaultMethods {
   open_investment(): Tx<InvestProposal | undefined>;
   reject_invest(a: { caller: string; id: number }): Tx<null>;
   last_investment(): Tx<InvestProposal | undefined>;
+  allowed(a: { target: string }): Tx<boolean>;
+  token(): Tx<string>;
+  owner(): Tx<string>;
   risk(): Tx<VaultRisk | undefined>;
   recall(a: { caller: string; target: string; amount: bigint }): Tx<null>;
   spare(): Tx<bigint>;
@@ -96,6 +99,14 @@ export const VAULT_ERRORS: Record<number, string> = {
   19: "TargetNotAllowed",
   20: "OverSpareCash",
   21: "NotOwnerOrAgent",
+  22: "NoRiskPolicy",
+  23: "TooFewPrices",
+  24: "StalePrices",
+  25: "OverRiskLimit",
+  26: "ProofUsed",
+  27: "InvestPending",
+  28: "InvestExpired",
+  29: "Arrears",
 };
 
 /** "Error(Contract, #5)" anywhere in an error becomes "PayeeBlocked (#5)". */
@@ -110,7 +121,7 @@ export function refusal(e: unknown): string {
 /** The check enum may come back as a number or as `{ tag }` depending on the spec. */
 export function checkCode(v: number | { tag: string }): number {
   if (typeof v === "number") return v;
-  const order = ["Ok", "Paused", "NoSuchBill", "BillInactive", "NotDue", "PayeeBlocked", "NewPayee", "OverPaymentCap", "OverDailyCap", "BelowCashBuffer"];
+  const order = ["Ok", "Paused", "NoSuchBill", "BillInactive", "NotDue", "PayeeBlocked", "NewPayee", "OverPaymentCap", "OverDailyCap", "BelowCashBuffer", "Arrears"];
   return order.indexOf(v.tag);
 }
 
@@ -163,6 +174,7 @@ export class Vault {
   async dueSoon() { return (await this.c.due_soon()).result; }
   async positions() { return (await this.c.positions()).result.map(([target, amount]) => ({ target, amount })); }
   async agent() { return (await this.c.agent()).result; }
+  async owner(): Promise<string> { return (await this.c.owner()).result; }
   async agentExpires() { return (await this.c.agent_expires()).result; }
   async check(bill_id: number) { return checkCode((await this.c.check({ bill_id })).result); }
 
@@ -206,6 +218,13 @@ export class Vault {
     const tx = await this.c.propose_invest({ target, amount, var: proof.var, seal: proof.seal });
     const { hash } = await this.send(tx);
     return { hash, id: Number(tx.result) };
+  }
+  /** Whether the owners allowed this destination; false on vaults from before the view existed. */
+  async allowed(target: string): Promise<boolean> {
+    return Boolean(await this.c.allowed({ target }).then((t) => t.result).catch(() => false));
+  }
+  async token(): Promise<string> {
+    return (await this.c.token()).result;
   }
   /** The latest investment proposal, whatever became of it. */
   async lastInvestment(): Promise<InvestProposal | undefined> {

@@ -53,3 +53,12 @@ test("fast transfers cap the fee and round it up, never past the amount", () => 
   assert.equal(burnArgs(5_000_000n, STELLAR_CCTP.forwarder).maxFee, 0n);
   assert.throws(() => feeCap(1n, 1), /whole transfer/);
 });
+
+test("amounts convert exactly, and a 7th decimal is refused rather than rounded", async () => {
+  const { stellarUnits, exportArgs } = await import("./cctp.ts");
+  assert.equal(stellarUnits("1.5"), 15_000_000n);
+  assert.equal(stellarUnits("0.000001"), 10n);
+  assert.equal(stellarUnits("0.1"), 1_000_000n); // 0.1 is not exact in floating point
+  assert.throws(() => exportArgs(stellarUnits("1.0000001"), "0x" + "11".repeat(20)), /6 decimals/);
+  assert.throws(() => stellarUnits("1.00000001"));
+});

@@ -107,6 +107,8 @@ enum Key {
     Head,
     Count,
     Approvals,
+    /// A proof's journal digest, once it has made an approval: each proof works once.
+    UsedProof(BytesN<32>),
     Units,
     TotalUnits,
 }
@@ -125,6 +127,8 @@ pub enum Error {
     BadAmount = 8,
     Insufficient = 9,
     BadLimit = 10,
+    /// That proof already made an approval.
+    ProofUsed = 11,
 }
 
 fn cfg(env: &Env) -> Config {
@@ -291,7 +295,13 @@ impl RiskGate {
         let wh = window_hash(&env, &w);
         let j = journal(&env, &wh, amount, c.limit_bps, c.lag, var);
         let digest: BytesN<32> = env.crypto().sha256(&j).into();
+        let used = Key::UsedProof(digest.clone());
+        if env.storage().persistent().has(&used) {
+            panic_with_error!(&env, Error::ProofUsed);
+        }
         VerifierClient::new(&env, &c.verifier).verify(&seal, &c.image_id, &digest);
+        env.storage().persistent().set(&used, &true);
+        env.storage().persistent().extend_ttl(&used, 100_000, 535_000);
         let a = Approval { amount, var, until: env.ledger().sequence() + APPROVAL_LEDGERS };
         let mut all = approvals(&env);
         all.set(vault.clone(), a);

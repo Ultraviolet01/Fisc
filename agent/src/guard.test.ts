@@ -80,3 +80,9 @@ test("decide: a bill that would break the cash buffer waits until it is due, the
   // An off-chain flag is never deferred: a lookalike goes to the owner at once.
   assert.equal(decide({ ...early, memo: "Northw1nd Hosting", payee: "GATTACKERXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" }, Check.BelowCashBuffer, known, [], now).action, "propose");
 });
+
+test("a recurring bill more than one installment behind goes to the owners", () => {
+  const d = decide(bill("Northwind hosting"), Check.Arrears, known, [100n]);
+  assert.equal(d.action, "propose");
+  assert.equal(d.reason, "arrears");
+});
