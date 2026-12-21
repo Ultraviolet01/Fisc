@@ -67,6 +67,6 @@ try {
 }
 console.log(`vault ${id}\nproposal #${p.result} rejected; bill now due ${b.next_due} (was ${now}, +30 days: ${b.next_due === now + 30n * 86_400n})\nsecond proposal: ${again}`);
 for (const [k, h] of Object.entries(out)) console.log(`${k}: ${h.length === 64 ? explorer(h) : h}`);
-d.wasm_hash = wasmHash.toString("hex");
+d.new_vault_wasm_hash = wasmHash.toString("hex");
 d.reject_settles = { vault: id, ...out, second_proposal: again };
 writeFileSync(`${root}deployments/testnet.json`, JSON.stringify(d, null, 2) + "\n");

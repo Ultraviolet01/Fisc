@@ -7,20 +7,37 @@
   "limit_bps": 50,
   "lag": 12,
   "amount": "100",
-  "var": "0.0123825",
-  "journal": "de48283fc784089bdd71b1ead2ec286e6d49c2ae95381d2b21c536c8921cd05e0000000000000000000000003b9aca00000000320000000c0000000000000000000000000001e3b1",
+  "var": "0.0274822",
+  "journal": "06a1d120ace5aa58c7f44e27bacfe686a8ebf0ee3a0ffa7bd1ef2eb3212f515d0000000000000000000000003b9aca00000000320000000c00000000000000000000000000043186",
   "transactions": {
     "upload": "7accae1ff24678e92aeb31061ea924ddbe33e6ad0bade610ad93e34cd8e5c49a",
     "create": "275ac381b14cf7c60cd89711be14bd4123ded2b49b0a9133899666dd475c84c3",
     "fund": "56e58fc15ef3cd99fd06659c9c1490e022889c12f67ba3d08c5ce1662d9ef901",
     "allow_blend": "23f83231c936a9a275aa54ebd763e64331d74f0a76859fffd2ba92175ff3d170",
     "set_risk": "af172ae833f8205f7e9c886d5eca2d78f9f01f3f97862f87077f6b39b2faa78a",
-    "propose": "6f7aec18a40d750b3bc7f0162dc44b15199a454d12aab39fd31eaf4a6ed13898",
-    "invest": "587f4414bb9a457bb1e8b39c7ddb3b95b8057f712d9022a63e5ed1e5c17e04d2",
-    "recall": "214ad45ef21958fd0ba083eb0f73afd42427769b2c6fd685e874cc5ca7289d36"
+    "top_up": "4578273da3ede5c43549e10e3f25337fc29ba460217f4106be52ab578b93f506",
+    "propose": "4fe1046a8a359643172860d2588dbb7ac767a968eff1a8ca53e3b231220a917a",
+    "invest": "cc1748fe3e394c68bc60552a8def44f1aa11c5b7504f14ad81734e768535ec1a",
+    "recall": "f61cd2066aafa6b26d5c95e18aa3cb5f3a617bb5c4d12ed591efc05b405f2362"
   },
   "wasm_hash": "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
-  "proof_made_by": "GitHub Actions run 50907982108 (.github/workflows/prove-demo.yml); prices recorded there, newest 2026-12-21T21:50Z",
+  "proof_made_by": "GitHub Actions run 50913767196 (.github/workflows/prove-demo.yml); prices recorded there, newest 2026-12-21T22:20Z",
+  "refusals": {
+    "before a risk policy": "Error(Contract, #22)",
+    "made-up proof": "Error(Contract, #0)",
+    "VaR over the limit": "Error(Contract, #25)",
+    "valid proof, one bit flipped": "Error(Crypto, InvalidInput)",
+    "valid proof, different amount": "Error(Contract, #0)",
+    "second proposal while one waits": "Error(Contract, #27)",
+    "reusing the proof": "Error(Contract, #26)"
+  },
+  "earlier_runs": {
+    "first (21:50Z prices)": {
+      "propose": "6f7aec18a40d750b3bc7f0162dc44b15199a454d12aab39fd31eaf4a6ed13898",
+      "invest": "587f4414bb9a457bb1e8b39c7ddb3b95b8057f712d9022a63e5ed1e5c17e04d2",
+      "recall": "214ad45ef21958fd0ba083eb0f73afd42427769b2c6fd685e874cc5ca7289d36"
+    }
+  },
   "previous_demo_vault": {
     "vault": "CBUD2NXXDZY7ZFN4ADXFXMLKTUFBEXHBVERU5STJCQ6VCRQGJMTJJ2FH",
     "code": "b40b405b",

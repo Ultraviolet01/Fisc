@@ -43,14 +43,26 @@ async function submit(op: xdr.Operation) {
 const client = async (id: string, kp = payer) =>
   (await contract.Client.from({ contractId: id, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: kp.publicKey(), ...contract.basicNodeSigner(kp, TESTNET.networkPassphrase) })) as any;
 const sent = async (t: any) => (await t.signAndSend()).sendTransactionResponse?.hash as string;
-async function refused(what: string, t: Promise<any>) {
+/**
+ * A negative test: passes only if the call is refused with exactly `expected`
+ * (for example "Error(Contract, #27)"). It stops the demo if the call is
+ * accepted, or fails for any other reason (an RPC outage, a missing account,
+ * a different contract error), so the output never claims a refusal it did not see.
+ */
+async function refused(what: string, expected: string, t: Promise<any>) {
+  let detail: string;
   try {
     const tx = await t;
-    const failed = tx.simulation && rpc.Api.isSimulationError(tx.simulation);
-    console.log(`${failed ? "refused" : "UNEXPECTED: allowed"}: ${what}${failed ? ` (${String(tx.simulation.error).match(/Error\([^)]*\)/)?.[0] ?? "simulation failed"})` : ""}`);
+    if (!(tx.simulation && rpc.Api.isSimulationError(tx.simulation))) throw new Error(`FAILED: ${what} was ALLOWED (expected ${expected})`);
+    detail = String(tx.simulation.error);
   } catch (e) {
-    console.log(`refused: ${what} (${(e as Error).message.match(/Error\([^)]*\)/)?.[0] ?? (e as Error).message.split("\n")[0]})`);
+    const m = String((e as Error)?.message ?? e);
+    if (m.startsWith("FAILED:")) throw e;
+    detail = m;
   }
+  const got = detail.match(/Error\([^)]*\)/)?.[0];
+  if (got !== expected) throw new Error(`FAILED: ${what}: expected ${expected}, got ${got ?? detail.split("\n")[0].slice(0, 160)}`);
+  console.log(`refused as expected: ${what} (${got})`);
 }
 
 let id = process.env.FISC_PROOF_VAULT;
@@ -82,7 +94,7 @@ if (!id) {
   const owner = await client(id);
   txs.allow_blend = await sent(await owner.set_target({ target: BLEND_ADAPTER, allowed: true }));
   // Before a policy exists the vault invests nothing at all.
-  await refused("investing before the owners set a risk policy", (await client(id, agentKp)).propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: 0n, seal: Buffer.alloc(260) }));
+  await refused("investing before the owners set a risk policy", "Error(Contract, #22)", (await client(id, agentKp)).propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: 0n, seal: Buffer.alloc(260) }));
   txs.set_risk = await sent(await owner.set_risk({ risk: { prices: GATE, verifier: VERIFIER, image_id: Buffer.from(IMAGE_ID, "hex"), limit_bps: LIMIT_BPS, lag: LAG } }));
   console.log(`vault ${id}, agent ${agentKp.publicKey()} (secret kept only for a resume: FISC_PROOF_AGENT)`);
   writeFileSync(`${root}../.proof-agent`, agentKp.secret());
@@ -102,8 +114,16 @@ console.log(`window ${w.length} prices, newest ${new Date(Number(w.at(-1)!.ts) *
 
 // 3. Refusals the agent key cannot get past.
 const agent = await client(id, agentKp);
-await refused("investing with a made-up proof", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: v, seal: Buffer.concat([Buffer.from("2f34b762", "hex"), randomBytes(256)]) }));
-await refused("claiming a value at risk over the limit", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: (AMOUNT * BigInt(LIMIT_BPS)) / 10_000n + 1n, seal: Buffer.alloc(260) }));
+// Every negative test below must reach the check it is about, not the spare-cash cap
+// (#20): keep at least twice the test amount in the vault, so 100 is still spare after
+// the 100 is invested and the reuse test reaches the spent-proof check (#26).
+{
+  const bal = BigInt((await (await client(id)).balance()).result);
+  if (bal < 2n * AMOUNT) txs.top_up = await sent(await (await client(TOKEN)).transfer({ from: payer.publicKey(), to: id, amount: 2n * AMOUNT - bal }));
+}
+// The verifier's own error #0: the pairing check fails (a well-formed seal that proves nothing).
+await refused("investing with a made-up proof", "Error(Contract, #0)", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: v, seal: Buffer.concat([Buffer.from("2f34b762", "hex"), Buffer.alloc(256)]) }));
+await refused("claiming a value at risk over the limit", "Error(Contract, #25)", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: (AMOUNT * BigInt(LIMIT_BPS)) / 10_000n + 1n, seal: Buffer.alloc(260) }));
 
 // 4. The real proof.
 const t0 = Date.now();
@@ -112,21 +132,27 @@ writeFileSync(`${root}../.proof-invest.json`, JSON.stringify(proof));
 console.log(`Groth16 proof in ${Math.round((Date.now() - t0) / 1000)} s, var ${proof.var}`);
 const seal = Buffer.from(proof.seal, "hex");
 const forged = Buffer.from(seal); forged[40] ^= 1;
-await refused("proposing twice the proven amount", agent.propose_invest({ target: BLEND_ADAPTER, amount: 2n * AMOUNT, var: BigInt(proof.var), seal }));
+// Before the real proposal: the vault refuses a spent proof (#26) before it asks the verifier,
+// so a forged copy must be tried while the proof is still unspent to reach the verifier at all.
+// One flipped bit leaves a point off the curve, which the host's BN254 check refuses.
+await refused("a valid proof with one bit flipped", "Error(Crypto, InvalidInput)", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal: forged }));
+// The same valid seal for another amount the vault could afford: the journal it rebuilds
+// differs, so the pairing check fails. (Twice the amount is refused earlier, as over the spare cash.)
+await refused("proposing a different amount than the one proven", "Error(Contract, #0)", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT / 2n, var: BigInt(proof.var), seal }));
 // The agent only proposes; the proof is checked and spent now, and nothing moves.
 const proposed = await agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal });
 const investId = Number(proposed.result);
 txs.propose = await sent(proposed);
 const owner = await client(id);
 console.log(`proposed investment #${investId} with the proof: ${explorer(txs.propose)}; vault still holds ${Number((await owner.balance()).result) / 1e7}`);
-await refused("a second proposal while one waits", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
+await refused("a second proposal while one waits", "Error(Contract, #27)", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
 // Simulation does not check signatures: approving needs the owner's, which the agent's key cannot give.
 const selfApprove = await agent.approve_invest({ id: investId });
 console.log(`the agent approving its own proposal needs a signature from ${selfApprove.needsNonInvokerSigningBy().join(", ") || "the owner (auth entry)"}, not the agent`);
 // The owner approves: now the money moves.
 txs.invest = await sent(await owner.approve_invest({ id: investId }));
 console.log(`owner approved: invested ${AMOUNT / D} in Blend: ${explorer(txs.invest)}`);
-await refused("reusing the same proof", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
+await refused("reusing the same proof", "Error(Contract, #26)", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
 
 // 5. Bring it home: no proof, since that only lowers risk.
 const vault = await Vault.connect(id);

@@ -241,7 +241,8 @@ writeFileSync(
     {
       network: "testnet",
       vault,
-      wasm_hash: wasmHash.toString("hex"),
+      vault_wasm_hash: wasmHash.toString("hex"),
+      new_vault_wasm_hash: wasmHash.toString("hex"),
       start_ledger: created.ledger, // the dashboard reads the vault's events from here
       token,
       asset: `USDC:${cusd.issuer}`,

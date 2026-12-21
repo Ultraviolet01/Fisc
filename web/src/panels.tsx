@@ -133,7 +133,7 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
       const policy: Policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: toUnits(buffer) };
       if (policy.daily_cap < policy.per_payment_cap) throw new Error("The 24-hour budget must be at least the per-payment cap");
       const { vault, hash } = await createVault(props.signer, {
-        wasmHash: deployment.wasm_hash,
+        wasmHash: deployment.new_vault_wasm_hash,
         owner: props.signer.address,
         agent: deployment.agent,
         agentDays: 90,
@@ -191,7 +191,7 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
           <div>
             <span>Code</span>
             <span>
-              The Fisc vault code already uploaded to testnet: <span className="mono">{deployment.wasm_hash.slice(0, 12)}…</span>
+              The Fisc vault code already uploaded to testnet: <span className="mono">{deployment.new_vault_wasm_hash.slice(0, 12)}…</span>
             </span>
           </div>
         </div>

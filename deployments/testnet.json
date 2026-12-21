@@ -1,7 +1,9 @@
 {
   "network": "testnet",
   "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
-  "wasm_hash": "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
+  "vault_wasm_hash": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
+  "new_vault_wasm_hash": "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
+  "wasm_note": "vault_wasm_hash: the code the live vault above runs, read from the chain. new_vault_wasm_hash: the uploaded code new vaults are created from. A deployed vault keeps its code.",
   "start_ledger": 6366935,
   "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",

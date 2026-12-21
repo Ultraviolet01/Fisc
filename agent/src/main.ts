@@ -165,6 +165,7 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
   const d = JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8"));
   const keys = [];
   const owners: string[] = [];
+  const ownerFailures: string[] = [];
   const all = [...new Set([...(main ? [main] : []), ...serve])];
   for (const id of all) {
     const v = await Vault.connect(id);
@@ -185,8 +186,8 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
     for (const id of registered.filter((r) => !all.includes(r))) {
       try {
         owners.push(await (await Vault.connect(id)).owner());
-      } catch {
-        console.log(`keep-alive: could not read the owner of ${id}`);
+      } catch (e) {
+        ownerFailures.push(`owner of ${id} unreadable, so its Owned list was not renewed (${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 60)})`);
       }
     }
     keys.push(...profileKeys(profile, registered, owners));
@@ -203,6 +204,7 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
   for (let i = 0; i < keys.length; i += 10) for (const e of (await lookup(server, keys.slice(i, i + 10))).entries) least = Math.min(least, (e.liveUntilLedgerSeq ?? 0) - latest);
   console.log(`keep-alive: shortest time to live now ${least} ledgers (about ${Math.round((least * 5) / 86400)} days)`);
   console.log(`keep-alive: ${r.checked} storage entries checked, ${r.renewed} renewed, ${r.restored} restored, ${r.absent} never created${r.hashes.length ? ` (${r.hashes.map(explorer).join(", ")})` : ""}`);
+  r.failed.push(...ownerFailures);
   // Not done while anything is left: the next round tries again instead of waiting a day.
   if (r.failed.length) {
     console.log(`keep-alive: ${r.failed.length} entries still need attention; will retry next round:\n  ${r.failed.join("\n  ")}`);
