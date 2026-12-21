@@ -42,7 +42,7 @@ test("each network burns its own USDC and sends to its own domain", () => {
   assert.equal(burnArgs(1_000_000n, STELLAR_CCTP.forwarder, "base").burnToken, EVM_CHAINS.base.usdc);
   assert.equal(exportArgs(10n, "0x" + "ab".repeat(20), "arbitrum").destination_domain, 3);
   assert.equal(exportArgs(10n, "0x" + "ab".repeat(20), "base").destination_domain, 6);
-  assert.throws(() => chain("bnb"), /not on CCTP/);
+  assert.throws(() => chain("polygon"), /unknown network/);
 });
 
 test("fast transfers cap the fee and round it up, never past the amount", () => {

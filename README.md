@@ -186,8 +186,8 @@ Moving USDC out is an owner action, not the agent's: the agent cannot send money
 
 **Arbitrum Sepolia and Base Sepolia.** The same commands take a network: `sepolia` (the default),
 `arbitrum` or `base`, e.g. `npm run cctp -- out arbitrum 5 0x…`. Circle runs CCTP V2 at the same
-addresses on all three; only the domain (0, 3, 6), RPC and USDC differ. BNB Chain is not a CCTP
-network, so it is not supported (asking for it is refused, and a test checks that).
+addresses on all three; only the domain (0, 3, 6), RPC and USDC differ. Any other network name is
+refused, and a test checks that.
 
 Arbitrum Sepolia, both directions, 5 USDC:
 

@@ -22,7 +22,6 @@ import { TESTNET } from "./vault.ts";
 /**
  * The EVM test networks Fisc moves USDC with. Circle deploys CCTP V2 at the
  * same addresses on every EVM testnet; only the domain, RPC and USDC differ.
- * BNB Chain is not a CCTP network, so it is not here.
  */
 const TOKEN_MESSENGER_V2 = "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA";
 const MESSAGE_TRANSMITTER_V2 = "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275";
@@ -34,7 +33,7 @@ export const EVM_CHAINS = {
 export type EvmChain = keyof typeof EVM_CHAINS;
 export function chain(name: string) {
   const c = (EVM_CHAINS as Record<string, (typeof EVM_CHAINS)[EvmChain]>)[name];
-  if (!c) throw new Error(`unknown network ${name}; use ${Object.keys(EVM_CHAINS).join(", ")} (BNB Chain is not on CCTP)`);
+  if (!c) throw new Error(`unknown network ${name}; use ${Object.keys(EVM_CHAINS).join(", ")}`);
   return { ...c, tokenMessenger: TOKEN_MESSENGER_V2, messageTransmitter: MESSAGE_TRANSMITTER_V2 };
 }
 export const SEPOLIA = chain("sepolia");
