@@ -12,6 +12,8 @@ Fisc keeps the company's money in its own Soroban vault. The agent's key can **p
 
 Built for Stellar Hacks: Full Orbit (December 14 to 29, 2026). All code in this repository was written during the hackathon.
 
+**Check it in one command** (Node.js 22; Rust optional): `git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run verify`. It runs the contract, agent and dashboard tests and the dashboard build, reads the live bills vault, and checks that every transaction this README links to succeeded on its chain (110 on 21 Dec 2026: 95 on Stellar testnet, 15 on Sepolia, Arbitrum and Base). It signs nothing and needs no keys. The last line reads `VERIFY PASSED: 7 passed, 0 failed, 0 skipped`. GitHub runs the same command on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
 ## Architecture
 
 ```mermaid
@@ -326,6 +328,8 @@ Fast round trips on the other two networks, 5 USDC each way (times from block ti
 
 **Onboarding.** The first screen connects **Freighter**. You can also look around the demo company without a wallet. (Automated tests open `/app?testkey`, which adds a field for a testnet secret key kept in the tab's memory; it is not shown to founders.) A connected account that has no company yet gets **Name your first company**. That screen creates a real Fisc vault from the vault code already uploaded to testnet: one `createCustomContract` transaction that you sign, with your account as owner, your limits, Fisc's agent (90-day key) and Circle's testnet USDC. There is no factory contract, so the company list is kept in your browser. Until the vault has payees, funds and bills, the Overview shows a **Finish setting up** checklist.
 
+**Invoice reader in the dashboard.** **Add bill** has a **Read an invoice** field: drop in a PDF, a photo or a text invoice and Claude (Haiku 5.5) reads it into a draft bill (payee, amount, due date, memo) that you check and sign. Fisc's own checks can hold it instead: a lookalike of a payee you already pay at another account, "our bank details have changed", instructions aimed at the reader. A held invoice fills in nothing and shows why. The reader runs on the dashboard's own local server ([`web/invoice-api.ts`](web/invoice-api.ts), reusing the agent's reader), so the Claude key stays on your machine and other websites cannot call it: run `npm run dev` in `web/` with `ANTHROPIC_API_KEY` set (or in `agent/.env`, or `ant auth login`). Checked in a browser with the reader's answers stubbed (Claude is not reachable from the build machine): the phishing invoice was held with its two reasons and filled in nothing; the routine one filled payee, amount, memo and due date.
+
 **Pages:**
 - **Overview:** total treasury and which USDC it is; the vault's real balance over the last 24 hours, 3 or 7 days (deposits up, payments down) against the cash buffer, with what the next 14 days of bills will take; the lending card (the vault's own Blend position, or for the Circle-USDC bills vault the separate Blend lending vault); what needs you; the agent's recent decisions; upcoming bills with the vault's own check for each; the active rules.
 - **Approvals:** the agent's proposals, each with its reason, fraud signals in red and the policy checks. Reject, block the payee, or approve and sign.
@@ -365,6 +369,8 @@ cd web && npm ci && npm run dev     # open http://localhost:5173/app (?vault=C�
 ## How to run
 
 Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://developers.stellar.org/docs/tools/cli) (v30, for `stellar contract build`), and Node.js 22.
+
+**Everything at once:** `npm run verify` from the repository root (see the top of this README).
 
 **Tests** (no network, no keys):
 
@@ -436,7 +442,9 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Idle cash on Blend | Done, on the lending vault in Blend's test USDC (Blend's testnet pool takes no other token; the bills vault holds Circle's USDC). It lends spare cash to Blend's live TestnetV2 pool through the adapter (4 tests); invest, interest and recall run on testnet (above). `contracts/savings` is a fixed-rate stand-in kept for local tests. |
 | Deferral | Done. 1 agent test and 1 dashboard test; run on testnet: deferred, deposit, then paid alone (above). Bills have no "critical" flag, so every bill can be deferred. |
 | Claude payment review | Done. Tested with a fake reviewer (5 tests) and run against the live model, Claude Haiku 5.5, on three sample bills: paid the routine one, held an embedded instruction and a first large payment (above). Run inside a live testnet round in Circle USDC too: paid the routine bill, held the other two as proposals (above). |
-| Invoice reader (Claude) | Done. Review logic tested (5 tests) and run against the live model, Claude Haiku 5.5, on a routine and a phishing invoice (above). Text and PDF invoices were run live (routine: draft; phishing: hold). Photo input is built but not run live. |
+| Invoice reader (Claude) | Done. Review logic tested (5 tests) and run against the live model, Claude Haiku 5.5, on a routine and a phishing invoice (above). Text and PDF invoices were run live (routine: draft; phishing: hold). Photo input is built but not run live. In the dashboard too (**Add bill**, local server only); its form was checked with stubbed answers, not yet against the live model. |
+| One-command check, CI | `npm run verify`: tests, builds, the live vault and every README transaction on chain. GitHub runs it on each push. |
+| Scheduled agent | [`.github/workflows/agent.yml`](.github/workflows/agent.yml) runs a round on the bills vault every 6 hours once the repository secret `AGENT_SECRET` is set (and Claude's review with `ANTHROPIC_API_KEY`). Without the secret it does nothing. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. Every owner and council action was signed with the real Freighter wallet, in Circle's USDC (above). Guide pages: `/how-it-works`, `/security`, `/docs`. |
 | Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). A round trip ran into and out of the current bills vault `CCCO…4LCJ` (Sepolia, fast mode); the other runs used the earlier Circle-USDC vault `CDWW…JPET`. The agent does not start transfers itself; `npm run cctp` does. |
@@ -449,10 +457,12 @@ contracts/vault/         the Soroban vault (Rust) and its tests
 contracts/council/       the owners' on-chain approval contract
 contracts/blend-adapter/ lends the vault's spare cash to Blend's pool
 contracts/savings/       a fixed-rate savings stand-in for local tests
-web/                     the owner's dashboard and the guide pages
+web/                     the owner's dashboard, the guide pages, invoice-api.ts (the dashboard's invoice reader)
 agent/src/               round.ts (agent), guard.ts (off-chain checks and deferral), review.ts + invoice.ts + model.ts (Claude, Haiku only),
                          treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
                          cctp.ts (cross-chain), bot.ts + telegram.ts (guardian), attack.ts, vault.ts (client),
                          deploy*.ts, fee-payer.ts, demo-defer.ts and demo-review-round.ts (testnet deploys and runs)
 deployments/             testnet addresses and transaction hashes
+scripts/verify.mjs       npm run verify: tests, builds, the live vault, every README transaction
+.github/workflows/       ci.yml (verify on every push), agent.yml (the agent every 6 hours)
 ```

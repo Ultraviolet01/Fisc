@@ -30,8 +30,12 @@ const SYSTEM =
 type Block = Anthropic.ContentBlockParam;
 
 function blockFor(path: string): Block {
-  const ext = extname(path).toLowerCase();
-  const data = readFileSync(path);
+  return blockFromBytes(path, readFileSync(path));
+}
+
+/** One invoice file as a message block: PDF, PNG, JPEG or WebP image, or text. */
+export function blockFromBytes(name: string, data: Buffer): Block {
+  const ext = extname(name).toLowerCase();
   if (ext === ".pdf") return { type: "document", source: { type: "base64", media_type: "application/pdf", data: data.toString("base64") } };
   const media = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" }[ext];
   if (media) return { type: "image", source: { type: "base64", media_type: media as "image/png", data: data.toString("base64") } };
@@ -39,12 +43,16 @@ function blockFor(path: string): Block {
 }
 
 export async function readInvoice(path: string, client = new Anthropic()): Promise<Invoice> {
+  return readInvoiceBlock(blockFor(path), client);
+}
+
+export async function readInvoiceBlock(block: Block, client = new Anthropic()): Promise<Invoice> {
   const res = await client.messages.parse({
     model: MODEL,
     max_tokens: 16000,
     system: SYSTEM,
     output_config: { format: zodOutputFormat(InvoiceSchema), effort: "low" },
-    messages: [{ role: "user", content: [blockFor(path), { type: "text", text: "Extract this invoice's fields." }] }],
+    messages: [{ role: "user", content: [block, { type: "text", text: "Extract this invoice's fields." }] }],
   });
   if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error(`the model did not return the invoice fields (${res.stop_reason})`);
   return res.parsed_output;

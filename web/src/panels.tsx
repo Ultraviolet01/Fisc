@@ -293,6 +293,10 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
           Add a bill
         </h1>
         <p className="lead">What to pay, to whom, how much and when. The agent can pay only bills listed here, and can never change one.</p>
+        <InvoiceReader
+          approved={known.filter((a) => snap.payees[a] === 1)}
+          onDraft={(d) => setF({ ...f, memo: d.memo || f.memo, payee: d.payee, amount: d.amount, due: /^\d{4}-\d{2}-\d{2}$/.test(d.due) ? d.due : f.due })}
+        />
         <label className="field">
           <span className="label">Bill</span>
           <input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} placeholder="Northwind Hosting, January" />
@@ -334,6 +338,60 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
         <p className="muted tiny centered">Fisc pays it up to 3 days before it is due</p>
       </section>
     </Overlay>
+  );
+}
+
+// ------------------------------------------------------------ invoice reader
+
+type InvoiceDraft = { payee: string; amount: string; memo: string; due: string };
+type InvoiceReview = { verdict: "draft" | "hold"; flags: string[]; draft?: InvoiceDraft; invoice: { payee_name: string; amount: string; stellar_address: string } };
+
+/** Claude (Haiku) reads an invoice into a draft bill; Fisc's own checks can hold it. Runs on the dashboard's local server. */
+export function InvoiceReader({ approved, onDraft }: { approved: string[]; onDraft: (d: InvoiceDraft) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<InvoiceReview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = async (file: File) => {
+    setBusy(true); setError(null); setResult(null);
+    try {
+      if (file.size > 6 * 1024 * 1024) throw new Error("The file is too large (6 MB at most)");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const r = await fetch("/api/read-invoice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: file.name, data: btoa(bin), approved }) });
+      if (r.status === 404) throw new Error("The invoice reader runs only on a local dashboard (npm run dev in web/) with a Claude key on that machine");
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? `the reader answered ${r.status}`);
+      setResult(j);
+      if (j.verdict === "draft" && j.draft) onDraft(j.draft);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="field">
+      <span className="label">Read an invoice (optional)</span>
+      <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" disabled={busy} aria-label="Invoice file" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+      <span className="hint">{busy ? "Claude is reading the invoice…" : "PDF, photo or text. Claude reads it into a draft bill; you check every field before you sign."}</span>
+      {error && <p className="error">{error}</p>}
+      {result?.verdict === "draft" && (
+        <p className="muted small" role="status">
+          Filled in from the invoice: {result.invoice.payee_name}, {result.draft?.amount} USDC.{result.flags.length ? ` Note: ${result.flags.join("; ")}.` : ""} Check the account against one you already trust.
+        </p>
+      )}
+      {result?.verdict === "hold" && (
+        <div className="error" role="alert">
+          <strong>Held: Fisc will not draft this bill.</strong>
+          <ul>
+            {result.flags.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
