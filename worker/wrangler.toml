@@ -1,0 +1,16 @@
+# Fisc's Telegram guardian. Deploy from this folder: npx wrangler deploy
+# Secrets (once): npx wrangler secret put TELEGRAM_BOT_TOKEN, then GUARDIAN_SECRET.
+name = "fisc-telegram"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+compatibility_flags = ["nodejs_compat"]
+minify = true
+
+[[kv_namespaces]]
+binding = "FISC"
+id = "fa05534ab1274704b6fd0e34b0b97bd7"
+
+[vars]
+FISC_VAULT = "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ"
+LENDING_VAULT = "CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U"
+ALERT_LINK = "CDVVMFLCBRHQUEYJ6ZQ7FE6XT2SKUA2LFSYNLYUJOXE457L7SSB2PSO5"

@@ -43,24 +43,11 @@ jobs:
           AGENT_SECRET: ${{ secrets.AGENT_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Alerts go to the Telegram Worker (worker/), which knows the linked chat and
+          # answers the owner's commands at once; this run only pays bills.
+          FISC_ALERT_URL: https://fisc-telegram.luciex.workers.dev/alert
         run: |
           mkdir -p ../.fisc-state
           export FISC_STATE="$GITHUB_WORKSPACE/.fisc-state/state.json"
           export FISC_VAULT=$(node -p "require('../deployments/testnet.json').vault")
           npx tsx src/main.ts round
-      # The guardian's Telegram commands, answered once per run (a reply can take up to
-      # 15 minutes), and the owner's "Connect Telegram" link from the dashboard: the chat
-      # is saved with the agent's state. Needs TELEGRAM_BOT_TOKEN and GUARDIAN_SECRET;
-      # TELEGRAM_CHAT_ID is optional (it overrides the linked chat).
-      - if: steps.key.outputs.ok == 'yes'
-        working-directory: agent
-        env:
-          GUARDIAN_SECRET: ${{ secrets.GUARDIAN_SECRET }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          if [ -z "$GUARDIAN_SECRET" ] || [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "Telegram guardian not set up; skipping."; exit 0; fi
-          export FISC_STATE="$GITHUB_WORKSPACE/.fisc-state/state.json"
-          export FISC_VAULT=$(node -p "require('../deployments/testnet.json').vault")
-          npx tsx src/main.ts bot --once

@@ -1,0 +1,12 @@
+{
+  "name": "fisc-telegram-worker",
+  "private": true,
+  "type": "module",
+  "description": "Fisc's Telegram guardian on a Cloudflare Worker: answers commands instantly by webhook",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=esm --platform=browser --conditions=worker,browser --target=es2022 --outfile=dist/worker.js --minify",
+    "test": "tsx --test src/*.test.ts"
+  },
+  "dependencies": { "@stellar/stellar-sdk": "^17.5.0" },
+  "devDependencies": { "wrangler": "^4.0.0", "esbuild": "^0.25.0", "tsx": "^4.19.0", "@cloudflare/workers-types": "^4.20250101.0" }
+}
