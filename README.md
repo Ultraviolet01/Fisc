@@ -114,7 +114,7 @@ Five bills were listed: a routine hosting bill, a large bill over the cap, a bil
 | #5 Northwind domain renewal | nothing | not due | |
 | idle cash | **moved 9,020 to savings** | 18,760 balance − 5,000 buffer − 4,740 bills due within 14 days | [`e17f2ed4…`](https://stellar.expert/explorer/testnet/tx/e17f2ed40cd7263febaae3d75f0d29aefe0cef37e4f6e77d578536f2d6fef307) |
 
-**2. A stolen agent key** (`npm run attack`) tried thirteen things against the live vault, all refused in simulation, so nothing was signed or sent: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), **investing into an address the attacker controls (`TargetNotAllowed`)**, **investing more than the spare cash (`OverSpareCash`)**, and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical.
+**2. A stolen agent key** (`npm run attack`) tried fourteen things against the live vault (re-run on a fresh deploy on 21 Dec 2026: 14 attempts, all refused), all refused in simulation, so nothing was signed or sent: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), **investing into an address the attacker controls (`TargetNotAllowed`)**, **investing more than the spare cash (`OverSpareCash`)**, and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical.
 
 **3. The guardian** (the Telegram bot's key, run with `npm run guardian`): rejected the phishing proposal [`7618c937…`](https://stellar.expert/explorer/testnet/tx/7618c93708ea6cec8c1e7cc9634ec38513097f06073f8fe78e741be905fcd26c) and blocked the attacker's account [`f935c463…`](https://stellar.expert/explorer/testnet/tx/f935c4639b829d97b372e151bb2e8c15491498dc967e3079100463967497bdce).
 
@@ -316,7 +316,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
 cd agent && npm ci && npm test   # 36 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
-cd web && npm ci && npm test     # 9 dashboard tests: amounts, labels, roles, council actions
+cd web && npm ci && npm test     # 10 dashboard tests: amounts, labels, roles, council actions
 ```
 
 **Watch the deployed vault** (read-only, no keys):
@@ -326,28 +326,43 @@ cd agent && npm ci
 FISC_VAULT=CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U npm run status
 ```
 
-**Deploy your own copy and run the whole demo:**
+**Open the dashboard** (read-only on the live vault, no wallet needed):
+
+```bash
+cd web && npm ci && npm run dev     # then open http://localhost:5173 and choose "Look around the demo company"
+```
+
+The app reads the vault in `deployments/testnet.json`, so after the deploy below it shows your own vault. Pages: `/` (landing), `/app`, `/how-it-works`, `/security`, `/docs`.
+
+**Deploy your own copy and run the whole demo** (testnet only; every account is new and funded by Friendbot and Blend's faucet, so you need no keys of your own):
 
 ```bash
 stellar contract build              # at the repository root
 cd agent && npm ci
-npm run blend-faucet -- 12          # 12,000 Blend test USDC for the fee payer
-npm run deploy                      # the vault, the Blend adapter as savings, 5 bills, makes the owner 2-of-3
+npm run blend-faucet -- 12          # makes a fee payer (saved to agent/.env) and gives it 12,000 Blend test USDC
+npm run deploy                      # the vault, the Blend adapter as savings, 5 bills, makes the owner 2-of-3;
+                                    # writes the vault, savings and keys to agent/.env (git-ignored)
+npm run round                       # the agent: pays what fits, proposes the rest, lends spare cash to Blend
+npm run attack                      # a stolen agent key against your vault: every attempt refused
+npm run guardian -- /reject 3       # the guardian rejects the phishing proposal (also /pause, /block G…, /status)
+npm run owner -- approve 2          # the 2-of-3 owner approves Harbor's bill; the vault pays it
+npm run status                      # balance, today's spending, open proposals
 ```
 
-`npm run deploy` saves the generated keys to `agent/.fisc-keys.json` (git-ignored) unless `stellar keys` identities named `fisc-owner`, `fisc-agent`, ... already exist. Copy `agent/.env.example` to `agent/.env` and fill in `FISC_VAULT` (from `deployments/testnet.json`) and the secrets, then:
+The owners' council: `deploy-council` creates a council of three (2 approvals needed) and runs its own demo on a second vault (approve, object, reject, hand the vault to a buyer); `move-to-council` then hands your main vault to that council by its vote:
 
 ```bash
-npm run round                       # the agent: pays what fits, proposes the rest
-npm run attack                      # a stolen agent key against your vault
-npm run guardian -- /reject 3       # also /pause, /block G…, /status
-npm run council -- list                              # the owners' council: proposals and votes
-npm run council -- propose ceo approve-bill 1        # also withdraw, approve-payee, unpause, recall, renew-agent, set-owner
-npm run council -- approve cofounder 7               # also object
-npm run council -- execute 7
-npm run read-invoice -- invoice.pdf # needs ANTHROPIC_API_KEY (or `ant auth login`)
-npm run bot                         # the Telegram guardian; needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
+npm run deploy-council
+npm run move-to-council
+npm run council -- list                              # proposals and votes
+npm run council -- propose ceo approve-bill 1        # approve the over-cap bill (vault proposal #1)
+npm run council -- approve cofounder 5               # use the number `propose` printed
+npm run council -- execute 5                         # the vault pays it
 ```
+
+Also: `npm run demo-defer` (deferral on a new vault; needs the fee payer's USDC), `npm run read-invoice -- examples/invoice-phishing.txt`, `npx tsx src/main.ts review-bill` and `npx tsx src/demo-review-round.ts` (Claude; need `ANTHROPIC_API_KEY` or `ant auth login`; on Windows use `npx tsx src/main.ts read-invoice …` since the npm scripts use Unix syntax), `npm run bot` (the Telegram guardian; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`).
+
+This whole sequence, from `git clone` to the council paying the over-cap bill, was run from a fresh clone with no keys on 21 Dec 2026 (fresh vault `CBTZCFTQ…3NB4`); that run found and fixed four setup bugs and one dashboard bug.
 
 Environment variables (names only, see [agent/.env.example](agent/.env.example)): `FISC_VAULT`, `AGENT_SECRET`, `GUARDIAN_SECRET`, `OWNER_SECRET`, `OWNER_COSIGNERS`, `FEE_PAYER_SECRET`, `FISC_SAVINGS`, `FISC_REVIEW`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ANTHROPIC_API_KEY`, optional `STELLAR_RPC_URL`.
 

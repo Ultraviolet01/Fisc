@@ -13,12 +13,12 @@ import { multiAuthorizer } from "./multisig.ts";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const main = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"));
 const cdep = JSON.parse(readFileSync(`${root}deployments/testnet-council.json`, "utf8"));
-const key = (n: string) => Keypair.fromSecret(execFileSync("stellar", ["keys", "secret", `fisc-${n}`], { encoding: "utf8" }).trim());
+const key = (n: string) => Keypair.fromSecret(execFileSync("stellar", ["keys", "secret", `fisc-${n}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
 const saved = JSON.parse(readFileSync(new URL("../.fisc-keys.json", import.meta.url), "utf8"));
 const kp = (n: string) => { try { return key(n); } catch { return Keypair.fromSecret(saved[`fisc-${n}`]); } };
 const [ceo, cofounder] = [kp("ceo"), kp("cofounder")];
 const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET!);
-const cosigners = process.env.OWNER_COSIGNERS_2OF3!.split(",").map((s) => Keypair.fromSecret(s));
+const cosigners = (process.env.OWNER_COSIGNERS_2OF3 ?? process.env.OWNER_COSIGNERS ?? "").split(",").filter(Boolean).map((s) => Keypair.fromSecret(s));
 
 const c = new Council(cdep.council);
 const action = { call: { target: main.vault, fn: "set_owner", args: [nativeToScVal(cdep.council, { type: "address" })] } };

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits } from "./model.ts";
+import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits, paidByAgent } from "./model.ts";
 
 test("amounts round-trip and format", () => {
   assert.equal(toUnits("1,240.5"), 12_405_000_000n);
@@ -40,4 +40,10 @@ test("checkLabel: a buffer-breaking bill is deferred until due, then needs the o
   assert.equal(checkLabel(9, 2_000n, 1_000).text, "Deferred: cash buffer");
   assert.equal(checkLabel(9, 1_000n, 1_000).text, "Needs you: would break cash buffer");
   assert.equal(checkLabel(9).text, "Needs you: would break cash buffer");
+});
+
+test("paidByAgent: the vault tags payments \"agent\" or \"owner\", not an address", () => {
+  assert.equal(paidByAgent(["paid", 1, "agent"]), true);
+  assert.equal(paidByAgent(["paid", 2, "owner"]), false);
+  assert.equal(paidByAgent(["paid", 3, "GCMXTLVT"]), false);
 });

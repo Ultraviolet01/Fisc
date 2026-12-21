@@ -4,6 +4,7 @@ import { useState } from "react";
 import { txUrl } from "../chain";
 import { useSlider } from "../site";
 import { type PageProps, Amount, Head, describeEvent, proposalStatus, usd, when } from "./shared";
+import { paidByAgent } from "../model";
 
 type Filter = "all" | "paid" | "waited" | "yield" | "changes";
 const GROUPS: Record<Filter, string[] | null> = {
@@ -22,7 +23,7 @@ export function Activity(p: PageProps) {
   const rows = all.filter((e) => !GROUPS[filter] || GROUPS[filter]!.includes(e.kind));
   const paid = (p.events ?? []).filter((e) => e.kind === "paid");
   const moved = paid.reduce((t, e) => t + BigInt((e.value as [string, bigint])[1]), 0n);
-  const alone = paid.filter((e) => String(e.topic[2]) === s.agent).length;
+  const alone = paid.filter((e) => paidByAgent(e.topic)).length;
   const waiting = s.proposals.filter((x) => proposalStatus(x) === "Open").length;
   const refused = s.proposals.filter((x) => proposalStatus(x) === "Rejected").length;
 

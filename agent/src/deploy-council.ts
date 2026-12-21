@@ -76,6 +76,8 @@ const vault = await create(payer, "fisc_vault.wasm", [
 ]);
 txs.vault_create = vault.hash;
 console.log(`vault ${vault.id} (owner: the council)`);
+// A fresh issuer's CUSD has no token contract yet: deploy it (an existing one is kept).
+await submit(payer, Operation.createStellarAssetContract({ asset: cusd })).catch(() => {});
 const s = contract.basicNodeSigner(issuer, TESTNET.networkPassphrase);
 const sac: any = await contract.Client.from({ contractId: token, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: issuer.publicKey(), signTransaction: s.signTransaction, server });
 txs.mint = (await (await sac.mint({ to: vault.id, amount: 5_000n * D })).signAndSend()).sendTransactionResponse?.hash;

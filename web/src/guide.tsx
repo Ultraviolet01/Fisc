@@ -213,7 +213,7 @@ export function Security() {
       </p>
 
       <h2 id="attacks">Attacks we ran</h2>
-      <p>A stolen agent key (<code>npm run attack</code>) tried thirteen things against the live vault. The vault refused all of them in simulation, so nothing was signed or sent, and the balance was identical before and after:</p>
+      <p>A stolen agent key (<code>npm run attack</code>) tried fourteen things against a live vault. The vault refused all of them in simulation, so nothing was signed or sent, and the balance was identical before and after:</p>
       <table className="docs-table">
         <thead>
           <tr><th>Tried</th><th>Vault said</th></tr>

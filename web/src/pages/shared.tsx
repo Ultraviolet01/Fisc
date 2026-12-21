@@ -3,7 +3,7 @@
 import type { CouncilSnapshot, Proposal, Signer, Snapshot, VaultEvent } from "../chain";
 import { NAMES } from "../companies";
 import type { Page } from "../Sidebar";
-import { enumIndex, fmt, short, type Role } from "../model";
+import { enumIndex, fmt, short, type Role, paidByAgent } from "../model";
 
 export interface PageProps {
   vaultId: string;
@@ -118,8 +118,7 @@ export function describeEvent(e: VaultEvent, s: Snapshot): { what: string; amoun
   switch (e.kind) {
     case "paid": {
       const [payee, amount] = v as [string, bigint];
-      const by = String(e.topic[2] ?? "");
-      return { what: `Paid ${billMemo(s, Number(e.topic[1]))} to ${who(payee)}`, amount: BigInt(amount), pill: by === s.agent ? { label: "Paid by Fisc", cls: "ok" } : { label: "Paid on approval", cls: "ok" } };
+      return { what: `Paid ${billMemo(s, Number(e.topic[1]))} to ${who(payee)}`, amount: BigInt(amount), pill: paidByAgent(e.topic) ? { label: "Paid by Fisc", cls: "ok" } : { label: "Paid on approval", cls: "ok" } };
     }
     case "proposed": {
       const [payee, amount, reason] = v as [string, bigint, string];

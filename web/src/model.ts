@@ -103,3 +103,6 @@ export function refusal(e: unknown): string {
   if (/declined|rejected by user|User declined/i.test(t)) return "You declined in the wallet";
   return t.split("\n")[0].slice(0, 220);
 }
+
+/** Who paid, from a `paid` event's topic: the vault tags it "agent" (Fisc alone) or "owner" (on approval). */
+export const paidByAgent = (topic: unknown[]): boolean => String(topic[2] ?? "") === "agent";

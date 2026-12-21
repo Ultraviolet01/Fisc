@@ -84,9 +84,10 @@ async function hasTrust(account: string, asset: Asset) {
   return a.balances.some((b: any) => b.asset_code === asset.code && b.asset_issuer === asset.issuer);
 }
 
-/** Once the owner account is 2-of-3, its transactions need a second key. */
+/** Once the owner account is 2-of-3, its transactions need a second key; before that, a second signature is refused. */
+let ownerIsMultisig = false;
 function cosignersFor(kp: Keypair): Keypair[] {
-  return kp.publicKey() === pk("owner") ? [k.cofounder] : [];
+  return ownerIsMultisig && kp.publicKey() === pk("owner") ? [k.cofounder] : [];
 }
 
 function client(contractId: string, kp: Keypair) {
@@ -116,6 +117,8 @@ const send = async (p: Promise<any>) => {
 const names = ["owner", "agent", "guardian", "issuer", "northwind", "atlas", "harbor", "fraud", "cofounder", "accountant", "payer"] as const;
 const k = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await key(n)] as const))) as Record<(typeof names)[number], Keypair>;
 const pk = (n: (typeof names)[number]) => k[n].publicKey();
+// An owner kept from an earlier run may already be 2-of-3.
+ownerIsMultisig = ((await horizon.loadAccount(pk("owner"))).thresholds.med_threshold ?? 0) > 1;
 console.log(`owner ${pk("owner")}\nagent ${pk("agent")}\nguardian ${pk("guardian")}`);
 
 // The dollar is the USDC Blend's testnet pool lends (Blend's own test asset).
@@ -213,7 +216,26 @@ await submit(k.owner, Operation.setOptions({ signer: { ed25519PublicKey: pk("acc
 txs.owner_threshold = (
   await submit(k.owner, Operation.setOptions({ masterWeight: 1, lowThreshold: 1, medThreshold: 2, highThreshold: 2 }))
 ).hash;
+ownerIsMultisig = true;
 console.log("owner is now 2-of-3: owner, cofounder, accountant");
+
+// Everything the agent commands need, written to agent/.env (git-ignored), so
+// `npm run round`, `attack`, `guardian` and `owner` work right after a deploy.
+const ENVFILE = fileURLToPath(new URL("../.env", import.meta.url));
+const envLines = existsSync(ENVFILE) ? readFileSync(ENVFILE, "utf8").split("\n") : [];
+const setEnv = (name: string, value: string) => {
+  const i = envLines.findIndex((l) => l.startsWith(`${name}=`));
+  if (i >= 0) envLines[i] = `${name}=${value}`;
+  else envLines.push(`${name}=${value}`);
+};
+setEnv("FISC_VAULT", vault);
+setEnv("FISC_SAVINGS", savings);
+setEnv("AGENT_SECRET", k.agent.secret());
+setEnv("GUARDIAN_SECRET", k.guardian.secret());
+setEnv("OWNER_SECRET", k.owner.secret());
+setEnv("OWNER_COSIGNERS", `${k.owner.secret()},${k.cofounder.secret()}`);
+writeFileSync(ENVFILE, envLines.filter((l, i) => l || i < envLines.length - 1).join("\n") + "\n");
+console.log("wrote the vault, savings and keys to agent/.env");
 
 mkdirSync(`${root}deployments`, { recursive: true });
 writeFileSync(
