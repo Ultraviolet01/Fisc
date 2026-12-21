@@ -68,6 +68,20 @@ Five bills were listed ([deploy transactions](deployments/testnet.json)): a rout
 - Tried to approve the rejected phishing proposal: refused (`ProposalClosed`).
 - Unpaused: [`3f60a7a0…`](https://stellar.expert/explorer/testnet/tx/3f60a7a0ba42930560547627957b03e88338737b105a5053ff590b1aeafcaad9)
 
+## The dashboard
+
+`web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
+
+Connect **Freighter** (or, on testnet only, paste a key that stays in the tab's memory) and the dashboard shows what that key may do:
+- **Owner:** approve and pay a proposal (a second confirmation when the agent flagged fraud), reject, block or approve payees, list a bill, change the limits, pause and unpause.
+- **Guardian:** pause, block, reject. Nothing that loosens the rules.
+
+Tested in a browser against the live vault: as the owner it approved a proposal (paid 900 CUSD, [`bbbd4383…`](https://stellar.expert/explorer/testnet/tx/bbbd43837c92cf6bae8ebdb432ee327936604abe8b4720421db06c17905222d7)) and blocked the "Atlas C1oud" lookalike's account ([`fb466198…`](https://stellar.expert/explorer/testnet/tx/fb4661989c4782ac2b9b42c18d57c5ccaca1d1536ab4d9bf18533039fe76a44f)). The Freighter path is built but was not exercised (the test browser has no wallet extension); the testnet-key path was.
+
+```bash
+cd web && npm ci && npm run dev     # open http://localhost:5173 (?vault=C… for another vault)
+```
+
 ## How to run
 
 Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://developers.stellar.org/docs/tools/cli) (v30, for `stellar contract build`), and Node.js 22.
@@ -77,6 +91,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 ```bash
 cargo test                       # 18 contract tests
 cd agent && npm ci && npm test   # 16 agent tests: guards, invoice review, bot commands
+cd web && npm ci && npm test     # 4 dashboard tests: amounts, labels, roles
 ```
 
 **Watch the deployed vault** (read-only, no keys):
@@ -117,13 +132,14 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Guardian and owner commands | Done. Run live from the terminal (above). |
 | Telegram bot | Built and its command parser tested (3 tests), but **not run against Telegram yet**: no bot token in the development environment. |
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
-| Web dashboard for the owner | **Not built.** The owner acts from the terminal today (`npm run owner`). |
+| Owner dashboard | Done. Read-only view and owner actions tested in a browser against the live vault. Freighter signing built but not exercised. |
 | Real USDC, mainnet | Not done. The demo uses CUSD, a test dollar issued for this deployment. |
 
 ## Layout
 
 ```
 contracts/vault/   the Soroban vault (Rust) and its tests
+web/               the owner's dashboard
 agent/src/         round.ts (agent), guard.ts (off-chain checks), invoice.ts (Claude),
                    bot.ts + telegram.ts (guardian), attack.ts, deploy.ts, vault.ts (client)
 deployments/       testnet addresses and transaction hashes

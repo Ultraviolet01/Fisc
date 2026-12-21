@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits } from "./model.ts";
+
+test("amounts round-trip and format", () => {
+  assert.equal(toUnits("1,240.5"), 12_405_000_000n);
+  assert.equal(fmt(12_405_000_000n), "1,240.5");
+  assert.equal(fmt(20_000n * 10_000_000n), "20,000");
+  assert.throws(() => toUnits("0"));
+  assert.throws(() => toUnits("abc"));
+  assert.throws(() => toUnits("1.123456789"));
+});
+
+test("check codes become owner-facing labels", () => {
+  assert.equal(checkLabel(0).tone, "ok");
+  assert.equal(checkLabel(6).tone, "owner");
+  assert.equal(checkLabel(5).tone, "stop");
+  assert.equal(checkLabel(4).text, "Not due yet");
+});
+
+test("roles come from the connected address", () => {
+  const v = { owner: "O", guardian: "G", agent: "A" };
+  assert.equal(roleOf("O", v), "owner");
+  assert.equal(roleOf("G", v), "guardian");
+  assert.equal(roleOf("X", v), "viewer");
+  assert.equal(roleOf(undefined, v), "viewer");
+});
+
+test("enums, fraud signals, due dates and refusals", () => {
+  assert.equal(enumIndex({ tag: "Open" }, ["Open", "Approved"]), 0);
+  assert.equal(enumIndex(2, []), 2);
+  assert.ok(isFraudSignal("lookalike"));
+  assert.ok(!isFraudSignal("overcap"));
+  assert.equal(dueText(1000n, 1000), "due today");
+  assert.equal(dueText(BigInt(1000 + 5 * 86400), 1000), "due in 5 days");
+  assert.equal(refusal(new Error("HostError: Error(Contract, #5)")), "The vault refused: PayeeBlocked (#5)");
+});
