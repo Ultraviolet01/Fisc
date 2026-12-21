@@ -11,13 +11,14 @@
 // <member> is ceo, cofounder or accountant: their keys come from the stellar
 // CLI identities fisc-<member> or agent/.fisc-keys.json.
 
+import { fileURLToPath } from "node:url";
 import { Keypair, contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { Council, COUNCIL_ERRORS, type Action } from "./council.ts";
 import { TESTNET } from "./vault.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const main = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"));
 const councilId: string = process.env.FISC_COUNCIL ?? main.owner;
 const vaultId: string = process.env.FISC_VAULT ?? main.vault;
@@ -27,7 +28,7 @@ function member(name: string): Keypair {
   try {
     return Keypair.fromSecret(execFileSync("stellar", ["keys", "secret", `fisc-${name}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
   } catch {}
-  const f = new URL("../.fisc-keys.json", import.meta.url).pathname;
+  const f = fileURLToPath(new URL("../.fisc-keys.json", import.meta.url));
   const s = existsSync(f) ? JSON.parse(readFileSync(f, "utf8"))[`fisc-${name}`] : undefined;
   if (!s) throw new Error(`no key for member "${name}"`);
   return Keypair.fromSecret(s);

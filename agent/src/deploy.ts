@@ -8,6 +8,7 @@
 // they exist (`stellar keys generate fisc-owner --fund`), otherwise they are
 // generated, funded by Friendbot and saved to agent/.fisc-keys.json (git-ignored).
 
+import { fileURLToPath } from "node:url";
 import {
   Asset,
   BASE_FEE,
@@ -27,12 +28,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { TESTNET } from "./vault.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const D = 10_000_000n; // 7 decimals
 
-const KEYFILE = new URL("../.fisc-keys.json", import.meta.url).pathname;
+const KEYFILE = fileURLToPath(new URL("../.fisc-keys.json", import.meta.url));
 const saved: Record<string, string> = existsSync(KEYFILE) ? JSON.parse(readFileSync(KEYFILE, "utf8")) : {};
 
 async function funded(kp: Keypair): Promise<Keypair> {

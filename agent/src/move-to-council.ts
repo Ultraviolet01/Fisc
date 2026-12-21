@@ -3,13 +3,14 @@
 // (that is how a contract agrees to become owner) and the current owner, the
 // 2-of-3 multisig account, signs inside that call with two of its keys.
 
+import { fileURLToPath } from "node:url";
 import { Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { Council } from "./council.ts";
 import { multiAuthorizer } from "./multisig.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const main = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"));
 const cdep = JSON.parse(readFileSync(`${root}deployments/testnet-council.json`, "utf8"));
 const key = (n: string) => Keypair.fromSecret(execFileSync("stellar", ["keys", "secret", `fisc-${n}`], { encoding: "utf8" }).trim());

@@ -5,12 +5,13 @@
 // so the fee-payer account first buys some with test XLM on Soroswap.
 // Writes deployments/testnet-blend.json.
 
+import { fileURLToPath } from "node:url";
 import { Address, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { TESTNET } from "./vault.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const D = 10_000_000n;
 export const BLEND = {

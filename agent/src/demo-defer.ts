@@ -3,6 +3,7 @@
 // and the next round pays what now fits and asks the owner about what is due.
 // Run: npm run demo-defer (needs FEE_PAYER_SECRET with Blend test USDC).
 
+import { fileURLToPath } from "node:url";
 import { Address, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { TESTNET, Vault } from "./vault.ts";
 import { round } from "./round.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const D = 10_000_000n;
 const TOKEN = "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU"; // Blend test USDC

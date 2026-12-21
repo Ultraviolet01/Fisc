@@ -2,13 +2,14 @@
 // dollar. The fee payer account (FEE_PAYER_SECRET), which received USDC from
 // Circle's faucet, owns it and funds it. Writes deployments/testnet-usdc.json.
 
+import { fileURLToPath } from "node:url";
 import { Address, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { TESTNET } from "./vault.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const D = 10_000_000n;
 const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"); // Circle's testnet issuer

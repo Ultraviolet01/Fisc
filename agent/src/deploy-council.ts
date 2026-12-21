@@ -2,6 +2,7 @@
 // then run the demo: one approval is not enough, two are, and the company is
 // handed to a buyer. Writes deployments/testnet-council.json.
 
+import { fileURLToPath } from "node:url";
 import { Address, Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -9,10 +10,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { TESTNET } from "./vault.ts";
 import { Council, COUNCIL_ERRORS } from "./council.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const D = 10_000_000n;
-const KEYFILE = new URL("../.fisc-keys.json", import.meta.url).pathname;
+const KEYFILE = fileURLToPath(new URL("../.fisc-keys.json", import.meta.url));
 const saved: Record<string, string> = existsSync(KEYFILE) ? JSON.parse(readFileSync(KEYFILE, "utf8")) : {};
 
 async function key(name: string) {
