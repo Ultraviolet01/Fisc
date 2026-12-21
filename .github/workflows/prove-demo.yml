@@ -1,0 +1,51 @@
+# Run by hand: records fresh Reflector prices on the live price recorder (with a
+# throwaway friendbot account, since recording is open to anyone), proves the
+# value at risk of an amount over that window with the real RISC Zero prover
+# (Groth16 runs in Docker, which GitHub's runners have), and uploads the proof.
+# No secrets are used. agent/src/demo-proof-invest.ts then proposes with it
+# (FISC_INVEST_PROOF), so the vault checks a proof made outside this repository's keys.
+name: prove for the demo
+on:
+  workflow_dispatch:
+    inputs:
+      amount:
+        description: amount in stroops (7 decimals)
+        default: "1000000000"
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: agent
+        run: npm ci --no-audit --no-fund
+      - id: prover-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            prover/target/release/fisc-prove
+            ~/.risc0
+          key: fisc-prover-${{ hashFiles('prover/Cargo.lock', 'prover/guest.bin', 'prover/core/**', 'prover/host/**') }}
+      - if: steps.prover-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL https://risczero.com/install | bash
+          export PATH="$HOME/.risc0/bin:$PATH"
+          rzup install cargo-risczero 3.2.0
+          cd prover && RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
+      - name: Check the image ID is the one the vaults trust
+        run: |
+          want=$(node -p "require('./deployments/testnet-risk.json').image_id")
+          got=$(prover/target/release/fisc-prove image-id)
+          echo "image ID $got"; test "$got" = "$want"
+      - name: Record fresh prices and prove
+        working-directory: agent
+        env:
+          AMOUNT: ${{ inputs.amount }}
+        run: npx tsx src/prove-demo.ts "$AMOUNT" ../proof.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proof
+          path: proof.json

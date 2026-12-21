@@ -7,7 +7,8 @@
 //   4. prove (Groth16, a few minutes), the agent proposes with the proof (nothing moves),
 //      the owner approves (the money moves), reusing the proof is refused
 //   5. recall the money from Blend
-// FISC_PROOF_VAULT=<C…> resumes with an existing vault; FISC_INVEST_PROOF=<file> reuses a proof.
+// FISC_PROOF_VAULT=<C…> resumes with an existing vault; FISC_INVEST_PROOF=<file> uses a proof made
+// elsewhere (.github/workflows/prove-demo.yml, since Groth16 needs Docker); FISC_SETUP_ONLY=1 stops after step 1.
 import { fileURLToPath } from "node:url";
 import { Address, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { createHash, randomBytes } from "node:crypto";
@@ -86,9 +87,15 @@ if (!id) {
   console.log(`vault ${id}, agent ${agentKp.publicKey()} (secret kept only for a resume: FISC_PROOF_AGENT)`);
   writeFileSync(`${root}../.proof-agent`, agentKp.secret());
 }
+if (process.env.FISC_SETUP_ONLY) {
+  writeFileSync(`${root}../.proof-vault`, id);
+  console.log(Object.entries(txs).map(([k, h]) => `${k}: ${explorer(h)}`).join("\n"));
+  process.exit(0);
+}
 
 // 2. Fresh prices on chain.
-txs.record = await sent(await (await client(GATE)).record());
+// A proof made elsewhere (FISC_INVEST_PROOF) rests on the window as it is now: recording again would change it.
+if (!process.env.FISC_INVEST_PROOF) txs.record = await sent(await (await client(GATE)).record());
 const w = await readWindow(GATE);
 const v = valueAtRisk(w, AMOUNT, LAG);
 console.log(`window ${w.length} prices, newest ${new Date(Number(w.at(-1)!.ts) * 1000).toISOString()}; value at risk on ${AMOUNT / D}: ${Number(v) / 1e7}`);
