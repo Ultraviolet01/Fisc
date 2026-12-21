@@ -2,6 +2,7 @@
 
 import { Keypair, contract, rpc } from "@stellar/stellar-sdk";
 import type { AssembledTransaction } from "@stellar/stellar-sdk/contract";
+import { multiAuthorizer } from "./multisig.ts";
 
 export const TESTNET = {
   rpcUrl: process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
@@ -47,6 +48,14 @@ interface VaultMethods {
   block_payee(a: { caller: string; payee: string }): Tx<null>;
   reject(a: { caller: string; proposal_id: number }): Tx<null>;
   approve(a: { proposal_id: number }): Tx<null>;
+  invest(a: { target: string; amount: bigint }): Tx<null>;
+  recall(a: { caller: string; target: string; amount: bigint }): Tx<null>;
+  spare(): Tx<bigint>;
+  due_soon(): Tx<bigint>;
+  positions(): Tx<[string, bigint][]>;
+  agent_expires(): Tx<bigint>;
+  set_target(a: { target: string; allowed: boolean }): Tx<null>;
+  set_agent(a: { agent: string; expires: bigint }): Tx<null>;
   unpause(): Tx<null>;
   set_payee(a: { payee: string; status: number }): Tx<null>;
   add_bill(a: { payee: string; amount: bigint; period: bigint; first_due: bigint; memo: string }): Tx<number>;
@@ -72,6 +81,10 @@ export const VAULT_ERRORS: Record<number, string> = {
   15: "BadPolicy",
   16: "InsufficientFunds",
   17: "NotOwnerOrGuardian",
+  18: "AgentExpired",
+  19: "TargetNotAllowed",
+  20: "OverSpareCash",
+  21: "NotOwnerOrAgent",
 };
 
 /** "Error(Contract, #5)" anywhere in an error becomes "PayeeBlocked (#5)". */
@@ -95,9 +108,16 @@ export class Vault {
     readonly id: string,
     readonly signer: Keypair | undefined,
     private readonly c: contract.Client & VaultMethods,
+    private readonly cosigners: Keypair[] = [],
   ) {}
 
-  static async connect(contractId: string, secret?: string): Promise<Vault> {
+  /**
+   * `secret` signs the transaction (and pays its fee). With `cosigners`, the
+   * owner's authorization is signed by all of them: for an owner that is a
+   * multisig account, pass the keys that meet its threshold, and a `secret`
+   * whose own account is not the multisig account.
+   */
+  static async connect(contractId: string, secret?: string, cosigners: string[] = []): Promise<Vault> {
     const kp = secret ? Keypair.fromSecret(secret) : undefined;
     const signer = kp ? contract.basicNodeSigner(kp, TESTNET.networkPassphrase) : undefined;
     const c = await contract.Client.from<VaultMethods>({
@@ -109,7 +129,7 @@ export class Vault {
       signAuthEntry: signer?.signAuthEntry,
       server: new rpc.Server(TESTNET.rpcUrl, { timeout: 30_000 }),
     });
-    return new Vault(contractId, kp, c as contract.Client & VaultMethods);
+    return new Vault(contractId, kp, c as contract.Client & VaultMethods, cosigners.map((s) => Keypair.fromSecret(s)));
   }
 
   get address(): string {
@@ -123,10 +143,19 @@ export class Vault {
   async balance() { return (await this.c.balance()).result; }
   async spentToday() { return (await this.c.spent_today()).result; }
   async paused() { return (await this.c.paused()).result; }
+  async spare() { return (await this.c.spare()).result; }
+  async dueSoon() { return (await this.c.due_soon()).result; }
+  async positions() { return (await this.c.positions()).result.map(([target, amount]) => ({ target, amount })); }
+  async agentExpires() { return (await this.c.agent_expires()).result; }
   async check(bill_id: number) { return checkCode((await this.c.check({ bill_id })).result); }
 
   /** Sign and send; returns the transaction hash. */
   private async send<T>(tx: AssembledTransaction<T>): Promise<{ hash: string; result: T }> {
+    if (this.cosigners.length) {
+      for (const address of tx.needsNonInvokerSigningBy()) {
+        await tx.signAuthEntries({ address, authorizeEntry: multiAuthorizer(this.cosigners) as never });
+      }
+    }
     const sent = await tx.signAndSend();
     const hash = sent.sendTransactionResponse?.hash ?? sent.getTransactionResponse?.txHash ?? "";
     return { hash, result: sent.result };
@@ -147,6 +176,10 @@ export class Vault {
   async addBill(payee: string, amount: bigint, period: bigint, first_due: bigint, memo: string) {
     return this.send(await this.c.add_bill({ payee, amount, period, first_due, memo }));
   }
+  async invest(target: string, amount: bigint) { return this.send(await this.c.invest({ target, amount })); }
+  async recall(target: string, amount: bigint) { return this.send(await this.c.recall({ caller: this.address, target, amount })); }
+  async setTarget(target: string, allowed: boolean) { return this.send(await this.c.set_target({ target, allowed })); }
+  async setAgent(agent: string, expires: bigint) { return this.send(await this.c.set_agent({ agent, expires })); }
   async withdraw(to: string, amount: bigint) { return this.send(await this.c.withdraw({ to, amount })); }
 }
 

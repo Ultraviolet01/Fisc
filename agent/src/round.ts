@@ -2,6 +2,8 @@
 // rest to the owner. The vault re-checks every payment whatever we decide here.
 
 import { decide, short, type KnownPayee } from "./guard.ts";
+import { reviewed, type Reviewer } from "./review.ts";
+import { planTreasury } from "./treasury.ts";
 import { historyOf, loadState, recordPayment, saveState } from "./config.ts";
 import { notify } from "./telegram.ts";
 import { explorer, refusal, type Vault } from "./vault.ts";
@@ -22,13 +24,23 @@ export interface RoundLine {
   hash?: string;
 }
 
-export async function round(vault: Vault, known: KnownPayee[]): Promise<RoundLine[]> {
+export interface RoundOptions {
+  reviewer?: Reviewer;
+  /** The savings contract to park spare cash in; none means idle cash stays put. */
+  savings?: string;
+  /** Smallest amount worth moving, in base units. */
+  minMove?: bigint;
+}
+
+export async function round(vault: Vault, known: KnownPayee[], opts: RoundOptions = {}): Promise<RoundLine[]> {
   const state = loadState();
   const lines: RoundLine[] = [];
   const bills = (await vault.bills()).filter((b) => b.active);
   for (const b of bills) {
     const check = await vault.check(b.id);
-    const d = decide({ id: b.id, payee: b.payee, amount: b.amount, memo: b.memo }, check, known, historyOf(state, b.payee));
+    const view = { id: b.id, payee: b.payee, amount: b.amount, memo: b.memo };
+    const hist = historyOf(state, b.payee);
+    const d = await reviewed(decide(view, check, known, hist), view, known, hist, opts.reviewer);
     const line: RoundLine = { bill: b.id, memo: b.memo, action: d.action, reason: d.reason };
     try {
       if (d.action === "pay") {
@@ -56,6 +68,34 @@ export async function round(vault: Vault, known: KnownPayee[]): Promise<RoundLin
     }
     lines.push(line);
   }
+  lines.push(...(await treasuryStep(vault, opts)));
   saveState(state);
   return lines;
+}
+
+/** Park spare cash, or bring it home before bills fall due. */
+async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine[]> {
+  if (await vault.paused()) return [];
+  const [balance, policy, dueSoon, spare, positions] = await Promise.all([
+    vault.balance(),
+    vault.policy(),
+    vault.dueSoon(),
+    vault.spare(),
+    vault.positions().catch(() => []),
+  ]);
+  const move = planTreasury({ balance, buffer: policy.cash_buffer, dueSoon, spare, positions }, opts.savings, opts.minMove ?? 1_000n * 10_000_000n);
+  const line: RoundLine = { bill: 0, memo: "idle cash", action: move.kind, reason: move.kind === "none" ? move.why : `${fmt(move.amount)} ${move.kind === "invest" ? "to" : "from"} ${short(move.target)}` };
+  try {
+    if (move.kind === "invest") {
+      line.hash = (await vault.invest(move.target, move.amount)).hash;
+      await notify(`Moved ${fmt(move.amount)} of spare cash to savings ${short(move.target)}.\n${explorer(line.hash)}`);
+    } else if (move.kind === "recall") {
+      line.hash = (await vault.recall(move.target, move.amount)).hash;
+      await notify(`Brought ${fmt(move.amount)} back from savings for upcoming bills.\n${explorer(line.hash)}`);
+    }
+  } catch (e) {
+    line.action = "refused";
+    line.reason = refusal(e);
+  }
+  return [line];
 }

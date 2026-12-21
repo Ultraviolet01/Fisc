@@ -5,6 +5,7 @@
 import { knownPayees, need } from "./config.ts";
 import { review, readInvoice } from "./invoice.ts";
 import { round } from "./round.ts";
+import { defaultReviewer } from "./review.ts";
 import { handle, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
 import { Vault, explorer, refusal } from "./vault.ts";
@@ -23,7 +24,7 @@ try {
 switch (cmd) {
   case "round": {
     const vault = await Vault.connect(vaultId(), need("AGENT_SECRET"));
-    const lines = await round(vault, knownPayees());
+    const lines = await round(vault, knownPayees(), { reviewer: defaultReviewer(), savings: process.env.FISC_SAVINGS });
     console.table(lines);
     break;
   }
@@ -45,7 +46,12 @@ switch (cmd) {
   case "owner": {
     // The owner's own actions, signed with OWNER_SECRET. In production the
     // owner signs in a wallet; this is the same call from a terminal.
-    const v = await Vault.connect(vaultId(), need("OWNER_SECRET"));
+    // A multisig owner: OWNER_COSIGNERS="S…,S…" are the keys that meet its
+    // threshold, and FEE_PAYER_SECRET pays for the transaction.
+    const cosigners = (process.env.OWNER_COSIGNERS ?? "").split(",").filter(Boolean);
+    const v = cosigners.length
+      ? await Vault.connect(vaultId(), need("FEE_PAYER_SECRET"), cosigners)
+      : await Vault.connect(vaultId(), need("OWNER_SECRET"));
     const [a, b, c, d] = rest;
     let r: { hash: string; result: unknown };
     switch (arg) {
@@ -57,6 +63,12 @@ switch (cmd) {
         r = await v.addBill(a, units(b), BigInt(Number(rest[4] ?? 0) * 86400), BigInt(Math.floor(Date.now() / 1000) + Number(d ?? 0) * 86400), c);
         break;
       case "withdraw": r = await v.withdraw(a, units(b)); break;
+      case "allow-target": r = await v.setTarget(a, true); break;
+      case "forbid-target": r = await v.setTarget(a, false); break;
+      case "recall": r = await v.recall(a, units(b)); break;
+      case "renew-agent": // <G…> <days>
+        r = await v.setAgent(a, BigInt(Math.floor(Date.now() / 1000) + Number(b) * 86400));
+        break;
       default:
         throw new Error("owner approve <proposal> | unpause | approve-payee <G…> | unblock-payee <G…> | add-bill <G…> <amount> <memo> [days] [period days] | withdraw <G…> <amount>");
     }
