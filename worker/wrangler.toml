@@ -1,10 +1,15 @@
 # Fisc's Telegram guardian. Deploy from this folder: npx wrangler deploy
-# Secrets (once): npx wrangler secret put TELEGRAM_BOT_TOKEN, then GUARDIAN_SECRET.
+# Secrets (once): npx wrangler secret put TELEGRAM_BOT_TOKEN, then GUARDIAN_SECRET,
+# then GH_DISPATCH_TOKEN (fine-grained, Fisc repo only, Actions: read and write).
 name = "fisc-telegram"
 main = "src/index.ts"
 compatibility_date = "2025-12-01"
 compatibility_flags = ["nodejs_compat"]
 minify = true
+
+# The clock for the agent: every 15 minutes the Worker starts agent.yml on GitHub.
+[triggers]
+crons = ["*/15 * * * *"]
 
 [[kv_namespaces]]
 binding = "FISC"

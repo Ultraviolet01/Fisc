@@ -1,4 +1,6 @@
-# Fisc's agent on a schedule: one round on the live bills vault every 15 minutes (GitHub may start a run late; the vault lets bills be paid up to 3 days early, so that is fine).
+# Fisc's agent: one round on the live bills vault every 15 minutes. The clock is the
+# Cloudflare Worker's cron (worker/wrangler.toml), which starts this workflow on time;
+# GitHub's own schedule below is an hourly fallback, since GitHub may start it late.
 # Needs the repository secret AGENT_SECRET (the agent's Stellar key). Without it
 # the job says so and stops. The agent can only pay bills the owners listed,
 # inside the vault's caps; everything else becomes a proposal. With the optional
@@ -6,7 +8,7 @@
 name: agent round
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 concurrency:
   group: fisc-agent

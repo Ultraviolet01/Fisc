@@ -18,6 +18,9 @@ export interface Env {
   LENDING_VAULT?: string;
   RPC_URL?: string;
   FISC: KVNamespace;
+  /** Fine-grained GitHub token, Fisc repo only, Actions: read and write. */
+  GH_DISPATCH_TOKEN?: string;
+  GH_REPO?: string;
 }
 
 const PASSPHRASE = "Test SDF Network ; September 2015";
@@ -171,7 +174,27 @@ async function onUpdate(env: Env, u: any) {
   await send(env, chat, r.text, r.buttons ?? []);
 }
 
+/** Start one agent round on GitHub. Cloudflare's cron keeps time; GitHub's own schedule can run late. */
+export async function dispatchRound(env: Env, f: typeof fetch = fetch): Promise<string> {
+  if (!env.GH_DISPATCH_TOKEN) return "skipped: no GH_DISPATCH_TOKEN";
+  const repo = env.GH_REPO ?? "Ultraviolet01/Fisc";
+  const r = await f(`https://api.github.com/repos/${repo}/actions/workflows/agent.yml/dispatches`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`,
+      accept: "application/vnd.github+json",
+      "user-agent": "fisc-worker",
+      "x-github-api-version": "2022-11-28",
+    },
+    body: JSON.stringify({ ref: "main" }),
+  });
+  return r.status === 204 ? "dispatched" : `failed: ${r.status} ${await r.text()}`;
+}
+
 export default {
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(dispatchRound(env).then((m) => console.log("agent round:", m)));
+  },
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const secret = await hookSecret(env.TELEGRAM_BOT_TOKEN);

@@ -10,3 +10,14 @@ test("amounts and the derived webhook secret", async () => {
   assert.notEqual(s, await hookSecret("123:abd"));
   assert.equal(await sha256hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 });
+
+import { dispatchRound } from "./index.ts";
+test("cron starts agent.yml on GitHub, and skips without a token", async () => {
+  const env = { GH_DISPATCH_TOKEN: "t" } as any;
+  let seen: any;
+  const f = (async (u: string, i: any) => { seen = { u, i }; return new Response(null, { status: 204 }); }) as any;
+  assert.equal(await dispatchRound(env, f), "dispatched");
+  assert.match(seen.u, /Ultraviolet01\/Fisc\/actions\/workflows\/agent\.yml\/dispatches$/);
+  assert.equal(JSON.parse(seen.i.body).ref, "main");
+  assert.equal(await dispatchRound({} as any, f), "skipped: no GH_DISPATCH_TOKEN");
+});
