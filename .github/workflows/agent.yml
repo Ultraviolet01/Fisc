@@ -79,6 +79,8 @@ jobs:
           # Alerts go to the Telegram Worker (worker/), which knows the linked chat and
           # answers the owner's commands at once; this run only pays bills.
           FISC_ALERT_URL: https://fisc-telegram.luciex.workers.dev/alert
+          # Testnet vaults hold small sums: propose investing from 50 spare tokens up.
+          FISC_MIN_MOVE: "50"
         run: |
           mkdir -p ../.fisc-state
           export FISC_STATE="$GITHUB_WORKSPACE/.fisc-state/state.json"

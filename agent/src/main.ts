@@ -49,7 +49,7 @@ switch (cmd) {
         const vault = await Vault.connect(id, secret);
         alertsFor(id);
         // The payee directory is the main company's; other vaults rely on the vault's own payee list.
-        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault) }));
+        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault), minMove: minMove() }));
       } catch (e) {
         console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
       }
@@ -144,6 +144,13 @@ switch (cmd) {
  * the owners allowed the Blend adapter. Investing still needs a proof and the
  * owners' approval; Circle-USDC vaults keep their cash (Blend's pool takes no other token).
  */
+/** The smallest investment worth a proof, in whole tokens (FISC_MIN_MOVE); 1,000 by default. */
+function minMove(): bigint {
+  const n = Number(process.env.FISC_MIN_MOVE ?? "1000");
+  if (!Number.isInteger(n) || n <= 0) throw new Error("FISC_MIN_MOVE must be a whole number of tokens");
+  return BigInt(n) * 10_000_000n;
+}
+
 async function savingsFor(vault: Vault): Promise<string | undefined> {
   const { readFileSync } = await import("node:fs");
   const d = JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8"));
