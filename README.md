@@ -96,7 +96,7 @@ If the **owner** approves a fraudster's account and lists their bill, the agent 
 | Wasm hash | `2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b` |
 | Dollars | Bills: Circle's testnet USDC `CBIELTK6…DAMA` (`USDC:GBBD47…LLFLA5`), from Circle's faucet. Lending: Blend's test USDC `CAQCFVLO…RCJU` (`USDC:GATALT…F5V56`), because Blend's testnet pool lends only its own test token. On mainnet both would be Circle's USDC. |
 | Owner | The **council** [`CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU`](https://stellar.expert/explorer/testnet/contract/CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. (The lending vault is owned by the earlier council `CBQJ453M…RZ23`, same three members.) |
-| Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
+| Agent / guardian | `GBWZUL…KIMD` (key valid 90 days; it replaced `GCMXTL…HCQ2` by council proposal #8: [`e4cefac4…`](https://stellar.expert/explorer/testnet/tx/e4cefac417c5596e349c8c755ff629dc2537afbc3a6cc1eeff0a4cbf7df8f80b) [`525eb5e0…`](https://stellar.expert/explorer/testnet/tx/525eb5e0f79b1993f9e9e6fa06b793943b74d6526bdeecd1d3906f7e928b8144) [`6bbc721e…`](https://stellar.expert/explorer/testnet/tx/6bbc721eeb62226fa2f2e586402e02214e57a1dd30547448135a9e3dc709f06c); its secret exists only with the owner and as the GitHub secret that runs the scheduled agent) / `GBUEV5…UCZL` |
 | Limits | 5 per payment, 8 per 24 hours, 3 cash buffer; funded with 20 Circle USDC (the faucet gives small sums, so the demo company is small) |
 
 Full addresses and every deploy transaction: [deployments/testnet.json](deployments/testnet.json).

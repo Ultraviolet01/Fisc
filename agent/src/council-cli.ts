@@ -5,7 +5,7 @@
 //   npm run council -- propose <member> withdraw <G…> <amount>
 //   npm run council -- propose <member> approve-payee <G…> | block-payee <G…> | unpause
 //   npm run council -- propose <member> recall <target C…> <amount> | renew-agent <days> | set-owner <G… or C…>
-//   npm run council -- propose <member> allow-target <C…>
+//   npm run council -- propose <member> allow-target <C…> | set-agent <G…> [days]
 //   npm run council -- approve <member> <id>     (also: object)
 //   npm run council -- execute <id>
 //
@@ -52,6 +52,10 @@ export function vaultAction(kind: string, a: string[]): [Action, string] {
       return [call("set_agent", [addr(main.agent), nativeToScVal(until, { type: "u64" })]), `Renew the agent's key for ${a[0]} days`];
     }
     case "allow-target": return [call("set_target", [addr(a[0]), xdr.ScVal.scvBool(true)]), `Allow the vault to invest in ${a[0]}`];
+    case "set-agent": {
+      const until = BigInt(Math.floor(Date.now() / 1000) + Number(a[1] ?? 90) * 86400);
+      return [call("set_agent", [addr(a[0]), nativeToScVal(until, { type: "u64" })]), `Replace the agent's key with ${a[0]} for ${a[1] ?? 90} days`];
+    }
     case "set-owner": return [call("set_owner", [addr(a[0])]), `Hand the vault to ${a[0]}`];
     default: throw new Error(`unknown action ${kind}`);
   }
