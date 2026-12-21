@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits, paidByAgent } from "./model.ts";
+import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits, paidByAgent, balanceSamples } from "./model.ts";
 
 test("amounts round-trip and format", () => {
   assert.equal(toUnits("1,240.5"), 12_405_000_000n);
@@ -46,4 +46,14 @@ test("paidByAgent: the vault tags payments \"agent\" or \"owner\", not an addres
   assert.equal(paidByAgent(["paid", 1, "agent"]), true);
   assert.equal(paidByAgent(["paid", 2, "owner"]), false);
   assert.equal(paidByAgent(["paid", 3, "GCMXTLVT"]), false);
+});
+
+test("balance chart rises on deposits and falls on payments", () => {
+  const now = 10_000;
+  // Today 150: a deposit of 100 at t=4000, a payment of 50 at t=8000.
+  const pts = balanceSamples(150n, [{ at: 8000, delta: -50n }, { at: 4000, delta: 100n }], 10_000, now, 10);
+  const at = (t: number) => pts.filter((p) => p.t <= t).at(-1)!.v;
+  assert.equal(at(1000), 100n);
+  assert.equal(at(5000), 200n);
+  assert.equal(at(9000), 150n);
 });

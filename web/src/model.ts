@@ -106,3 +106,32 @@ export function refusal(e: unknown): string {
 
 /** Who paid, from a `paid` event's topic: the vault tags it "agent" (Fisc alone) or "owner" (on approval). */
 export const paidByAgent = (topic: unknown[]): boolean => String(topic[2] ?? "") === "agent";
+
+/**
+ * The treasury's balance over the last `rangeMs`, ending now: `count + 1` evenly spaced
+ * moments plus a point just before and after every flow, each worked out as today's
+ * total minus every flow after it. `flows` is newest first.
+ */
+export function balanceSamples(total: bigint, flows: { at: number; delta: bigint }[], rangeMs: number, now: number, count = 60): { t: number; v: bigint }[] {
+  const ev = flows.filter((f) => f.at <= now).sort((a, b) => b.at - a.at);
+  const pos = (v: bigint) => (v > 0n ? v : 0n);
+  const out: { t: number; v: bigint }[] = [];
+  for (let i = count; i >= 0; i--) {
+    const t = now - (rangeMs * i) / count;
+    let v = total;
+    for (const f of ev) {
+      if (f.at <= t) break;
+      v -= f.delta;
+    }
+    out.push({ t, v: pos(v) });
+  }
+  const from = now - rangeMs;
+  let after = total;
+  for (const f of ev) {
+    if (f.at <= from) break;
+    const before = after - f.delta;
+    out.push({ t: f.at, v: pos(after) }, { t: f.at - 1, v: pos(before) });
+    after = before;
+  }
+  return out.sort((a, b) => a.t - b.t);
+}

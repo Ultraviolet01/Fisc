@@ -1,9 +1,10 @@
-// Overview: setup checklist, the treasury and its forecast, what needs you, savings, decisions, upcoming bills, rules.
+// Overview: setup checklist, the treasury and its balance chart, what needs you, savings, decisions, upcoming bills, rules.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { cashFlows } from "../chain";
 import { Check, Ledger } from "../icons";
 import { useSlider } from "../site";
-import { checkLabel, dueText, fmt } from "../model";
+import { balanceSamples, checkLabel, dueText, fmt } from "../model";
 import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEvent, invested, proposalStatus, usd, who } from "./shared";
 
 export function Overview(p: PageProps) {
@@ -280,37 +281,38 @@ function smoothPath(pts: { x: number; y: number }[]): string {
 }
 
 const RANGES = [
-  { key: "7D", days: 7 },
-  { key: "14D", days: 14 },
-  { key: "30D", days: 30 },
-  { key: "90D", days: 90 },
+  { key: "24H", ms: 86_400_000 },
+  { key: "3D", ms: 3 * 86_400_000 },
+  { key: "7D", ms: 7 * 86_400_000 },
 ] as const;
 
-/** The treasury from now forward: today's money (vault and savings) minus each listed bill on its due date, repeats included. */
+/**
+ * The treasury's real balance (vault plus savings) over the chosen range, ending now:
+ * deposits raise the line, payments and withdrawals lower it. Lending to savings and
+ * bringing it back are left out, since the money is still the company's.
+ * The footer says what the bills of the next 14 days will take.
+ */
 function Forecast({ p }: { p: PageProps }) {
   const s = p.snap;
-  const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("30D");
+  const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("7D");
   const [hover, setHover] = useState<number | null>(null);
+  const [flows, setFlows] = useState<{ at: number; delta: bigint }[] | null>(null);
   const [tabsRef, tabsInd] = useSlider<HTMLDivElement>(range);
-  const days = RANGES.find((r) => r.key === range)!.days;
-  const now = useMemo(() => Date.now(), [s]);
-  const pts = useMemo(() => {
-    const start = s.balance + invested(s);
-    const dues: { t: number; amount: bigint }[] = [];
-    for (const b of s.bills.filter((x) => x.active)) {
-      let due = Number(b.next_due) * 1000;
-      for (let i = 0; i < 60 && due <= now + days * 86_400_000; i++) {
-        dues.push({ t: Math.max(due, now), amount: b.amount });
-        if (b.period === 0n) break;
-        due += Number(b.period) * 1000;
-      }
-    }
-    const N = 60;
-    return Array.from({ length: N + 1 }, (_, i) => {
-      const t = now + (i / N) * days * 86_400_000;
-      return { t, v: start - dues.filter((d) => d.t <= t).reduce((a, d) => a + d.amount, 0n) };
-    });
-  }, [s, days, now]);
+  const ms = RANGES.find((r) => r.key === range)!.ms;
+  const now = useMemo(() => Date.now(), [s, flows]);
+  const savingsTx = useMemo(() => new Set((p.events ?? []).filter((e) => e.kind === "invest" || e.kind === "recall").map((e) => e.tx)), [p.events]);
+  const lastTx = (p.events ?? []).at(-1)?.tx;
+  useEffect(() => {
+    let live = true;
+    cashFlows(s.token, p.vaultId)
+      .then((f) => live && setFlows(f.filter((x) => !savingsTx.has(x.tx))))
+      .catch(() => live && setFlows([]));
+    return () => {
+      live = false;
+    };
+  }, [p.vaultId, s.token, savingsTx, lastTx, s.balance]);
+  const total = s.balance + invested(s);
+  const pts = useMemo(() => balanceSamples(total, flows ?? [], ms, now, 60), [total, flows, ms, now]);
   const first = pts[0].v;
   const last = pts[pts.length - 1].v;
   const change = last - first;
@@ -320,23 +322,43 @@ function Forecast({ p }: { p: PageProps }) {
   const W = 860, H = 200, padT = 16, padB = 12;
   const lo = max === min ? (min > 0n ? min - min / 10n : 0n) : min;
   const hi = max === min ? max + (max / 10n || 1n) : max;
-  const xy = pts.map((q, i) => ({ x: (i / (pts.length - 1)) * W, y: padT + (H - padT - padB) * (1 - Number(((q.v - lo) * 10_000n) / (hi - lo || 1n)) / 10_000) }));
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const yOf = (v: bigint) => padT + (H - padT - padB) * (1 - Number(((v - lo) * 10_000n) / (hi - lo || 1n)) / 10_000);
+  const xy = pts.map((q) => ({ x: ((q.t - t0) / (t1 - t0 || 1)) * W, y: yOf(q.v) }));
   const line = smoothPath(xy);
   const area = `${line} L${W} ${H} L0 ${H} Z`;
-  const h = hover !== null ? Math.max(0, Math.min(pts.length - 1, hover)) : null;
-  const bufferY = s.policy.cash_buffer >= lo && s.policy.cash_buffer <= hi ? padT + (H - padT - padB) * (1 - Number(((s.policy.cash_buffer - lo) * 10_000n) / (hi - lo || 1n)) / 10_000) : null;
-  const fmtWhen = (t: number) => new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short" });
+  const h = hover;
+  const buf = s.policy.cash_buffer;
+  const bufferY = buf >= lo && buf <= hi ? yOf(buf) : null;
+  const fmtWhen = (t: number) => new Date(t).toLocaleString("en-GB", range === "24H" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setHover(Math.round(((e.clientX - r.left) / r.width) * (pts.length - 1)));
+    const x = ((e.clientX - r.left) / r.width) * W;
+    let best = 0;
+    xy.forEach((q, i) => {
+      if (Math.abs(q.x - x) < Math.abs(xy[best].x - x)) best = i;
+    });
+    setHover(best);
   };
-  const short = last < s.policy.cash_buffer;
+  // What the listed bills take in the next 14 days, repeats included.
+  const horizon = now + 14 * 86_400_000;
+  let owed = 0n, count = 0;
+  for (const b of s.bills.filter((x) => x.active)) {
+    let due = Number(b.next_due) * 1000;
+    for (let i = 0; i < 60 && due <= horizon; i++) {
+      owed += b.amount;
+      count++;
+      if (b.period === 0n) break;
+      due += Number(b.period) * 1000;
+    }
+  }
+  const after = total - owed;
   return (
     <div className="pchart">
       <div className="pchart-head">
         <span className={`pchart-change ${change === 0n ? "flat" : change > 0n ? "up" : "down"}`}>
-          {change === 0n ? "No bills due" : `−${usd(-change)} USDC in bills`}
-          <span className="muted"> · next {range}</span>
+          {flows === null ? "Reading transfers…" : change === 0n ? "No change" : `${change > 0n ? "+" : "−"}${usd(change > 0n ? change : -change)} USDC`}
+          <span className="muted"> · past {range}</span>
         </span>
         <div className="pchart-tabs" role="tablist" aria-label="Range" ref={tabsRef}>
           {tabsInd}
@@ -348,7 +370,7 @@ function Forecast({ p }: { p: PageProps }) {
         </div>
       </div>
       <div className="pchart-box">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} aria-label="Treasury forecast">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} aria-label="Treasury balance">
           <defs>
             <linearGradient id="pchart-fill" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" stopColor={color} stopOpacity="0.28" />
@@ -358,14 +380,14 @@ function Forecast({ p }: { p: PageProps }) {
           {bufferY !== null && <line x1="0" x2={W} y1={bufferY} y2={bufferY} stroke="#b07d24" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />}
           <path key={`a${range}`} className="pchart-area" d={area} fill="url(#pchart-fill)" />
           <path key={`l${range}`} className="pchart-line" d={line} stroke={color} strokeWidth="2.25" fill="none" vectorEffect="non-scaling-stroke" />
-          {h !== null && (
+          {h !== null && xy[h] && (
             <g>
               <line x1={xy[h].x} x2={xy[h].x} y1="0" y2={H} stroke="#9fb0b4" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
               <circle cx={xy[h].x} cy={xy[h].y} r="4" fill="#fff" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
             </g>
           )}
         </svg>
-        {h !== null && (
+        {h !== null && xy[h] && (
           <div className="pchart-tip" style={{ left: `${(xy[h].x / W) * 100}%` }}>
             <b className="num">{fmt(pts[h].v)} USDC</b>
             <span>{fmtWhen(pts[h].t)}</span>
@@ -373,11 +395,13 @@ function Forecast({ p }: { p: PageProps }) {
         )}
       </div>
       <div className="pchart-foot muted tiny">
-        <span>Today</span>
+        <span style={{ whiteSpace: "nowrap" }}>{new Date(t0).toLocaleString("en-GB", range === "24H" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" })}</span>
         <span>
-          {short ? `Falls below the ${usd(s.policy.cash_buffer)} buffer: deposit before then` : `Stays above the ${usd(s.policy.cash_buffer)} cash buffer (dashed)`}
+          {count === 0
+            ? `No bills in the next 14 days · ${usd(buf)} cash buffer (dashed)`
+            : `${count} ${count === 1 ? "bill" : "bills"} in the next 14 days: ${usd(owed)} USDC${after < buf ? `, leaving ${usd(after > 0n ? after : 0n)}, below the ${usd(buf)} buffer: deposit before then` : `, leaving ${usd(after)} above the ${usd(buf)} buffer`}`}
         </span>
-        <span>{fmtWhen(pts[pts.length - 1].t)}</span>
+        <span>Now</span>
       </div>
     </div>
   );

@@ -265,3 +265,42 @@ export async function proposeToCouncil(councilId: string, signer: Signer, action
   );
   return (await sendOp(signer, op)).hash;
 }
+
+/**
+ * Every token movement into or out of the vault over the network's event window
+ * (about 7 days), newest first: `delta` is positive for money in, negative for money out.
+ * `peer` is the other side and `tx` the transaction, so a caller can leave out moves to and from savings.
+ */
+export async function cashFlows(token: string, vault: string): Promise<{ at: number; delta: bigint; peer: string; tx: string }[]> {
+  const latest = (await server.getLatestLedger()).sequence;
+  const start = Math.max(1, latest - 120_000);
+  const v = new Address(vault).toScVal().toXDR("base64");
+  const sym = (s: string) => xdr.ScVal.scvSymbol(s).toXDR("base64");
+  const filters = [
+    { type: "contract" as const, contractIds: [token], topics: [[sym("transfer"), v, "*", "**"], [sym("transfer"), "*", v, "**"], [sym("mint"), v, "**"], [sym("burn"), v, "**"], [sym("clawback"), v, "**"]] },
+  ];
+  let r = await server.getEvents({ startLedger: start, filters, limit: 200 });
+  const all = [...r.events];
+  const pages = Math.ceil((latest - start) / 2500) + 2;
+  for (let i = 0; i < pages && r.cursor; i++) {
+    r = await server.getEvents({ cursor: r.cursor, filters, limit: 200 });
+    all.push(...r.events);
+  }
+  const out: { at: number; delta: bigint; peer: string; tx: string }[] = [];
+  for (const e of all) {
+    const t = e.topic.map((x) => scValToNative(x));
+    const raw = scValToNative(e.value) as unknown;
+    const amount = BigInt(typeof raw === "object" && raw !== null && "amount" in raw ? (raw as { amount: bigint }).amount : (raw as bigint));
+    const kind = String(t[0]);
+    let delta = 0n, peer = "";
+    if (kind === "transfer") {
+      const [from, to] = [String(t[1]), String(t[2])];
+      if (from === to) continue;
+      delta = to === vault ? amount : -amount;
+      peer = to === vault ? from : to;
+    } else if (kind === "mint") delta = amount;
+    else delta = -amount;
+    out.push({ at: Date.parse(e.ledgerClosedAt), delta, peer, tx: e.txHash });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
