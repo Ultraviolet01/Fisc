@@ -427,7 +427,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 47 contract tests: vault 25, council 8, risk gate 10, Blend adapter 4
-cd agent && npm ci && npm test   # 41 agent tests: guards, Claude review, treasury, VaR, multisig, cross-chain, bot
+cd agent && npm ci && npm test   # 42 agent tests: guards, Claude review, treasury, VaR, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 21 dashboard tests: amounts, labels, roles, council actions, balance chart, errors, the Excel report, CSV import
 ```
 
@@ -509,7 +509,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | One-command check, CI | `npm run verify`: tests, builds, the live vault and every README transaction on chain. GitHub runs it on each push. |
 | Scheduled agent | [`.github/workflows/agent.yml`](.github/workflows/agent.yml) runs a round on the bills vault every 15 minutes (GitHub sometimes starts it late; bills may be paid up to 3 days early, so that is harmless), keeping each payee's payment history between runs (GitHub's cache) so the "more than 25% above usual" check keeps working, once the repository secret `AGENT_SECRET` is set (and Claude's review with `ANTHROPIC_API_KEY`). Without the secret it does nothing. |
 | Risk proof (RISC Zero + Reflector) | Done on testnet: the gate records 48 Reflector prices on chain, a Groth16 proof of a 95% VaR within 0.5% was checked by the RISC Zero verifier on Stellar, and the lending vault invested through it (above). Gate: 10 tests (mock verifier and oracle, real vault and authorisation); VaR core: 4 Rust tests and 5 agent tests that match it. Not yet part of the agent's automatic round. |
-| Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
+| Telegram bot | Commands: `/balance` (each linked company), `/pending` (with Approve and Reject buttons; Approve explains how the owners approve, since the guardian key cannot), `/bills`, `/vaults`, `/status`, `/pause`, `/block G… reason`, `/reject <n>`. All read commands were run against the live vaults; the parser has tests. The scheduled GitHub job sends alerts and answers commands once per run (up to 15 minutes), once `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` and `GUARDIAN_SECRET` are set; `npm run bot` answers instantly from any machine. Not yet run against Telegram itself. |
 | Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. Every owner and council action was signed with the real Freighter wallet, in Circle's USDC (above). Guide pages: `/how-it-works`, `/security`, `/docs`. |
 | Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). A round trip ran into and out of the current bills vault `CCCO…4LCJ` (Sepolia, fast mode); the other runs used the earlier Circle-USDC vault `CDWW…JPET`. The agent does not start transfers itself; `npm run cctp` does. |
 | Real USDC | Circle testnet USDC: done. The demo company's bills are paid in it, by the agent, the owner and the council (above). Mainnet: not done. |

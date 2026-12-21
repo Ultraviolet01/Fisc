@@ -26,6 +26,9 @@ async function api(cfg: TgConfig, method: string, body: unknown): Promise<any> {
 export type Button = { text: string; data: string };
 
 /** Send an alert; with no Telegram settings it goes to the console only. */
+// Two buttons a row, so "Approve #4 | Reject #4" sit side by side.
+const rows = <T>(xs: T[]): T[][] => xs.reduce<T[][]>((r, x, i) => (i % 2 ? r[r.length - 1].push(x) : r.push([x]), r), []);
+
 export async function notify(text: string, buttons: Button[] = []): Promise<void> {
   console.log(`[alert] ${text}`);
   const cfg = tgConfig();
@@ -34,7 +37,7 @@ export async function notify(text: string, buttons: Button[] = []): Promise<void
     chat_id: cfg.chatId,
     text,
     disable_web_page_preview: true,
-    reply_markup: buttons.length ? { inline_keyboard: [buttons.map((b) => ({ text: b.text, callback_data: b.data }))] } : undefined,
+    reply_markup: buttons.length ? { inline_keyboard: rows(buttons.map((b) => ({ text: b.text, callback_data: b.data }))) } : undefined,
   });
 }
 
@@ -54,22 +57,27 @@ export async function answer(cfg: TgConfig, callbackId: string, text: string) {
 /** What a guardian command asks for. Only these three exist: there is nothing to loosen with. */
 export type GuardianAction =
   | { kind: "pause" }
-  | { kind: "block"; payee: string }
+  | { kind: "block"; payee: string; reason: string }
+  | { kind: "approve"; proposal: number }
+  | { kind: "balance" }
+  | { kind: "pending" }
+  | { kind: "bills" }
+  | { kind: "vaults" }
   | { kind: "reject"; proposal: number }
   | { kind: "status" }
   | { kind: "help" };
 
 const STELLAR_ACCOUNT = /^G[A-Z2-7]{55}$/;
 
-/** Parse "/pause", "/block G…", "/reject 3", or a button's "reject:3" / "block:G…". */
+/** Parse "/pause", "/block G… reason", "/reject 3", or a button's "reject:3" / "block:G…" / "approve:3". */
 export function parseCommand(text: string): GuardianAction | { kind: "error"; message: string } {
-  const [cmd, arg] = text.trim().replace(/^\//, "").replace(":", " ").split(/\s+/);
+  const [cmd, arg, ...more] = text.trim().replace(/^\//, "").replace(":", " ").split(/\s+/);
   switch (cmd?.toLowerCase().replace(/@.*/, "")) {
     case "pause":
       return { kind: "pause" };
     case "block":
       if (!arg || !STELLAR_ACCOUNT.test(arg)) return { kind: "error", message: "usage: /block G… (a Stellar account)" };
-      return { kind: "block", payee: arg };
+      return { kind: "block", payee: arg, reason: more.join(" ").slice(0, 200) };
     case "reject": {
       const n = Number(arg);
       if (!Number.isInteger(n) || n <= 0) return { kind: "error", message: "usage: /reject <proposal number>" };
@@ -77,15 +85,43 @@ export function parseCommand(text: string): GuardianAction | { kind: "error"; me
     }
     case "status":
       return { kind: "status" };
+    case "balance":
+      return { kind: "balance" };
+    case "pending":
+      return { kind: "pending" };
+    case "bills":
+      return { kind: "bills" };
+    case "vaults":
+      return { kind: "vaults" };
     case "start":
     case "help":
       return { kind: "help" };
+    case "approve": {
+      // Only from the Approve button: it explains how the owners approve.
+      const n = Number(arg);
+      if (!Number.isInteger(n) || n <= 0) return { kind: "error", message: "usage: approve <proposal number>" };
+      return { kind: "approve", proposal: n };
+    }
     case "unpause":
-    case "approve":
     case "withdraw":
     case "unblock":
       return { kind: "error", message: `${cmd} is the owner's alone: it is decided by the owners in the dashboard. This bot can only make the vault stricter.` };
     default:
-      return { kind: "error", message: "commands: /status, /pause, /block G…, /reject <n>" };
+      return { kind: "error", message: "commands: /balance, /pending, /bills, /vaults, /status, /pause, /block G… reason, /reject <n>" };
   }
+}
+
+/** The menu Telegram shows when the owner types "/". */
+export const COMMANDS = [
+  ["balance", "what each linked company holds"],
+  ["pending", "payments waiting for the owners, with Approve and Reject"],
+  ["bills", "the bills Fisc may pay"],
+  ["pause", "stop every agent payment at once"],
+  ["block", "G… reason: block a payee for good"],
+  ["reject", "<n>: reject a waiting payment"],
+  ["vaults", "the companies linked to this chat"],
+  ["status", "balance, today's spending, open proposals"],
+] as const;
+export async function setMenu(cfg: TgConfig) {
+  await api(cfg, "setMyCommands", { commands: COMMANDS.map(([command, description]) => ({ command, description })) });
 }

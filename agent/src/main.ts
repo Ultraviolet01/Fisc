@@ -6,7 +6,7 @@ import { knownPayees, need } from "./config.ts";
 import { review, readInvoice } from "./invoice.ts";
 import { round } from "./round.ts";
 import { defaultReviewer } from "./review.ts";
-import { handle, runBot, status } from "./bot.ts";
+import { handle, replyText, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
 import { Vault, explorer, refusal } from "./vault.ts";
 
@@ -32,7 +32,7 @@ switch (cmd) {
     await runBot(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")), arg === "--once");
     break;
   case "guardian": // the bot's commands from a terminal: guardian /pause, /block G…, /reject 3
-    console.log(await handle(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")), [arg, ...rest].join(" ")));
+    console.log(replyText(await handle(await Vault.connect(vaultId(), need("GUARDIAN_SECRET")), [arg, ...rest].join(" "))));
     break;
   case "status":
     console.log(await status(await Vault.connect(vaultId())));
