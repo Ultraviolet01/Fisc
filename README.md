@@ -120,6 +120,18 @@ A second vault holds **Circle's testnet USDC** (issuer `GBBD47…LLFLA5`) instea
 | Atlas Cloud, 6 USDC | proposed: over the per-payment cap | [`d67484d7…`](https://stellar.expert/explorer/testnet/tx/d67484d771745503b5abc195893bedc333a91763cd727add36bd2bba1ae3f96a) |
 | "Northw1nd Hosting new bank details", 3 USDC | proposed: lookalike | [`58e16843…`](https://stellar.expert/explorer/testnet/tx/58e1684336385ba6371fdf183da00fa8a885b5eb273d7a331952fc4698074749) |
 
+### Cross-chain: USDC from Ethereum into the vault
+
+Circle's CCTP moves USDC between chains by burning it on one and minting it on the other. [`agent/src/cctp.ts`](agent/src/cctp.ts) brings USDC from Ethereum Sepolia straight into the USDC vault: it burns on Sepolia with `depositForBurnWithHook`, waits for Circle's attestation, then calls Circle's `CctpForwarder` on Stellar, which mints and forwards to the vault in one call. Circle warns that a burn to Stellar must name the forwarder as both `mintRecipient` and `destinationCaller`, or the USDC is stuck for good; the script refuses any other setting, and 3 tests check the hook layout and the refusal.
+
+Run on testnet, 2 USDC first:
+
+| Step | Transaction |
+|---|---|
+| Burn 2 USDC on Ethereum Sepolia, recipient the USDC vault | [`0x039ae458…`](https://sepolia.etherscan.io/tx/0x039ae458d5f17a97171dfbc582f5fa5c2761d1c1afa7354a80f1badc8b48705b) |
+| Circle attests; mint and forward on Stellar | [`946bf718…`](https://stellar.expert/explorer/testnet/tx/946bf718cdce6d893344a287c1039f8f7b50e13374f23670e833f673f7f750bb) |
+| Vault balance | 12 → 14 USDC |
+
 ## The dashboard
 
 `web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
@@ -191,7 +203,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Tested in a browser against the live vault: balance, savings, bills due, agent key days left, and the council's proposals and votes. A council member signed in to the dashboard approved and executed a proposal (above). Proposing from the dashboard is not built; members propose with `npm run council`. Freighter signing built but not exercised. |
-| Cross-chain deposits | In progress: Circle CCTP from Ethereum Sepolia into the USDC vault ([`agent/src/cctp.ts`](agent/src/cctp.ts), 3 tests). A 2 USDC burn is on Sepolia; the mint on Stellar has not landed yet. |
+| Cross-chain deposits | Done on testnet: Circle CCTP from Ethereum Sepolia into the USDC vault (above). The agent does not start transfers itself; `npm run cctp` does. |
 | Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 
 ## Layout
