@@ -1,14 +1,14 @@
 {
-  "owner": "GAD5DC7FGZVPQHTD6FQJBM3IMOHQP6476ZTAWIZCMGVKDZEQXUDDJSLY",
+  "owner": "GBNMXFNI6O2IVULDI33QBUXLJ5BKP6RJG5BUXG6EUOO3QKWG4QOLSXKK",
   "agent": "GCMXTLVTJCKNIDAZFZGMVK2WGCXZD6YWFP3GMRGT4M5DJNRR53H6HCQ2",
   "payee": "GCFGWY7RQBGJFVCHFRLSV7V62YMB463JD2NOGS4ERR5VJSA5626KI7OO",
-  "token": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
-  "vault": "CDASV2HS3QB4YXPBOINVETS2UMG26RSG2DOGYE4YJAKCJ3IVATIEX6WC",
-  "create": "460bce60f299790a20eef43d47b46593b07379d2f71707bbf0c9730c72b773a4",
-  "fund": "1ae8097481682057aeb0c0e1c4be61df9f38abc22eb8557fcf429b0d915d527b",
-  "approve": "7adfcdd72b8230f7c66d2a288cba8ec7a3635b981de2ef9ba121f3178bb35761",
-  "bill_early": "6a79e51f9341891025a4dd7edc8a5ee969698b4c687981b0fa8857cba708af2a",
-  "bill_due": "d254f1b4c396eaf1ac8f40c4b91f0fab6dd83363339a4fe4d45b921087399295",
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "vault": "CAUGSQKPUJJNXHL5BTYGXLX7TP7WPMOIBUCTJ7L6CKGZNAHXARC5XC3N",
+  "create": "fe6f1a2ba65212da0fa211f65d33a3cf756dda6e900785d8457ecbb0f9b0d0bb",
+  "fund": "52dde8fc3b867980baf32407c39186e726400b91fdc0fbb022a0f7e2783aa907",
+  "approve": "2b260c848a82425539081af1c50a6f97d8939ac186c5e6c421da348633e2b7d2",
+  "bill_early": "dbfe5ff1bf8a69f5ec4cde65174be2385e4104abb5e8f6d2af3e19382157d118",
+  "bill_due": "aff1796dadce36e72f5aba4dd06d3db144233f20b97826f28133b008ad8749f5",
   "round1": [
     {
       "bill": 0,
@@ -26,11 +26,11 @@
       "bill": 2,
       "memo": "Northwind support (due today)",
       "action": "propose",
-      "reason": "buffer",
-      "hash": "4c1b9f0b1c445f8478d6a90fecdc774777163235592c5445fe3b47bef054ada8"
+      "reason": "buffer: would leave less than the cash buffer",
+      "hash": "93b9033848c48873b1732295005c9f263c564d044cc5e14552c77035cb8f4543"
     }
   ],
-  "deposit": "349c2c76ff9f198eebc58b3187cd88cc4be5ac015c75eed758195389abfb794a",
+  "deposit": "84d2d4e24b6cc1157e73e64db1f72be6e368b9c88695629c7c84e1832452e306",
   "round2": [
     {
       "bill": 0,
@@ -43,7 +43,7 @@
       "memo": "Northwind Hosting (due in 2 days)",
       "action": "pay",
       "reason": "inside every rule",
-      "hash": "369120c0bc19b4884a6b5af9c446d88ebef3357dd9909f3a9b0f64d32996daf7"
+      "hash": "a6defa820bbf6a3a7763389017c9c2d6da8079c9eaede2f607d85f2a45905b33"
     },
     {
       "bill": 2,
