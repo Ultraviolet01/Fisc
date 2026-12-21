@@ -1,0 +1,329 @@
+extern crate std;
+
+use super::*;
+use soroban_sdk::{
+    symbol_short,
+    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
+    token::{StellarAssetClient, TokenClient},
+    Address, Env, IntoVal, String,
+};
+
+const DAY: u64 = 24 * 60 * 60;
+const T0: u64 = 1_800_000_000;
+
+struct Setup<'a> {
+    env: Env,
+    vault: CofferClient<'a>,
+    usdc: TokenClient<'a>,
+    owner: Address,
+    agent: Address,
+    guardian: Address,
+    vendor: Address,
+}
+
+fn setup() -> Setup<'static> {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(T0);
+    let owner = Address::generate(&env);
+    let agent = Address::generate(&env);
+    let guardian = Address::generate(&env);
+    let vendor = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer);
+    let usdc = TokenClient::new(&env, &sac.address());
+    let policy = Policy { per_payment_cap: 1_000, daily_cap: 1_500, cash_buffer: 2_000 };
+    let id = env.register(
+        Coffer,
+        (owner.clone(), agent.clone(), Some(guardian.clone()), sac.address(), policy),
+    );
+    let vault = CofferClient::new(&env, &id);
+    StellarAssetClient::new(&env, &sac.address()).mint(&id, &10_000);
+    vault.set_payee(&vendor, &PayeeStatus::Approved);
+    Setup { env, vault, usdc, owner, agent, guardian, vendor }
+}
+
+fn memo(env: &Env) -> String {
+    String::from_str(env, "Atlas Cloud hosting")
+}
+
+fn err<T>(r: Result<T, Result<soroban_sdk::Error, soroban_sdk::InvokeError>>) -> Error {
+    match r {
+        Err(Ok(e)) => Error::try_from(e).expect("not a Coffer error"),
+        Err(Err(e)) => panic!("host error {e:?}"),
+        Ok(_) => panic!("call succeeded but should have been refused"),
+    }
+}
+
+/// Run one call with only `who`'s signature: auth is checked for real.
+fn as_only<'a>(s: &'a Setup, who: &'a Address, fn_name: &'a str, args: soroban_sdk::Vec<soroban_sdk::Val>) -> MockAuth<'a> {
+    let _ = s;
+    let invoke = std::boxed::Box::leak(std::boxed::Box::new(MockAuthInvoke {
+        contract: &s.vault.address,
+        fn_name,
+        args,
+        sub_invokes: &[],
+    }));
+    MockAuth { address: who, invoke }
+}
+
+#[test]
+fn agent_pays_a_listed_due_bill_to_its_own_payee() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &400, &(30 * DAY), &T0, &memo(&s.env));
+    assert_eq!(s.vault.check(&id), Check::Ok);
+    s.vault.pay(&id);
+    assert_eq!(s.usdc.balance(&s.vendor), 400);
+    assert_eq!(s.vault.balance(), 9_600);
+    // The bill moved to next month and is not due again yet.
+    assert_eq!(s.vault.bill(&id).unwrap().next_due, T0 + 30 * DAY);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::NotDue);
+    assert_eq!(s.vault.spent_today(), 400);
+}
+
+#[test]
+fn one_off_bill_is_paid_once() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    s.vault.pay(&id);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::BillInactive);
+}
+
+#[test]
+fn made_up_bill_is_refused() {
+    let s = setup();
+    assert_eq!(err(s.vault.try_pay(&42)), Error::NoSuchBill);
+    assert_eq!(err(s.vault.try_propose(&42, &symbol_short!("x"))), Error::NoSuchBill);
+}
+
+#[test]
+fn bill_not_yet_due_is_refused_but_early_payment_inside_lead_is_allowed() {
+    let s = setup();
+    let far = s.vault.add_bill(&s.vendor, &100, &0, &(T0 + 10 * DAY), &memo(&s.env));
+    assert_eq!(err(s.vault.try_pay(&far)), Error::NotDue);
+    let near = s.vault.add_bill(&s.vendor, &100, &0, &(T0 + 2 * DAY), &memo(&s.env));
+    s.vault.pay(&near);
+}
+
+#[test]
+fn new_payee_cannot_be_paid_by_the_agent_only_proposed() {
+    let s = setup();
+    let stranger = Address::generate(&s.env);
+    let id = s.vault.add_bill(&stranger, &100, &0, &T0, &memo(&s.env));
+    assert_eq!(s.vault.check(&id), Check::NewPayee);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::NewPayee);
+    let pid = s.vault.propose(&id, &symbol_short!("newpayee"));
+    s.vault.approve(&pid);
+    assert_eq!(s.usdc.balance(&stranger), 100);
+}
+
+#[test]
+fn blocked_payee_is_refused_even_to_the_owner() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("lookalike"));
+    s.vault.block_payee(&s.guardian, &s.vendor);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::PayeeBlocked);
+    assert_eq!(err(s.vault.try_approve(&pid)), Error::PayeeBlocked);
+    assert_eq!(err(s.vault.try_propose(&id, &symbol_short!("x"))), Error::PayeeBlocked);
+    assert_eq!(s.usdc.balance(&s.vendor), 0);
+}
+
+#[test]
+fn per_payment_cap_daily_cap_and_cash_buffer_hold() {
+    let s = setup();
+    let big = s.vault.add_bill(&s.vendor, &1_001, &0, &T0, &memo(&s.env));
+    assert_eq!(err(s.vault.try_pay(&big)), Error::OverPaymentCap);
+
+    let a = s.vault.add_bill(&s.vendor, &1_000, &0, &T0, &memo(&s.env));
+    let b = s.vault.add_bill(&s.vendor, &600, &0, &T0, &memo(&s.env));
+    s.vault.pay(&a);
+    assert_eq!(err(s.vault.try_pay(&b)), Error::OverDailyCap);
+    // The window is rolling: 24 hours later the budget is back.
+    s.env.ledger().set_timestamp(T0 + DAY);
+    s.vault.pay(&b);
+
+    // Balance is now 8,400; with a 2,000 buffer the agent may not go below.
+    s.vault.withdraw(&s.owner, &5_900); // 2,500 left
+    s.env.ledger().set_timestamp(T0 + 3 * DAY);
+    let c = s.vault.add_bill(&s.vendor, &600, &0, &T0, &memo(&s.env));
+    assert_eq!(err(s.vault.try_pay(&c)), Error::BelowCashBuffer);
+    // The owner can still decide to pay it.
+    let pid = s.vault.propose(&c, &symbol_short!("buffer"));
+    s.vault.approve(&pid);
+    assert_eq!(s.vault.balance(), 1_900);
+}
+
+#[test]
+fn paused_vault_pays_nothing_and_only_owner_unpauses() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("x"));
+    s.vault.pause(&s.guardian);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::Paused);
+    assert_eq!(err(s.vault.try_approve(&pid)), Error::Paused);
+    s.vault.unpause();
+    s.vault.approve(&pid);
+}
+
+#[test]
+fn one_open_proposal_per_bill_per_due_date() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &(30 * DAY), &T0, &memo(&s.env));
+    let p1 = s.vault.propose(&id, &symbol_short!("x"));
+    assert_eq!(err(s.vault.try_propose(&id, &symbol_short!("x"))), Error::AlreadyProposed);
+    // After a rejection the agent may raise it again.
+    s.vault.reject(&s.guardian, &p1);
+    let p2 = s.vault.propose(&id, &symbol_short!("x"));
+    assert_ne!(p1, p2);
+    assert_eq!(err(s.vault.try_reject(&s.guardian, &p1)), Error::ProposalClosed);
+}
+
+#[test]
+fn proposal_goes_stale_if_the_owner_edits_the_bill() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("x"));
+    let other = Address::generate(&s.env);
+    s.vault.update_bill(&id, &other, &100, &0, &T0);
+    assert_eq!(err(s.vault.try_approve(&pid)), Error::ProposalStale);
+    assert_eq!(s.usdc.balance(&other), 0);
+}
+
+#[test]
+fn a_proposal_cannot_be_approved_twice() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &(30 * DAY), &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("x"));
+    s.vault.approve(&pid);
+    assert_eq!(err(s.vault.try_approve(&pid)), Error::ProposalClosed);
+    assert_eq!(s.usdc.balance(&s.vendor), 100);
+}
+
+/// Coffer's agent can only name bill ids; it has no way to choose a payee or
+/// an amount, so a thousand fake invoices pay nothing.
+#[test]
+fn hijacked_agent_inventing_invoices_pays_nothing() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &400, &(30 * DAY), &T0, &memo(&s.env));
+    s.vault.pay(&id);
+    for fake in 0..50u32 {
+        assert!(s.vault.try_pay(&(id + 1 + fake)).is_err());
+        assert!(s.vault.try_pay(&id).is_err()); // the real bill again: not due
+    }
+    assert_eq!(s.usdc.balance(&s.vendor), 400);
+    assert_eq!(s.vault.balance(), 9_600);
+}
+
+#[test]
+fn agent_key_cannot_call_owner_functions() {
+    let s = setup();
+    let a = &s.agent;
+    let v = &s.vault;
+    let attacker_payee = Address::generate(&s.env);
+    let pol = Policy { per_payment_cap: i128::MAX, daily_cap: i128::MAX, cash_buffer: 0 };
+
+    macro_rules! refused {
+        ($call:ident, $name:literal, ($($arg:expr),*)) => {{
+            let args = ($($arg.clone(),)*).into_val(&s.env);
+            let r = v.mock_auths(&[as_only(&s, a, $name, args)]).$call($(&$arg),*);
+            assert!(r.is_err(), concat!("agent key could call ", $name));
+        }};
+    }
+    refused!(try_withdraw, "withdraw", (attacker_payee, 1_000i128));
+    refused!(try_set_payee, "set_payee", (attacker_payee, PayeeStatus::Approved));
+    refused!(try_set_policy, "set_policy", (pol));
+    refused!(try_add_bill, "add_bill", (attacker_payee, 1_000i128, 0u64, T0, memo(&s.env)));
+    refused!(try_set_agent, "set_agent", (attacker_payee));
+    refused!(try_set_guardian, "set_guardian", (Some(attacker_payee.clone())));
+    refused!(try_unpause, "unpause", ());
+    refused!(try_approve, "approve", (1u32));
+    refused!(try_pause, "pause", (a));
+    refused!(try_block_payee, "block_payee", (a, s.vendor));
+    assert_eq!(s.vault.balance(), 10_000);
+}
+
+#[test]
+fn guardian_can_only_make_things_stricter() {
+    let s = setup();
+    let g = &s.guardian;
+    let v = &s.vault;
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("x"));
+
+    // Allowed: pause, block, reject.
+    v.mock_auths(&[as_only(&s, g, "pause", (g.clone(),).into_val(&s.env))]).pause(g);
+    v.mock_auths(&[as_only(&s, g, "reject", (g.clone(), pid).into_val(&s.env))]).reject(g, &pid);
+    v.mock_auths(&[as_only(&s, g, "block_payee", (g.clone(), s.vendor.clone()).into_val(&s.env))])
+        .block_payee(g, &s.vendor);
+
+    // Refused: everything that loosens or moves money.
+    assert!(v.mock_auths(&[as_only(&s, g, "unpause", ().into_val(&s.env))]).try_unpause().is_err());
+    assert!(v
+        .mock_auths(&[as_only(&s, g, "withdraw", (g.clone(), 1i128).into_val(&s.env))])
+        .try_withdraw(g, &1)
+        .is_err());
+    assert!(v
+        .mock_auths(&[as_only(&s, g, "set_payee", (s.vendor.clone(), PayeeStatus::Approved).into_val(&s.env))])
+        .try_set_payee(&s.vendor, &PayeeStatus::Approved)
+        .is_err());
+    assert!(v.mock_auths(&[as_only(&s, g, "approve", (pid,).into_val(&s.env))]).try_approve(&pid).is_err());
+    assert!(v.paused());
+}
+
+#[test]
+fn outsider_cannot_pause_or_pretend_to_be_guardian() {
+    let s = setup();
+    let o = Address::generate(&s.env);
+    let r = s.vault.mock_auths(&[as_only(&s, &o, "pause", (o.clone(),).into_val(&s.env))]).try_pause(&o);
+    assert!(r.is_err());
+    // Naming the guardian without its signature fails too.
+    let r = s
+        .vault
+        .mock_auths(&[as_only(&s, &o, "pause", (s.guardian.clone(),).into_val(&s.env))])
+        .try_pause(&s.guardian);
+    assert!(r.is_err());
+    assert!(!s.vault.paused());
+}
+
+#[test]
+fn only_the_agent_key_can_pay_or_propose() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    let o = Address::generate(&s.env);
+    let r = s.vault.mock_auths(&[as_only(&s, &o, "pay", (id,).into_val(&s.env))]).try_pay(&id);
+    assert!(r.is_err());
+    let r = s
+        .vault
+        .mock_auths(&[as_only(&s, &o, "propose", (id, symbol_short!("x")).into_val(&s.env))])
+        .try_propose(&id, &symbol_short!("x"));
+    assert!(r.is_err());
+    // The real agent key works.
+    s.vault
+        .mock_auths(&[as_only(&s, &s.agent, "pay", (id,).into_val(&s.env))])
+        .pay(&id);
+    assert_eq!(s.usdc.balance(&s.vendor), 100);
+}
+
+#[test]
+fn bad_inputs_are_refused() {
+    let s = setup();
+    assert_eq!(err(s.vault.try_add_bill(&s.vendor, &0, &0, &T0, &memo(&s.env))), Error::BadAmount);
+    assert_eq!(err(s.vault.try_withdraw(&s.owner, &-5)), Error::BadAmount);
+    let bad = Policy { per_payment_cap: -1, daily_cap: 0, cash_buffer: 0 };
+    assert_eq!(err(s.vault.try_set_policy(&bad)), Error::BadPolicy);
+}
+
+#[test]
+fn views_list_bills_and_proposals() {
+    let s = setup();
+    let a = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    s.vault.add_bill(&s.vendor, &200, &0, &T0, &memo(&s.env));
+    s.vault.propose(&a, &symbol_short!("x"));
+    assert_eq!(s.vault.bills().len(), 2);
+    assert_eq!(s.vault.proposals().len(), 1);
+    assert_eq!(s.vault.payee(&s.vendor), PayeeStatus::Approved);
+    assert_eq!(s.vault.owner(), s.owner);
+    assert_eq!(s.vault.agent(), s.agent);
+    assert_eq!(s.vault.guardian(), Some(s.guardian.clone()));
+}
