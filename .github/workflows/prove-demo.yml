@@ -44,7 +44,10 @@ jobs:
         working-directory: agent
         env:
           AMOUNT: ${{ inputs.amount }}
-        run: npx tsx src/prove-demo.ts "$AMOUNT" ../proof.json
+        run: |
+          npx tsx src/prove-demo.ts "$AMOUNT" ../proof.json
+          # Also as an annotation: readable through the API where artifact storage is not.
+          echo "::notice title=proof::$(cat ../proof.json)"
       - uses: actions/upload-artifact@v4
         with:
           name: proof
