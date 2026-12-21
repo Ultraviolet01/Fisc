@@ -38,3 +38,11 @@ test("Fisc uses only Claude Haiku", async () => {
   const { MODEL } = await import("./model.ts");
   assert.equal(MODEL, "claude-haiku-5-5");
 });
+
+test("Claude sees plain USDC amounts, not base units", async () => {
+  const { reviewPrompt, usdc } = await import("./review.ts");
+  assert.equal(usdc(12_400_000_000n), "1240");
+  assert.equal(usdc(5_000_000n), "0.5");
+  const p = reviewPrompt({ id: 1, payee: "G", amount: 12_400_000_000n, memo: "x" }, [], [12_400_000_000n]);
+  assert.ok(p.includes('"amount_usdc":"1240"') && p.includes('["1240"]') && !p.includes("12400000000"));
+});

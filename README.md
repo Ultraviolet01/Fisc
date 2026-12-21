@@ -301,7 +301,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 35 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cd agent && npm ci && npm test   # 36 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 9 dashboard tests: amounts, labels, roles, council actions
 ```
 
