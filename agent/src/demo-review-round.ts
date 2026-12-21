@@ -14,6 +14,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 
+// Stop with a readable message instead of hanging silently.
+process.on("unhandledRejection", (e) => {
+  console.error(`\nStopped: ${e instanceof Error ? e.message : e}`);
+  process.exit(1);
+});
+
 // This run keeps its own payment history, apart from any earlier runs.
 process.env.FISC_STATE = join(mkdtempSync(join(tmpdir(), "fisc-")), "state.json");
 const { TESTNET, Vault } = await import("./vault.ts");
@@ -28,10 +34,24 @@ const D = 10_000_000n;
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 
+/** Friendbot is sometimes slow or rate-limited: 30 s per try, 4 tries, pausing between them. */
+async function friendbot(addr: string, label: string) {
+  for (let i = 1; i <= 4; i++) {
+    try {
+      const r = await fetch(`https://friendbot.stellar.org/?addr=${addr}`, { signal: AbortSignal.timeout(30_000) });
+      if (r.ok) return;
+      console.log(`  friendbot answered ${r.status} for ${label}, try ${i} of 4`);
+    } catch (e) {
+      console.log(`  friendbot did not answer for ${label} (${e instanceof Error ? e.name : e}), try ${i} of 4`);
+    }
+    await new Promise((ok) => setTimeout(ok, 5_000 * i));
+  }
+  throw new Error(`Friendbot would not fund ${label}; wait a minute and run the script again`);
+}
+
 async function account(label: string, trust: boolean) {
   const kp = Keypair.random();
-  const r = await fetch(`https://friendbot.stellar.org/?addr=${kp.publicKey()}`);
-  if (!r.ok) throw new Error(`friendbot ${r.status} for ${label}`);
+  await friendbot(kp.publicKey(), label);
   if (trust) {
     const tx = new TransactionBuilder(await horizon.loadAccount(kp.publicKey()), { fee: "1000", networkPassphrase: Networks.TESTNET })
       .addOperation(Operation.changeTrust({ asset: USDC })).setTimeout(60).build();
@@ -52,7 +72,7 @@ const agent = await account("agent", false);
 const northwind = await account("northwind", true);
 const atlas = await account("atlas", true);
 // Blend's faucet: 1,000 test USDC to the owner (it adds the trustline too).
-const ftx = TransactionBuilder.fromXDR(await (await fetch(FAUCET + owner.publicKey())).text(), Networks.TESTNET);
+const ftx = TransactionBuilder.fromXDR(await (await fetch(FAUCET + owner.publicKey(), { signal: AbortSignal.timeout(60_000) })).text(), Networks.TESTNET);
 ftx.sign(owner);
 await horizon.submitTransaction(ftx);
 
