@@ -5,3 +5,4 @@ test_snapshots/
 dist/
 .fisc-state.json
 .fisc-keys.json
+agent/.fisc-keepalive
