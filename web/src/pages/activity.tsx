@@ -5,6 +5,7 @@ import { txUrl } from "../chain";
 import { useSlider } from "../site";
 import { type PageProps, Amount, Head, describeEvent, proposalStatus, usd, when } from "./shared";
 import { paidByAgent } from "../model";
+import { ExportButton } from "./export";
 
 type Filter = "all" | "paid" | "waited" | "yield" | "changes";
 const GROUPS: Record<Filter, string[] | null> = {
@@ -29,7 +30,9 @@ export function Activity(p: PageProps) {
 
   return (
     <>
-      <Head title="Activity" sub="Every move, the rule it checked, and its proof on Stellar" />
+      <Head title="Activity" sub="Every move, the rule it checked, and its proof on Stellar">
+        <ExportButton vaultId={p.vaultId} company={p.name} snap={s} events={p.events} label="Export to Excel" />
+      </Head>
       <div className="stat4">
         <section className="card card-pad">
           <span className="muted">Paid from the vault</span>

@@ -926,3 +926,15 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--t
 .docs-body .mono { font-family: var(--mono); font-size: 13px; }
 .l-foot { gap: 24px; flex-wrap: wrap; }
 @media (max-width: 900px) { .l-foot { justify-content: flex-start; gap: 12px 20px; } }
+
+/* Export to Excel */
+.export-wrap { position: relative; display: inline-flex; }
+.export-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(360px, 90vw); padding: 16px; display: flex; flex-direction: column; gap: 10px; text-align: left; box-shadow: 0 12px 40px rgba(0,0,0,.16); }
+.export-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { border: 1px solid var(--line, #d8dedc); background: transparent; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.chip-btn.on { background: #0b5c55; border-color: #0b5c55; color: #fff; }
+
+/* CSV import */
+.csv-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; display: block; max-height: 240px; overflow: auto; }
+.csv-table th, .csv-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.csv-table tr.done td { color: var(--muted); }

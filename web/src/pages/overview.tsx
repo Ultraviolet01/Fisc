@@ -5,6 +5,7 @@ import { cashFlows } from "../chain";
 import { LendingCard } from "./lending";
 import { Check, Ledger } from "../icons";
 import { useSlider } from "../site";
+import { ExportButton } from "./export";
 import { balanceSamples, checkLabel, dueText, fmt, paidByAgent } from "../model";
 import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEvent, invested, proposalStatus, tokenName, usd, who } from "./shared";
 
@@ -24,6 +25,7 @@ export function Overview(p: PageProps) {
         <button className="btn" onClick={p.onDeposit}>
           Deposit
         </button>
+        <ExportButton vaultId={p.vaultId} company={p.name} snap={s} events={p.events} />
         {p.canAct && (
           <button className="btn primary" onClick={p.onAddBill}>
             Add bill

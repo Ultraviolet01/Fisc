@@ -5,6 +5,7 @@ import deployment from "../../deployments/testnet.json";
 import { connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { fmt, refusal, short, toUnits } from "./model";
+import { CSV_MAX, CSV_TEMPLATE, parseBillsCsv, type CsvBill } from "./billsCsv";
 import { who } from "./pages/shared";
 
 export function Overlay({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
@@ -293,6 +294,7 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
           Add a bill
         </h1>
         <p className="lead">What to pay, to whom, how much and when. The agent can pay only bills listed here, and can never change one.</p>
+        <CsvImport send={send} payees={snap.payees} council={council} onDone={onClose} />
         <InvoiceReader
           approved={known.filter((a) => snap.payees[a] === 1)}
           onDraft={(d) => setF({ ...f, memo: d.memo || f.memo, payee: d.payee, amount: d.amount, due: /^\d{4}-\d{2}-\d{2}$/.test(d.due) ? d.due : f.due })}
@@ -338,6 +340,85 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
         <p className="muted tiny centered">Fisc pays it up to 3 days before it is due</p>
       </section>
     </Overlay>
+  );
+}
+
+// ---------------------------------------------------------------- csv import
+
+/** Many bills from one CSV file: every row checked first, then one signature per bill (Soroban runs one call per transaction). */
+export function CsvImport({ send, payees, council, onDone }: { send: Send; payees: Record<string, number>; council: boolean; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<CsvBill[]>([]);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [done, setDone] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [stopped, setStopped] = useState<string | null>(null);
+  const load = async (file: File) => {
+    setDone(0); setStopped(null);
+    const r = parseBillsCsv(await file.text());
+    setRows(r.bills); setErrors(r.errors);
+  };
+  const run = async () => {
+    setRunning(true); setStopped(null);
+    for (let i = done; i < rows.length; i++) {
+      const b = rows[i];
+      const ok = await send(`Add bill ${i + 1} of ${rows.length}`, "add_bill", { payee: b.payee, amount: b.amount, period: b.period, first_due: b.firstDue, memo: b.memo });
+      if (!ok) { setStopped(`Stopped at bill ${i + 1} (line ${b.line}). Bills before it were added; press the button again to go on.`); setRunning(false); return; }
+      setDone(i + 1);
+    }
+    setRunning(false);
+    onDone();
+  };
+  const template = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: "text/csv" }));
+    a.download = "fisc-bills-template.csv";
+    a.click();
+  };
+  if (!open)
+    return (
+      <button type="button" className="link new" onClick={() => setOpen(true)}>
+        Import many bills from a CSV file
+      </button>
+    );
+  return (
+    <div className="field csv-import">
+      <span className="label">Import bills from CSV</span>
+      <input type="file" accept=".csv,text/csv" aria-label="Bills CSV file" disabled={running} onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
+      <span className="hint">
+        Columns: bill, payee, amount, due (YYYY-MM-DD), repeats (once, weekly, monthly, yearly or days). Up to {CSV_MAX} bills; every row is checked before anything is signed.{" "}
+        <button type="button" className="link" onClick={template}>Download a template</button>
+      </span>
+      {errors.length > 0 && (
+        <div className="error" role="alert">
+          <strong>Nothing imported. Fix these lines:</strong>
+          <ul>{errors.slice(0, 12).map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <>
+          <table className="csv-table">
+            <thead><tr><th>Bill</th><th>Payee</th><th>Amount</th><th>Due</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((b, i) => (
+                <tr key={b.line} className={i < done ? "done" : ""}>
+                  <td>{b.memo}</td>
+                  <td className="mono">{who(b.payee)}{payees[b.payee] === 1 ? "" : payees[b.payee] === 2 ? " (blocked)" : " (not approved)"}</td>
+                  <td className="num">{fmt(b.amount)}</td>
+                  <td>{new Date(Number(b.firstDue) * 1000).toISOString().slice(0, 10)}{b.period ? ` +${Number(b.period) / 86400}d` : ""}</td>
+                  <td>{i < done ? "Added" : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {stopped && <p className="error">{stopped}</p>}
+          <button type="button" className="btn primary block" onClick={run} disabled={running || done === rows.length}>
+            {running ? `Signing ${done + 1} of ${rows.length}…` : done ? `Go on: add the other ${rows.length - done}` : `${council ? "Propose" : "Add"} all ${rows.length} bills (one signature each)`}
+          </button>
+          <span className="hint">Bills to a payee you have not approved are listed, but Fisc brings each one to you instead of paying it.</span>
+        </>
+      )}
+    </div>
   );
 }
 
