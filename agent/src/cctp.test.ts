@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { StrKey } from "@stellar/stellar-sdk";
-import { STELLAR_CCTP, burnArgs, exportArgs, checkBurnArgs, contractToBytes32, forwarderHookData } from "./cctp.ts";
+import { EVM_CHAINS, STELLAR_CCTP, burnArgs, chain, exportArgs, checkBurnArgs, contractToBytes32, forwarderHookData } from "./cctp.ts";
 
 const VAULT = "CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET";
 
@@ -35,4 +35,12 @@ test("burning to Ethereum pads the address and refuses a 7th decimal", () => {
   assert.equal(a.destination_domain, 0);
   assert.throws(() => exportArgs(1n, "0x" + "ab".repeat(20)), /6 decimals/);
   assert.throws(() => exportArgs(10n, "G..."), /Ethereum/);
+});
+
+test("each network burns its own USDC and sends to its own domain", () => {
+  assert.equal(burnArgs(1_000_000n, STELLAR_CCTP.forwarder, "arbitrum").burnToken, EVM_CHAINS.arbitrum.usdc);
+  assert.equal(burnArgs(1_000_000n, STELLAR_CCTP.forwarder, "base").burnToken, EVM_CHAINS.base.usdc);
+  assert.equal(exportArgs(10n, "0x" + "ab".repeat(20), "arbitrum").destination_domain, 3);
+  assert.equal(exportArgs(10n, "0x" + "ab".repeat(20), "base").destination_domain, 6);
+  assert.throws(() => chain("bnb"), /not on CCTP/);
 });

@@ -19,19 +19,31 @@ import { Keypair, StrKey, contract, rpc } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import { TESTNET } from "./vault.ts";
 
-export const SEPOLIA = {
-  rpc: process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com",
-  domain: 0,
-  usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
-  tokenMessenger: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA", // TokenMessengerV2
-};
+/**
+ * The EVM test networks Fisc moves USDC with. Circle deploys CCTP V2 at the
+ * same addresses on every EVM testnet; only the domain, RPC and USDC differ.
+ * BNB Chain is not a CCTP network, so it is not here.
+ */
+const TOKEN_MESSENGER_V2 = "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA";
+const MESSAGE_TRANSMITTER_V2 = "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275";
+export const EVM_CHAINS = {
+  sepolia: { name: "Ethereum Sepolia", domain: 0, rpc: "https://ethereum-sepolia-rpc.publicnode.com", usdc: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", explorer: "https://sepolia.etherscan.io/tx/" },
+  arbitrum: { name: "Arbitrum Sepolia", domain: 3, rpc: "https://arbitrum-sepolia-rpc.publicnode.com", usdc: "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d", explorer: "https://sepolia.arbiscan.io/tx/" },
+  base: { name: "Base Sepolia", domain: 6, rpc: "https://base-sepolia-rpc.publicnode.com", usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", explorer: "https://base-sepolia.blockscout.com/tx/" },
+} as const;
+export type EvmChain = keyof typeof EVM_CHAINS;
+export function chain(name: string) {
+  const c = (EVM_CHAINS as Record<string, (typeof EVM_CHAINS)[EvmChain]>)[name];
+  if (!c) throw new Error(`unknown network ${name}; use ${Object.keys(EVM_CHAINS).join(", ")} (BNB Chain is not on CCTP)`);
+  return { ...c, tokenMessenger: TOKEN_MESSENGER_V2, messageTransmitter: MESSAGE_TRANSMITTER_V2 };
+}
+export const SEPOLIA = chain("sepolia");
 export const STELLAR_CCTP = {
   domain: 27,
   forwarder: "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
   tokenMessengerMinter: "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
   usdc: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
 };
-export const SEPOLIA_MESSAGE_TRANSMITTER = "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275"; // MessageTransmitterV2
 const IRIS = "https://iris-api-sandbox.circle.com";
 
 /** Circle's hook layout: 24 zero bytes, u32 version 0, u32 length, strkey as UTF-8. */
@@ -50,10 +62,10 @@ export function forwarderHookData(recipient: string): string {
 export const contractToBytes32 = (c: string) => "0x" + Buffer.from(StrKey.decodeContract(c)).toString("hex");
 
 /** The arguments for depositForBurnWithHook, checked against Circle's rule. */
-export function burnArgs(amount: bigint, recipient: string) {
+export function burnArgs(amount: bigint, recipient: string, from: EvmChain = "sepolia") {
   const forwarder = contractToBytes32(STELLAR_CCTP.forwarder);
   const a = {
-    amount, destinationDomain: STELLAR_CCTP.domain, mintRecipient: forwarder, burnToken: SEPOLIA.usdc,
+    amount, destinationDomain: STELLAR_CCTP.domain, mintRecipient: forwarder, burnToken: chain(from).usdc,
     destinationCaller: forwarder, maxFee: 0n, minFinalityThreshold: 2000, hookData: forwarderHookData(recipient),
   };
   checkBurnArgs(a, recipient);
@@ -77,13 +89,13 @@ function burnArgsUnchecked() {
  * so we refuse amounts with a seventh digit rather than leave dust behind.
  * destination_caller is zero, so anyone may relay the message on Ethereum.
  */
-export function exportArgs(amount7: bigint, evmRecipient: string) {
+export function exportArgs(amount7: bigint, evmRecipient: string, to: EvmChain = "sepolia") {
   if (!/^0x[0-9a-fA-F]{40}$/.test(evmRecipient)) throw new Error(`not an Ethereum address: ${evmRecipient}`);
   if (amount7 <= 0n) throw new Error("amount must be positive");
   if (amount7 % 10n !== 0n) throw new Error("Stellar USDC burns only to 6 decimals; drop the 7th");
   return {
     amount: amount7,
-    destination_domain: SEPOLIA.domain,
+    destination_domain: chain(to).domain,
     mint_recipient: Buffer.concat([Buffer.alloc(12), Buffer.from(evmRecipient.slice(2), "hex")]),
     burn_token: STELLAR_CCTP.usdc,
     destination_caller: Buffer.alloc(32),
@@ -106,10 +118,10 @@ async function attestation(domain: number, txHash: string) {
 }
 
 /** The vault's owner takes USDC out of the USDC vault and burns it for an Ethereum address. */
-export async function out(amountUsdc: string, evmRecipient: string, ownerSecret: string, vaultId: string) {
+export async function out(to: EvmChain, amountUsdc: string, evmRecipient: string, ownerSecret: string, vaultId: string) {
   const owner = Keypair.fromSecret(ownerSecret);
   const amount = BigInt(Math.round(Number(amountUsdc) * 1e6)) * 10n;
-  const a = exportArgs(amount, evmRecipient);
+  const a = exportArgs(amount, evmRecipient, to);
   const s = contract.basicNodeSigner(owner, TESTNET.networkPassphrase);
   const opts = { rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: owner.publicKey(), signTransaction: s.signTransaction };
   const vault: any = await contract.Client.from({ contractId: vaultId, ...opts });
@@ -130,12 +142,13 @@ export async function out(amountUsdc: string, evmRecipient: string, ownerSecret:
 }
 
 /** Wait for Circle's attestation of a Stellar burn, then receive the USDC on Sepolia. */
-export async function claim(stellarTx: string) {
+export async function claim(to: EvmChain, stellarTx: string) {
+  const c = chain(to);
   const msg = await attestation(STELLAR_CCTP.domain, stellarTx);
-  const wallet = new Wallet(evmKey(), new JsonRpcProvider(SEPOLIA.rpc));
-  const mt = new Contract(SEPOLIA_MESSAGE_TRANSMITTER, ["function receiveMessage(bytes,bytes) returns (bool)"], wallet);
+  const wallet = new Wallet(evmKey(), new JsonRpcProvider(c.rpc));
+  const mt = new Contract(c.messageTransmitter, ["function receiveMessage(bytes,bytes) returns (bool)"], wallet);
   const tx = await mt.receiveMessage(msg.message, msg.attestation);
-  console.log(`receive ${tx.hash} https://sepolia.etherscan.io/tx/${tx.hash}`);
+  console.log(`receive on ${c.name} ${tx.hash} ${c.explorer}${tx.hash}`);
   await tx.wait();
   return tx.hash as string;
 }
@@ -145,27 +158,28 @@ function evmKey(): string {
   return JSON.parse(readFileSync(new URL("../.fisc-keys.json", import.meta.url), "utf8"))["fisc-evm"];
 }
 
-export async function burn(amountUsdc: string, recipient: string) {
-  const wallet = new Wallet(evmKey(), new JsonRpcProvider(SEPOLIA.rpc));
-  const a = burnArgs(parseUnits(amountUsdc, 6), recipient);
-  const usdc = new Contract(SEPOLIA.usdc, ["function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"], wallet);
-  if ((await usdc.allowance(wallet.address, SEPOLIA.tokenMessenger)) < a.amount) {
-    const ap = await usdc.approve(SEPOLIA.tokenMessenger, a.amount);
+export async function burn(from: EvmChain, amountUsdc: string, recipient: string) {
+  const c = chain(from);
+  const wallet = new Wallet(evmKey(), new JsonRpcProvider(c.rpc));
+  const a = burnArgs(parseUnits(amountUsdc, 6), recipient, from);
+  const usdc = new Contract(c.usdc, ["function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"], wallet);
+  if ((await usdc.allowance(wallet.address, c.tokenMessenger)) < a.amount) {
+    const ap = await usdc.approve(c.tokenMessenger, a.amount);
     console.log(`approve ${ap.hash}`);
     await ap.wait();
   }
-  const tm = new Contract(SEPOLIA.tokenMessenger, ["function depositForBurnWithHook(uint256,uint32,bytes32,address,bytes32,uint256,uint32,bytes)"], wallet);
+  const tm = new Contract(c.tokenMessenger, ["function depositForBurnWithHook(uint256,uint32,bytes32,address,bytes32,uint256,uint32,bytes)"], wallet);
   const tx = await tm.depositForBurnWithHook(a.amount, a.destinationDomain, a.mintRecipient, a.burnToken, a.destinationCaller, a.maxFee, a.minFinalityThreshold, a.hookData);
-  console.log(`burn ${tx.hash} https://sepolia.etherscan.io/tx/${tx.hash}`);
+  console.log(`burn on ${c.name} ${tx.hash} ${c.explorer}${tx.hash}`);
   await tx.wait();
   return tx.hash as string;
 }
 
 /** Wait for Circle's attestation, then mint on Stellar through the forwarder. */
-export async function mint(burnTx: string, payerSecret: string) {
+export async function mint(from: EvmChain, burnTx: string, payerSecret: string) {
   let msg: { message: string; attestation: string; status: string } | undefined;
   for (let i = 0; i < 180; i++) {
-    const r = await fetch(`${IRIS}/v2/messages/${SEPOLIA.domain}?transactionHash=${burnTx}`);
+    const r = await fetch(`${IRIS}/v2/messages/${chain(from).domain}?transactionHash=${burnTx}`);
     if (r.ok) {
       const m = (await r.json()).messages?.[0];
       if (m?.status === "complete") { msg = m; break; }
@@ -188,12 +202,15 @@ export async function mint(burnTx: string, payerSecret: string) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [cmd, a, b] = process.argv.slice(2);
-  if (cmd === "burn") await burn(a, b);
-  else if (cmd === "mint") await mint(a, process.env.FEE_PAYER_SECRET!);
+  // The network comes first; it may be left out for Ethereum Sepolia.
+  let [cmd, ...rest] = process.argv.slice(2);
+  const net = (rest[0] in EVM_CHAINS ? rest.shift() : "sepolia") as EvmChain;
+  const [a, b] = rest;
+  if (cmd === "burn") await burn(net, a, b);
+  else if (cmd === "mint") await mint(net, a, process.env.FEE_PAYER_SECRET!);
   else if (cmd === "out") {
     const v = JSON.parse(readFileSync(new URL("../../deployments/testnet-usdc.json", import.meta.url), "utf8")).vault;
-    await out(a, b, process.env.FEE_PAYER_SECRET!, v);
-  } else if (cmd === "claim") await claim(a);
-  else console.log("cctp burn <amount> <recipient> | mint <burn tx> | out <amount> <0x…> | claim <Stellar burn tx>");
+    await out(net, a, b, process.env.FEE_PAYER_SECRET!, v);
+  } else if (cmd === "claim") await claim(net, a);
+  else console.log("cctp burn|mint|out|claim [sepolia|arbitrum|base] ...");
 }
