@@ -57,6 +57,12 @@ export function vaultAction(kind: string, a: string[]): [Action, string] {
       return [call("set_agent", [addr(a[0]), nativeToScVal(until, { type: "u64" })]), `Replace the agent's key with ${a[0]} for ${a[1] ?? 90} days`];
     }
     case "set-guardian": return [call("set_guardian", [addr(a[0])]), `Make ${a[0]} the vault's guardian`];
+    case "link-telegram": {
+      // a[0] is sha256(code) in hex; the code itself never leaves the caller.
+      const link = (main as { alert_link: string }).alert_link;
+      const action: Action = { call: { target: link, fn: "link", args: [addr(vaultId), xdr.ScVal.scvBytes(Buffer.from(a[0], "hex"))] } };
+      return [action, "Link the owners' Telegram chat for alerts and the guardian"];
+    }
     case "set-owner": return [call("set_owner", [addr(a[0])]), `Hand the vault to ${a[0]}`];
     default: throw new Error(`unknown action ${kind}`);
   }
