@@ -73,6 +73,10 @@ const northwind = await account("northwind", true);
 const atlas = await account("atlas", true);
 if (!process.env.FEE_PAYER_SECRET) throw new Error("FEE_PAYER_SECRET is not set: run `npm run fee-payer`, then send it Circle USDC from faucet.circle.com");
 const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET);
+{
+  const bal = (await horizon.loadAccount(payer.publicKey()).catch(() => null))?.balances.find((b: any) => b.asset_code === "USDC" && b.asset_issuer === USDC.issuer);
+  if (!bal || Number(bal.balance) < 1) throw new Error(`the fee payer ${payer.publicKey()} holds ${bal ? bal.balance : "no"} Circle USDC; it needs 1. Request USDC on Stellar testnet at faucet.circle.com for that address, then run this again`);
+}
 
 // The vault: caps 1.00 per payment, 5.00 a day, 0.20 cash buffer; the agent's key for 30 days.
 let tx = new TransactionBuilder(await server.getAccount(owner.publicKey()), { fee: BASE_FEE, networkPassphrase: TESTNET.networkPassphrase })
