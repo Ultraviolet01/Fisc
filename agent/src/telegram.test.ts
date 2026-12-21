@@ -32,3 +32,16 @@ test("the new read commands, a block reason, and the Approve button", () => {
   assert.deepEqual(parseCommand("approve:4"), { kind: "approve", proposal: 4 });
   assert.equal(parseCommand("/approve x").kind, "error");
 });
+
+test("linking a chat needs the code whose hash the owner signed on chain", async () => {
+  const { checkLink } = await import("./bot.ts");
+  const { createHash } = await import("node:crypto");
+  const code = "k3J9xQ2mP0aZ7wLr5TbY1c";
+  const onChain = createHash("sha256").update(code).digest("hex");
+  assert.equal(checkLink(code, undefined, {}, "1"), "nolink");
+  assert.equal(checkLink("someone-elses-guess-1234", onChain, {}, "1"), "wrong");
+  assert.equal(checkLink(code, onChain, {}, "1"), "ok");
+  // Once chat 1 used it, chat 2 cannot reuse the same code; chat 1 may press Start again.
+  assert.equal(checkLink(code, onChain, { hash: onChain, chat: "1" }, "2"), "used");
+  assert.equal(checkLink(code, onChain, { hash: onChain, chat: "1" }, "1"), "ok");
+});

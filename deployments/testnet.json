@@ -9,7 +9,7 @@
   "lending_token": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
   "owner": "CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU",
   "agent": "GBWZULK43FK4ABWQUK4PRUU2VMIS2H655H24AKA63OB7SPP6IUODKIMD",
-  "guardian": "GBUEV5IHSGZD3IVRZBOQW25W25HBUF23SAK6C5DL3U7PCIUDHI5OUCZL",
+  "guardian": "GBRATUGKRGMTM6LAJ2KUQIV6XNTIJICC2EQVYFKVKG2GGORCS5CM6RO5",
   "agent_expires": 1805644965,
   "owner_signers": {
     "threshold": 2,
@@ -74,5 +74,6 @@
     "cofounder": "GBWIKPIYWFM3XKTKJFIYY7OQBKAU4ENVVOPU3EV7EFO3DI4U5ARWEPV7",
     "accountant": "GBF5LINI5EC5NEM3JDM64U5IX5CA5HDXLILVF6JHA5L4G66FUMFSRHVF"
   },
-  "agent_note": "Agent key replaced by council proposal #8 (txs e4cefac4\u2026, 525eb5e0\u2026, 6bbc721e\u2026); its secret is held by the owner and stored only as the GitHub secret AGENT_SECRET"
+  "agent_note": "Agent key replaced by council proposal #8 (txs e4cefac4\u2026, 525eb5e0\u2026, 6bbc721e\u2026); its secret is held by the owner and stored only as the GitHub secret AGENT_SECRET",
+  "alert_link": "CDVVMFLCBRHQUEYJ6ZQ7FE6XT2SKUA2LFSYNLYUJOXE457L7SSB2PSO5"
 }

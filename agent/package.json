@@ -24,6 +24,7 @@
     "deploy-blend": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-blend.ts",
     "blend-faucet": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/blend-faucet.ts",
     "demo-risk": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/demo-risk.ts",
+    "deploy-alert-link": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-alert-link.ts",
     "fee-payer": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/fee-payer.ts"
   },
   "engines": {

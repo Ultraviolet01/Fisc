@@ -938,3 +938,8 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--t
 .csv-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; display: block; max-height: 240px; overflow: auto; }
 .csv-table th, .csv-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .csv-table tr.done td { color: var(--muted); }
+
+.tg-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.tg-row input { min-width: 200px; flex: 0 1 240px; }
+.btn.disabled { opacity: 0.55; pointer-events: none; }
+.err { color: var(--bad, #b42318); }

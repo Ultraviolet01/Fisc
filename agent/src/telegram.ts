@@ -1,15 +1,18 @@
 // Telegram: alerts to the owner, and a guardian bot that can only make the
 // vault stricter (pause, block a payee, reject a proposal).
 
+import { loadState } from "./config.ts";
+
 export interface TgConfig {
   token: string;
+  /** The owner's chat: linked from the dashboard (saved in the agent's state), or TELEGRAM_CHAT_ID. "" until linked. */
   chatId: string;
 }
 
 export function tgConfig(): TgConfig | undefined {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-  return token && chatId ? { token, chatId } : undefined;
+  if (!token) return undefined;
+  return { token, chatId: process.env.TELEGRAM_CHAT_ID || loadState().telegramChat || "" };
 }
 
 async function api(cfg: TgConfig, method: string, body: unknown): Promise<any> {
@@ -32,7 +35,7 @@ const rows = <T>(xs: T[]): T[][] => xs.reduce<T[][]>((r, x, i) => (i % 2 ? r[r.l
 export async function notify(text: string, buttons: Button[] = []): Promise<void> {
   console.log(`[alert] ${text}`);
   const cfg = tgConfig();
-  if (!cfg) return;
+  if (!cfg?.chatId) return;
   await api(cfg, "sendMessage", {
     chat_id: cfg.chatId,
     text,
@@ -45,6 +48,10 @@ export interface Update {
   update_id: number;
   message?: { chat: { id: number }; text?: string };
   callback_query?: { id: string; data?: string; message?: { chat: { id: number } } };
+}
+
+export async function say(cfg: TgConfig, chatId: string, text: string) {
+  await api(cfg, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
 }
 
 export async function getUpdates(cfg: TgConfig, offset: number | undefined, timeout = 30): Promise<Update[]> {

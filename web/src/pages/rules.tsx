@@ -1,7 +1,11 @@
 // Payees and Rules. The vault's settings live here: limits, payees,
 // the agent's key (pause, renew, switch off) and the owners' council.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Address, xdr } from "@stellar/stellar-sdk";
+import deployment from "../../../deployments/testnet.json";
+import { alertLinkOf } from "../chain";
+import { clearPending, hex, loadPending, newLinkCode, savePending, sha256, telegramUrl } from "../telegramLink";
 import { buildAction, KINDS, type Kind } from "../councilActions";
 import { Ledger, Pause, Play } from "../icons";
 import { enumIndex, short, toUnits } from "../model";
@@ -192,8 +196,97 @@ export function Rules(p: PageProps) {
         )}
       </section>
 
+      <TelegramCard p={p} />
+
       {p.council && <CouncilCard p={p} />}
     </>
+  );
+}
+
+const LINK = (deployment as { alert_link?: string }).alert_link;
+const BOT_KEY = "fisc.telegram.bot";
+
+/** Connect Telegram: the owner signs the hash of a one-time code on chain, then opens the bot with the code. */
+function TelegramCard({ p }: { p: PageProps }) {
+  const [linked, setLinked] = useState<{ hash: string; at: number } | null | undefined>(undefined);
+  const [bot, setBot] = useState(() => localStorage.getItem(BOT_KEY) ?? (deployment as { telegram_bot?: string }).telegram_bot ?? "");
+  const [pending, setPending] = useState(() => loadPending(p.vaultId));
+  const [pendingHash, setPendingHash] = useState<string>();
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (!LINK) return;
+    alertLinkOf(LINK, p.vaultId)
+      .then((l) => setLinked(l ? { hash: hex(l.code_hash), at: Number(l.at) * 1000 } : null))
+      .catch(() => setLinked(null));
+  }, [p.vaultId, p.busy]);
+  useEffect(() => {
+    if (pending) sha256(pending).then((h) => setPendingHash(hex(h)));
+  }, [pending]);
+
+  if (!LINK) return null;
+  const ready = !!pending && !!linked && linked.hash === pendingHash; // signed on chain: the link can be opened
+  let url = "";
+  try {
+    url = pending && bot ? telegramUrl(bot, pending) : "";
+  } catch {}
+
+  const connect = async () => {
+    setErr("");
+    try {
+      telegramUrl(bot, "x");
+    } catch (e) {
+      return setErr("Enter your bot's username, e.g. @FiscGuardBot");
+    }
+    localStorage.setItem(BOT_KEY, bot);
+    const code = newLinkCode();
+    const h = await sha256(code);
+    savePending(p.vaultId, code);
+    setPending(code);
+    const ok =
+      p.role === "member" && p.council
+        ? await p.call("Link Telegram", p.council.id, "__propose", {
+            action: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Call"), new Address(LINK).toScVal(), xdr.ScVal.scvSymbol("link"), xdr.ScVal.scvVec([new Address(p.vaultId).toScVal(), xdr.ScVal.scvBytes(Buffer.from(h))])]),
+            memo: "Link the owners' Telegram chat for alerts and the guardian",
+          })
+        : await p.call("Link Telegram", LINK, "link", { vault: p.vaultId, code_hash: Buffer.from(h) });
+    if (!ok) {
+      clearPending(p.vaultId);
+      setPending(null);
+    }
+  };
+
+  return (
+    <section className="card card-pad gap-top">
+      <div className="card-head">
+        <div>
+          <h2>Telegram alerts</h2>
+          <p className="sub">
+            Held payments reach your chat, and the guardian answers /balance, /pending, /bills, /pause, /block. Linking is signed on chain, so only a chat you
+            open from here is accepted.
+          </p>
+        </div>
+        <span className={`pill ${linked ? "ok" : ""}`}>{linked === undefined ? "…" : linked ? "Linked" : "Not linked"}</span>
+      </div>
+      {linked && <p className="muted small">Link signed {new Date(linked.at).toLocaleString("en-GB")}. A new link replaces it and disconnects the old chat.</p>}
+      {p.canAct ? (
+        <div className="tg-row">
+          <input value={bot} onChange={(e) => setBot(e.target.value)} placeholder="@YourFiscBot" aria-label="Bot username" />
+          <button className="btn dark" disabled={!!p.busy} onClick={connect}>
+            {linked ? "Link a new chat" : "Connect Telegram"}
+          </button>
+          {pending && url && (
+            <a className={`btn ${ready ? "" : "disabled"}`} href={ready ? url : undefined} target="_blank" rel="noreferrer" onClick={() => ready && clearPending(p.vaultId)}>
+              {ready ? "Open Telegram and press Start" : p.council ? "Open Telegram (once the council approves)" : "Waiting for the signature…"}
+            </a>
+          )}
+        </div>
+      ) : (
+        <p className="muted small">Only the vault's owners can link a chat.</p>
+      )}
+      {err && <p className="err small">{err}</p>}
+      {ready && <p className="muted small">The bot replies "Connected" on its next run (within 15 minutes when it runs on GitHub's schedule).</p>}
+    </section>
   );
 }
 

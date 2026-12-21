@@ -2,13 +2,15 @@
 // pause, block a payee and reject a proposal, and nothing else. Messages from
 // any chat other than the owner's are ignored.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { contract } from "@stellar/stellar-sdk";
 import { fileURLToPath } from "node:url";
 import { loadState, saveState } from "./config.ts";
 import { fmt } from "./round.ts";
 import { short } from "./guard.ts";
-import { answer, getUpdates, notify, parseCommand, setMenu, tgConfig, type Button } from "./telegram.ts";
-import { explorer, refusal, Vault } from "./vault.ts";
+import { answer, getUpdates, notify, parseCommand, say, setMenu, tgConfig, type Button } from "./telegram.ts";
+import { TESTNET, explorer, refusal, Vault } from "./vault.ts";
 
 const HELP =
   "Fisc guardian. I can only make the vault stricter.\n" +
@@ -37,6 +39,34 @@ export function linkedVaults(mainId: string): { id: string; name: string }[] {
   return out;
 }
 
+/** The link contract (contracts/alert-link) from deployments/testnet.json, or FISC_ALERT_LINK. */
+function alertLinkId(): string | undefined {
+  if (process.env.FISC_ALERT_LINK) return process.env.FISC_ALERT_LINK;
+  try {
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../deployments/testnet.json", import.meta.url)), "utf8")).alert_link;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The code hash the vault's owner signed on chain, hex, or undefined. */
+export async function linkedHash(vaultId: string, rpcUrl: string, passphrase: string): Promise<string | undefined> {
+  const id = alertLinkId();
+  if (!id) return undefined;
+  const c: any = await contract.Client.from({ contractId: id, rpcUrl, networkPassphrase: passphrase });
+  const l = (await c.get({ vault: vaultId })).result;
+  return l ? Buffer.from(l.code_hash).toString("hex") : undefined;
+}
+
+/** "/start <code>": does the code match the owner's on-chain link, and was it not used by another chat? */
+export function checkLink(code: string, onChain: string | undefined, usedBy: { hash?: string; chat?: string }, chat: string): "ok" | "nolink" | "wrong" | "used" {
+  if (!onChain) return "nolink";
+  const h = createHash("sha256").update(code).digest("hex");
+  if (h !== onChain) return "wrong";
+  if (usedBy.hash === h && usedBy.chat && usedBy.chat !== chat) return "used";
+  return "ok";
+}
+
 const isOpen = (p: { status: unknown }) => (typeof p.status === "number" ? p.status === 0 : (p.status as { tag: string }).tag === "Open");
 const day = (t: bigint) => new Date(Number(t) * 1000).toISOString().slice(0, 10);
 
@@ -60,7 +90,7 @@ export async function status(vault: Vault): Promise<string> {
 /** `once`: answer the commands waiting now and stop (for a scheduled job, e.g. every 15 minutes). */
 export async function runBot(vault: Vault, once = false) {
   const cfg = tgConfig();
-  if (!cfg) throw new Error("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID");
+  if (!cfg) throw new Error("set TELEGRAM_BOT_TOKEN");
   const state = loadState();
   await setMenu(cfg).catch(() => {});
   console.log(`guardian ${short(vault.address)} watching vault ${vault.id}`);
@@ -77,9 +107,25 @@ export async function runBot(vault: Vault, once = false) {
     for (const u of updates) {
       state.telegramOffset = u.update_id + 1;
       saveState(state);
-      const chat = u.message?.chat.id ?? u.callback_query?.message?.chat.id;
-      if (String(chat) !== cfg.chatId) continue; // only the owner's chat
+      const chat = String(u.message?.chat.id ?? u.callback_query?.message?.chat.id ?? "");
       const text = u.message?.text ?? u.callback_query?.data ?? "";
+      // Linking from the dashboard: t.me/<bot>?start=<code> arrives as "/start <code>".
+      const start = text.match(/^\/start\s+([A-Za-z0-9_-]{16,64})$/);
+      if (start && chat) {
+        const r = checkLink(start[1], await linkedHash(vault.id, TESTNET.rpcUrl, TESTNET.networkPassphrase).catch(() => undefined), { hash: state.telegramLink, chat: state.telegramChat }, chat);
+        if (r === "ok") {
+          state.telegramChat = chat;
+          state.telegramLink = createHash("sha256").update(start[1]).digest("hex");
+          saveState(state);
+          cfg.chatId = chat;
+          await say(cfg, chat, `Connected to Fisc vault ${short(vault.id)}. Alerts come here, and I take your commands.\n\n${HELP}`);
+        } else {
+          const why = { nolink: "The vault's owner has not linked Telegram yet: use Connect Telegram in the Fisc dashboard.", wrong: "That link does not match the one the vault's owner signed. Make a new one in the Fisc dashboard.", used: "That link was already used by another chat." }[r];
+          await say(cfg, chat, why).catch(() => {});
+        }
+        continue;
+      }
+      if (!cfg.chatId || chat !== cfg.chatId) continue; // only the owner's chat
       const reply = await handle(vault, text);
       if (u.callback_query) await answer(cfg, u.callback_query.id, replyText(reply).split("\n")[0].slice(0, 190)).catch(() => {});
       await notify(replyText(reply), typeof reply === "string" ? [] : reply.buttons);

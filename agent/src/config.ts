@@ -21,7 +21,7 @@ export function knownPayees(): KnownPayee[] {
 
 /** What the agent paid each payee before, for the spike check. Kept next to the agent. */
 const STATE = resolve(process.env.FISC_STATE ?? fileURLToPath(new URL("../.fisc-state.json", import.meta.url)));
-type State = { history: Record<string, string[]>; telegramOffset?: number };
+type State = { history: Record<string, string[]>; telegramOffset?: number; telegramChat?: string; telegramLink?: string };
 
 export function loadState(): State {
   if (!existsSync(STATE)) return { history: {} };

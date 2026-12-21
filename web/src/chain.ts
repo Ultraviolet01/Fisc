@@ -304,3 +304,8 @@ export async function cashFlows(token: string, vault: string): Promise<{ at: num
   }
   return out.sort((a, b) => b.at - a.at);
 }
+
+/** The Telegram link the vault's owner signed (contracts/alert-link), or null. */
+export async function alertLinkOf(linkContract: string, vault: string): Promise<{ code_hash: Uint8Array; at: bigint; by: string } | null> {
+  return (await view<{ code_hash: Uint8Array; at: bigint; by: string } | undefined>(await client(linkContract), "get", { vault })) ?? null;
+}
