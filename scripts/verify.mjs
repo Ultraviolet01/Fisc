@@ -40,8 +40,9 @@ const main = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"))
 step("testnet: read the live bills vault", "npx", ["tsx", "src/main.ts", "status"], "agent", (r) => r.status === 0 && /Balance/.test(r.stdout),
   { FISC_VAULT: main.vault, AGENT_SECRET: "", NODE_USE_ENV_PROXY: "1" });
 
-// Every transaction linked from the README.
-const readme = readFileSync(`${root}README.md`, "utf8");
+// Every transaction linked from the README and the docs it points to.
+const { readdirSync } = await import("node:fs");
+const readme = [`${root}README.md`, ...readdirSync(`${root}docs`).filter((f) => f.endsWith(".md")).map((f) => `${root}docs/${f}`)].map((f) => readFileSync(f, "utf8")).join("\n");
 const links = [...new Set([...readme.matchAll(/https:\/\/(stellar\.expert\/explorer\/testnet\/tx|sepolia\.etherscan\.io\/tx|sepolia\.arbiscan\.io\/tx|base-sepolia\.blockscout\.com\/tx)\/(0x[0-9a-f]{64}|[0-9a-f]{64})/g)].map((m) => `${m[1]} ${m[2]}`))];
 const rpc = { "sepolia.etherscan.io/tx": "https://ethereum-sepolia-rpc.publicnode.com", "sepolia.arbiscan.io/tx": "https://arbitrum-sepolia-rpc.publicnode.com", "base-sepolia.blockscout.com/tx": "https://base-sepolia-rpc.publicnode.com" };
 async function ok(link) {
@@ -67,9 +68,9 @@ for (let i = 0; i < links.length; i += 8) {
   got.forEach((g, j) => { if (g === false) bad.push(links[i + j]); if (g === null) unknown.push(links[i + j]); });
 }
 const stellar = links.filter((l) => l.startsWith("stellar")).length;
-if (bad.length) { record("README transactions", "FAIL", `${bad.length} failed or not found`); bad.forEach((b) => console.log("  " + b)); }
-else if (unknown.length) record("README transactions", "SKIP", `${links.length - unknown.length} confirmed, ${unknown.length} could not be read (network)`);
-else record("README transactions", "PASS", `${links.length} confirmed: ${stellar} on Stellar testnet, ${links.length - stellar} on Sepolia, Arbitrum and Base`);
+if (bad.length) { record("README and docs transactions", "FAIL", `${bad.length} failed or not found`); bad.forEach((b) => console.log("  " + b)); }
+else if (unknown.length) record("README and docs transactions", "SKIP", `${links.length - unknown.length} confirmed, ${unknown.length} could not be read (network)`);
+else record("README and docs transactions", "PASS", `${links.length} confirmed: ${stellar} on Stellar testnet, ${links.length - stellar} on Sepolia, Arbitrum and Base`);
 
 const n = (s) => results.filter((r) => r === s).length;
 const line = `${n("FAIL") ? "VERIFY FAILED" : "VERIFY PASSED"}: ${n("PASS")} passed, ${n("FAIL")} failed, ${n("SKIP")} skipped`;

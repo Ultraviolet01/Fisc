@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "tour": "cd agent && npm ci --silent --no-audit --no-fund && npm run -s tour"
   }
 }
