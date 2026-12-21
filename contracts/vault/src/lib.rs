@@ -652,6 +652,20 @@ impl Fisc {
         }
         p.status = ProposalStatus::Rejected;
         put(&env, &Key::Proposal(proposal_id), &p);
+        // A rejection settles that due date, as a payment would: a recurring bill
+        // moves to its next due date and a one-off bill closes. So the agent cannot
+        // raise the same payment again, and a stolen key cannot nag the owners with it.
+        // If the owner edited the bill since, the proposal was stale and the bill stays.
+        if let Some(mut b) = load_bill(&env, p.bill_id) {
+            if b.active && b.next_due == p.due && b.payee == p.payee && b.amount == p.amount {
+                if b.period == 0 {
+                    b.active = false;
+                } else {
+                    b.next_due += b.period;
+                }
+                put(&env, &Key::Bill(b.id), &b);
+            }
+        }
         env.events().publish((symbol_short!("rejected"), proposal_id), caller);
     }
 

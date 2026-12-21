@@ -172,11 +172,40 @@ fn one_open_proposal_per_bill_per_due_date() {
     let id = s.vault.add_bill(&s.vendor, &100, &(30 * DAY), &T0, &memo(&s.env));
     let p1 = s.vault.propose(&id, &symbol_short!("x"));
     assert_eq!(err(s.vault.try_propose(&id, &symbol_short!("x"))), Error::AlreadyProposed);
-    // After a rejection the agent may raise it again.
+    // A rejection settles that due date: the bill moves to its next one, so the
+    // agent cannot raise the same payment again.
     s.vault.reject(&s.guardian, &p1);
+    assert_eq!(s.vault.bill(&id).unwrap().next_due, T0 + 30 * DAY);
+    assert_eq!(err(s.vault.try_propose(&id, &symbol_short!("x"))), Error::NotDue);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::NotDue);
+    assert_eq!(err(s.vault.try_reject(&s.guardian, &p1)), Error::ProposalClosed);
+    // Next period it is due again and may be proposed afresh.
+    s.env.ledger().set_timestamp(T0 + 30 * DAY);
     let p2 = s.vault.propose(&id, &symbol_short!("x"));
     assert_ne!(p1, p2);
-    assert_eq!(err(s.vault.try_reject(&s.guardian, &p1)), Error::ProposalClosed);
+}
+
+#[test]
+fn rejecting_a_one_off_bill_closes_it() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("x"));
+    s.vault.reject(&s.guardian, &pid);
+    assert!(!s.vault.bill(&id).unwrap().active);
+    assert_eq!(err(s.vault.try_propose(&id, &symbol_short!("x"))), Error::BillInactive);
+    assert_eq!(err(s.vault.try_pay(&id)), Error::BillInactive);
+}
+
+#[test]
+fn rejecting_a_stale_proposal_leaves_the_edited_bill_alone() {
+    let s = setup();
+    let id = s.vault.add_bill(&s.vendor, &100, &(30 * DAY), &T0, &memo(&s.env));
+    let pid = s.vault.propose(&id, &symbol_short!("x"));
+    s.vault.update_bill(&id, &s.vendor, &120, &(30 * DAY), &T0);
+    s.vault.reject(&s.guardian, &pid);
+    let b = s.vault.bill(&id).unwrap();
+    assert!(b.active);
+    assert_eq!(b.next_due, T0);
 }
 
 #[test]

@@ -26,6 +26,7 @@
     "demo-risk": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/demo-risk.ts",
     "deploy-alert-link": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-alert-link.ts",
     "deploy-profile": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-profile.ts",
+    "demo-reject": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/demo-reject.ts",
     "fee-payer": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/fee-payer.ts"
   },
   "engines": {

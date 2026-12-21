@@ -38,6 +38,9 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   const lines: RoundLine[] = [...(await treasuryStep(vault, opts))];
   const now = BigInt(Math.floor(Date.now() / 1000));
   const bills = (await vault.bills()).filter((b) => b.active);
+  // Bill and due date pairs the owners already rejected. New vaults settle these on
+  // chain; older ones do not, so the agent itself never raises them again.
+  const rejected = rejectedDues(await vault.proposals());
   for (const b of bills) {
     const check = await vault.check(b.id);
     const view = { id: b.id, payee: b.payee, amount: b.amount, memo: b.memo, due: b.next_due };
@@ -46,6 +49,12 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
     const hist = historyOf(state, hk);
     const d = await reviewed(decide(view, check, known, hist, now), view, known, hist, opts.reviewer);
     const line: RoundLine = { bill: b.id, memo: b.memo, action: d.action, reason: d.reason };
+    if (d.action === "propose" && rejected.has(`${b.id}:${b.next_due}`)) {
+      line.action = "skip";
+      line.reason = "rejected by the owners for this due date";
+      lines.push(line);
+      continue;
+    }
     try {
       if (d.action === "pay") {
         const { hash } = await vault.pay(b.id);
@@ -104,4 +113,10 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
     line.reason = refusal(e);
   }
   return [line];
+}
+
+/** "bill:due" for every proposal the owners or the guardian rejected. */
+export function rejectedDues(proposals: { bill_id: number; due: bigint | number; status: unknown }[]): Set<string> {
+  const tag = (s: unknown) => (typeof s === "object" && s && "tag" in s ? (s as { tag: string }).tag : String(s));
+  return new Set(proposals.filter((p) => tag(p.status) === "Rejected" || p.status === 2).map((p) => `${p.bill_id}:${p.due}`));
 }

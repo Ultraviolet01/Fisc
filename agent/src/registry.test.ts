@@ -17,3 +17,14 @@ test("a round serves the main vault and every registered vault that chose this a
   assert.deepEqual(r.serve, ["MAIN", "FOUNDER"]);
   assert.deepEqual(r.skipped.map((s) => `${s.id}:${s.why.split(":")[0]}`), ["OTHER:another agent key", "OLD:agent key expired", "GONE:unreadable"]);
 });
+
+import { rejectedDues } from "./round.ts";
+test("the agent remembers which bill due dates the owners rejected", () => {
+  const r = rejectedDues([
+    { bill_id: 4, due: 1766275200n, status: 2 },
+    { bill_id: 4, due: 1766275200n, status: { tag: "Rejected" } },
+    { bill_id: 1, due: 5n, status: { tag: "Open" } },
+    { bill_id: 2, due: 6n, status: 1 },
+  ]);
+  assert.deepEqual([...r], ["4:1766275200"]);
+});

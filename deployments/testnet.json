@@ -1,7 +1,7 @@
 {
   "network": "testnet",
   "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
-  "wasm_hash": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
+  "wasm_hash": "b2a2205fd24b43e15a81dd811719d9c2c6afab45fca5940636f27084f606f5c3",
   "start_ledger": 6366935,
   "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
@@ -77,5 +77,14 @@
   "agent_note": "Agent key replaced by council proposal #8 (txs e4cefac4…, 525eb5e0…, 6bbc721e…); its secret is held by the owner and stored only as the GitHub secret AGENT_SECRET",
   "alert_link": "CDVVMFLCBRHQUEYJ6ZQ7FE6XT2SKUA2LFSYNLYUJOXE457L7SSB2PSO5",
   "telegram_bot": "Fiscx_bot",
-  "profile": "CDFN74FT3TXV54C2NWUOBUIBO3VGGWZAP4TJNQ2EGGYKK7BPAIM7AD4T"
+  "profile": "CDFN74FT3TXV54C2NWUOBUIBO3VGGWZAP4TJNQ2EGGYKK7BPAIM7AD4T",
+  "reject_settles": {
+    "vault": "CBTDJDKEQRSFEGIJC2E2PERQLBN6I2YGGKK57MIUFLPP46PLWH2KGNK7",
+    "upload": "cf4944b22aabcff3478663dbf1261542eea9603cd930d21c5b644c3b791e81b0",
+    "create": "64f0acf68478ed8aa80e39e62dbef8eccd159ae6a05c582358598272dfb65685",
+    "add_bill": "5464e5c66e8e0a8ffff39280dbf0de0476186e4974c99dbf3cb37582902207cb",
+    "propose": "f917fc91ef25403716a52e2ad8c4af7ef4723aef757193f71d053528029fbfb8",
+    "reject": "929a16cb537caf69ac9733d888fe61bd1c1da4897e5d826ecb8ce6d871f45d79",
+    "second_proposal": "Error(Contract, #4)"
+  }
 }
