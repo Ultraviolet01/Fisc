@@ -5,7 +5,7 @@
 //   npm run council -- propose <member> withdraw <G…> <amount>
 //   npm run council -- propose <member> approve-payee <G…> | block-payee <G…> | unpause
 //   npm run council -- propose <member> recall <target C…> <amount> | renew-agent <days> | set-owner <G… or C…>
-//   npm run council -- propose <member> allow-target <C…> | set-agent <G…> [days] | set-guardian <G…>
+//   npm run council -- propose <member> allow-target <C…> | set-agent <G…> [days] | set-guardian <G…> | set-name <company name>
 //   npm run council -- approve <member> <id>     (also: object)
 //   npm run council -- execute <id>
 //
@@ -62,6 +62,13 @@ export function vaultAction(kind: string, a: string[]): [Action, string] {
       const link = (main as { alert_link: string }).alert_link;
       const action: Action = { call: { target: link, fn: "link", args: [addr(vaultId), xdr.ScVal.scvBytes(Buffer.from(a[0], "hex"))] } };
       return [action, "Link the owners' Telegram chat for alerts and the guardian"];
+    }
+    case "set-name": {
+      // The company name, recorded on chain in contracts/profile; the bot and the dashboard read it.
+      const profile = (main as { profile: string }).profile;
+      const name = a.join(" ").trim();
+      const action: Action = { call: { target: profile, fn: "set_name", args: [addr(vaultId), xdr.ScVal.scvString(name)] } };
+      return [action, `Name the company "${name}"`];
     }
     case "set-owner": return [call("set_owner", [addr(a[0])]), `Hand the vault to ${a[0]}`];
     default: throw new Error(`unknown action ${kind}`);

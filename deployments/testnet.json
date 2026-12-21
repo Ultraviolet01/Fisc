@@ -74,7 +74,8 @@
     "cofounder": "GBWIKPIYWFM3XKTKJFIYY7OQBKAU4ENVVOPU3EV7EFO3DI4U5ARWEPV7",
     "accountant": "GBF5LINI5EC5NEM3JDM64U5IX5CA5HDXLILVF6JHA5L4G66FUMFSRHVF"
   },
-  "agent_note": "Agent key replaced by council proposal #8 (txs e4cefac4\u2026, 525eb5e0\u2026, 6bbc721e\u2026); its secret is held by the owner and stored only as the GitHub secret AGENT_SECRET",
+  "agent_note": "Agent key replaced by council proposal #8 (txs e4cefac4…, 525eb5e0…, 6bbc721e…); its secret is held by the owner and stored only as the GitHub secret AGENT_SECRET",
   "alert_link": "CDVVMFLCBRHQUEYJ6ZQ7FE6XT2SKUA2LFSYNLYUJOXE457L7SSB2PSO5",
-  "telegram_bot": "Fiscx_bot"
+  "telegram_bot": "Fiscx_bot",
+  "profile": "CAQBXCRGPMXDM74GH5E2GM76PRM644UUKTTILMDODMCVHJBBMNJDD6C5"
 }

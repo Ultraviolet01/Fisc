@@ -15,6 +15,8 @@ export interface Env {
   GUARDIAN_SECRET: string;
   FISC_VAULT: string;
   ALERT_LINK: string;
+  /** contracts/profile: the company name the owners set on chain. */
+  PROFILE?: string;
   LENDING_VAULT?: string;
   RPC_URL?: string;
   FISC: KVNamespace;
@@ -73,11 +75,22 @@ function refusal(e: unknown) {
 const HELP =
   "Fisc guardian. I can only make the vault stricter.\n" + COMMANDS.map(([c, d]) => `/${c}: ${d}`).join("\n") + "\nUnpausing, approving and withdrawing are the owners' alone.";
 
-function vaults(env: Env) {
-  const v = [{ id: env.FISC_VAULT, name: "bills (Circle USDC)" }];
-  if (env.LENDING_VAULT && env.LENDING_VAULT !== env.FISC_VAULT) v.push({ id: env.LENDING_VAULT, name: "lending (Blend)" });
-  return v;
+/** The company name the owners signed into contracts/profile, if any. */
+async function companyName(env: Env, vault: string): Promise<string | null> {
+  if (!env.PROFILE) return null;
+  try {
+    return ((await read(await client(env, env.PROFILE), "name", { vault })) as string | undefined) ?? null;
+  } catch {
+    return null;
+  }
 }
+
+async function vaults(env: Env) {
+  const v = [{ id: env.FISC_VAULT, kind: "bills (Circle USDC)" }];
+  if (env.LENDING_VAULT && env.LENDING_VAULT !== env.FISC_VAULT) v.push({ id: env.LENDING_VAULT, kind: "lending (Blend)" });
+  return Promise.all(v.map(async (x) => ({ ...x, company: await companyName(env, x.id) })));
+}
+const label = (v: { kind: string; company: string | null }) => (v.company ? `${v.company}, ${v.kind}` : v.kind);
 
 export async function handle(env: Env, text: string): Promise<{ text: string; buttons?: Button[] }> {
   const cmd = parseCommand(text);
@@ -88,14 +101,17 @@ export async function handle(env: Env, text: string): Promise<{ text: string; bu
       case "help":
         return { text: HELP };
       case "vaults":
-        return { text: ["Companies linked to this chat:", ...vaults(env).map((v) => `${v.name}: ${v.id}`), `The guardian acts on ${short(env.FISC_VAULT)}.`].join("\n") };
+        {
+        const list = await vaults(env);
+        return { text: ["Companies linked to this chat:", ...list.map((v) => `${label(v)}: ${short(v.id)}`), `The guardian acts on ${label(list[0])}.`].join("\n") };
+      }
       case "balance": {
         const lines = await Promise.all(
-          vaults(env).map(async (v) => {
+          (await vaults(env)).map(async (v) => {
             const c = await client(env, v.id);
             const [bal, pos] = await Promise.all([read(c, "balance"), read(c, "positions").catch(() => [])]);
             const lent = (pos as [string, bigint][]).reduce((a, p) => a + BigInt(p[1]), 0n);
-            return `${v.name} ${short(v.id)}: ${fmt(BigInt(bal))} in the vault${lent > 0n ? `, ${fmt(lent)} lent out` : ""}`;
+            return `${label(v)} ${short(v.id)}: ${fmt(BigInt(bal))} in the vault${lent > 0n ? `, ${fmt(lent)} lent out` : ""}`;
           }),
         );
         return { text: lines.join("\n") };

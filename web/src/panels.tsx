@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
-import { connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
+import { act, connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { fmt, refusal, short, toUnits } from "./model";
 import { CSV_MAX, CSV_TEMPLATE, parseBillsCsv, type CsvBill } from "./billsCsv";
@@ -141,6 +141,10 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
         policy,
       });
       setTx(hash);
+      // Record the name on chain too, so the Telegram bot and other browsers show it.
+      // A second signature; if it is declined the company still works under this browser's name.
+      const profile = (deployment as { profile?: string }).profile;
+      if (profile) await act(profile, props.signer, "set_name", { vault, name: company.trim() }).catch(() => {});
       props.onCreated(vault, company.trim());
     } catch (e) {
       setError(refusal(e));
@@ -165,7 +169,7 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
         <label className="field">
           <span className="label">Company name</span>
           <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Labs" autoFocus />
-          <span className="hint">Kept in this browser only. The vault itself is known by its contract address.</span>
+          <span className="hint">Signed on chain by you, so the Telegram bot and every browser show it.</span>
         </label>
         <div className="two">
           <Money label="Per payment" value={perPayment} onChange={setPerPayment} />
@@ -204,7 +208,7 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
         <button className="btn primary lg block" onClick={create} disabled={busy || !company.trim()}>
           {busy ? "Approve in your wallet" : "Create vault"}
         </button>
-        <p className="muted tiny centered">Your wallet asks you to approve one transaction. Your account needs testnet XLM for the fee.</p>
+        <p className="muted tiny centered">Your wallet asks you to approve two transactions: the vault, then its name. Your account needs testnet XLM for the fee.</p>
         {props.first && (
           <button className="link new centered-block" onClick={props.onDemo}>
             Or open the demo company first

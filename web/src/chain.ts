@@ -309,3 +309,9 @@ export async function cashFlows(token: string, vault: string): Promise<{ at: num
 export async function alertLinkOf(linkContract: string, vault: string): Promise<{ code_hash: Uint8Array; at: bigint; by: string } | null> {
   return (await view<{ code_hash: Uint8Array; at: bigint; by: string } | undefined>(await client(linkContract), "get", { vault })) ?? null;
 }
+
+/** The company name the owners signed into contracts/profile, or null. */
+export async function companyNameOf(profile: string | undefined, vault: string): Promise<string | null> {
+  if (!profile) return null;
+  return (await view<string | undefined>(await client(profile), "name", { vault }).catch(() => undefined)) ?? null;
+}

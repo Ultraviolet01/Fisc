@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
-import { act, councilSnapshot, history, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
+import { act, companyNameOf, councilSnapshot, history, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
 import { companiesFor, DEMO, saveCompany, type Company } from "./companies";
 import { vaultCall, vaultCallArgs } from "./councilActions";
 import { refusal, roleOf, short } from "./model";
@@ -47,6 +47,10 @@ export function App() {
     try {
       const v = await snapshot(selected);
       setSnap(v);
+      // The on-chain name, if the owners set one, wins over this browser's.
+      companyNameOf((deployment as { profile?: string }).profile, selected).then((n) => {
+        if (n) setCompanies((cs) => cs.map((c) => (c.vault === selected && c.name !== n ? { ...c, name: n } : c)));
+      });
       setCouncil(v.owner.startsWith("C") ? await councilSnapshot(v.owner).catch(() => undefined) : undefined);
       setLoadErr(null);
     } catch (e) {
