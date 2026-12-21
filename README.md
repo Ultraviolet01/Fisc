@@ -362,7 +362,7 @@ npm run council -- execute 5                         # the vault pays it
 
 Also: `npm run demo-defer` (deferral on a new vault; needs the fee payer's USDC), `npm run read-invoice -- examples/invoice-phishing.txt`, `npx tsx src/main.ts review-bill` and `npx tsx src/demo-review-round.ts` (Claude; need `ANTHROPIC_API_KEY` or `ant auth login`; on Windows use `npx tsx src/main.ts read-invoice …` since the npm scripts use Unix syntax), `npm run bot` (the Telegram guardian; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`).
 
-This whole sequence, from `git clone` to the council paying the over-cap bill, was run from a fresh clone with no keys on 21 Dec 2026 (fresh vault `CBTZCFTQ…3NB4`); that run found and fixed four setup bugs and one dashboard bug.
+This whole sequence, from `git clone` to the council paying the over-cap bill, was run from a fresh clone with no keys on 21 Dec 2026 (fresh vault `CBTZCFTQ…3NB4`); that run found and fixed four setup bugs and one dashboard bug. A second fresh clone then followed these exact steps with no manual edits, from `git clone` to the council paying the over-cap bill and the dashboard showing the new vault (`CDQ7Z…CPT2`).
 
 Environment variables (names only, see [agent/.env.example](agent/.env.example)): `FISC_VAULT`, `AGENT_SECRET`, `GUARDIAN_SECRET`, `OWNER_SECRET`, `OWNER_COSIGNERS`, `FEE_PAYER_SECRET`, `FISC_SAVINGS`, `FISC_REVIEW`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ANTHROPIC_API_KEY`, optional `STELLAR_RPC_URL`.
 
