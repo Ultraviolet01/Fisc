@@ -132,7 +132,7 @@ Five bills were listed: a routine hosting bill, a large bill over the cap, a bil
 | #3 Harbor Office Lease, 900 | proposed | payee not approved | [`0181b075…`](https://stellar.expert/explorer/testnet/tx/0181b0754987d9a1eae176687eb47302674596374537391ed6a9b262aca05fde) |
 | #4 "Northw1nd Hosting new bank details", 1,240 | proposed | lookalike of Northwind at another account | [`51b9359f…`](https://stellar.expert/explorer/testnet/tx/51b9359fdc250a30de9cae8211e980670fb39bfe95a5ad208c2cc3fd190b0eab) |
 | #5 Northwind domain renewal | nothing | not due | |
-| idle cash | **moved 9,020 to savings** (the fixed-rate stand-in on this earlier vault; the current vault lends to Blend, below) | 18,760 balance − 5,000 buffer − 4,740 bills due within 14 days | [`e17f2ed4…`](https://stellar.expert/explorer/testnet/tx/e17f2ed40cd7263febaae3d75f0d29aefe0cef37e4f6e77d578536f2d6fef307) |
+| idle cash | **moved 9,020 to savings** (the fixed-rate stand-in on this earlier vault; lending on Blend now runs from the lending vault, below) | 18,760 balance − 5,000 buffer − 4,740 bills due within 14 days | [`e17f2ed4…`](https://stellar.expert/explorer/testnet/tx/e17f2ed40cd7263febaae3d75f0d29aefe0cef37e4f6e77d578536f2d6fef307) |
 
 **2. A stolen agent key** (`npm run attack`) was run against the vault; every attempt was refused in simulation, so nothing was signed or sent. On a fresh deploy on 21 Dec 2026 it made 14 attempts, all refused: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), **investing into an address the attacker controls (`TargetNotAllowed`)**, **investing more than the spare cash (`OverSpareCash`)**, and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical.
 
@@ -258,12 +258,12 @@ agent called `recall`, its signature was checked twice, which Soroban refuses. I
 and recalled 1,000 on its own [`25384cd0…`](https://stellar.expert/explorer/testnet/tx/25384cd086dd28359dc1952991b2620e9b7405a26675e768efaf47c8b8e4f7c3). The first vault
 (`CCAQFRPK…`) still runs the old code and is kept only for its history.
 
-**The main vault now lends to Blend.** It was redeployed once more in Blend's test USDC, with the
+**That vault is now the lending vault.** The main vault was redeployed once more in Blend's test USDC, with the
 Blend adapter as its savings, and handed to the council (proposal #9: [`c3616469…`](https://stellar.expert/explorer/testnet/tx/c36164690c7b4861574a25f31ddcbd6bf3c58eb67dba1466e4d0416c08e9ed04),
 [`738eb2fe…`](https://stellar.expert/explorer/testnet/tx/738eb2feb9728820a9dad48672df590744198b41537f93659a42cb1be01a262e), [`93c19639…`](https://stellar.expert/explorer/testnet/tx/93c1963905c09484654f9c0d17718ac8c6241b4e8d3b808529243d08ba8bd770)). The agent then lent all the spare cash, 1,020 USDC,
 [`85db1273…`](https://stellar.expert/explorer/testnet/tx/85db1273d0c47041d7bcdef6aabf1d15e5fb22bcb4f970ed1ce77e8f864b427a); two minutes later it was worth
 1,020.0004012; the agent took half back [`a431c6c0…`](https://stellar.expert/explorer/testnet/tx/a431c6c013e147c9df194711d472093b3f7404a96cc7010a3f4569d21d80cf83).
-The fixed-rate `contracts/savings` stays only as a local stand-in for tests.
+This vault, `CDTQ…F65U`, is today's lending vault: when bills moved to Circle's USDC, a new bills vault was deployed and this one kept lending on Blend. The fixed-rate `contracts/savings` stays only as a local stand-in for tests.
 
 ### Cross-chain: USDC between Ethereum and the vault, both ways
 
@@ -351,26 +351,26 @@ Fast round trips on the other two networks, 5 USDC each way (times from block ti
 **Onboarding.** The first screen connects **Freighter**. You can also look around the demo company without a wallet. (Automated tests open `/app?testkey`, which adds a field for a testnet secret key kept in the tab's memory; it is not shown to founders.) A connected account that has no company yet gets **Name your first company**. That screen creates a real Fisc vault from the vault code already uploaded to testnet: one `createCustomContract` transaction that you sign, with your account as owner, your limits, Fisc's agent (90-day key) and the Blend pool's USDC. There is no factory contract, so the company list is kept in your browser. Until the vault has payees, funds and bills, the Overview shows a **Finish setting up** checklist.
 
 **Pages:**
-- **Overview:** total treasury (vault plus Blend savings) with a forecast of the balance after each listed bill, against the cash buffer; what needs you; the agent's recent decisions; upcoming bills with the vault's own check for each; the active rules.
+- **Overview:** total treasury and which USDC it is; the vault's real balance over the last 24 hours, 3 or 7 days (deposits up, payments down) against the cash buffer, with what the next 14 days of bills will take; the lending card (the vault's own Blend position, or for the Circle-USDC bills vault the separate Blend lending vault); what needs you; the agent's recent decisions; upcoming bills with the vault's own check for each; the active rules.
 - **Approvals:** the agent's proposals, each with its reason, fraud signals in red and the policy checks. Reject, block the payee, or approve and sign.
 - **Activity:** every event the vault emitted, each linked to its transaction. The network keeps about 7 days.
 - **Payees:** approve, block or unblock payees.
 - **Rules:** limits and payees, plus the agent card: pause or resume, renew the agent's key, switch the agent off. Also the owners' council: members, proposals with Approve / Object / Execute, and a propose form.
-- **Wallets:** vault, Blend savings, the next 14 days of bills, and the CCTP chains.
+- **Wallets:** vault, lending on Blend, the next 14 days of bills, and the CCTP chains.
 
 There is no separate Settings tab: the vault's settings live in Rules. On a vault owned by the council, a member's change on any page (limits, a bill, a payee, pause, an approval) is filed as a council proposal and runs once enough members approve it.
 
-Tested end to end in a browser (Playwright, signing with testnet keys through `/app?testkey`) on 21 Dec 2026:
+Tested end to end in a browser (Playwright, signing with testnet keys through `/app?testkey`) on 21 Dec 2026, before bills moved to Circle's USDC (these vaults hold Blend's test USDC):
 - A fresh friendbot account opened the app, named its first company and created vault [`CDDFSSAN…`](https://stellar.expert/explorer/testnet/contract/CDDFSSANO2OEFDAQIUR74O5BWOT4TPLHBBMSDVTEG6WHQJFGLQQXNV6G) [`66ff2d55…`](https://stellar.expert/explorer/testnet/tx/66ff2d55b2554b43db5c8a5a6e4095bb389174f8d4bae33b077b16e990913b4e).
 - As its owner it approved a payee [`735009a5…`](https://stellar.expert/explorer/testnet/tx/735009a53c23528a9a8322718acb3728cf77e09c46bc8e08e7f050d98d8eec4a), listed a bill [`7eb9f407…`](https://stellar.expert/explorer/testnet/tx/7eb9f4077b2e5f70f92fbfe1a68f7ccc56c93d0bec9589840d6f4bffbeda6de8), changed the limits [`a592668d…`](https://stellar.expert/explorer/testnet/tx/a592668d4a084ca51dbc7d07990bbc4eaf8b8dd797adfce33ffee6b9a191d79b), paused [`6eace657…`](https://stellar.expert/explorer/testnet/tx/6eace657a12d0ea84925297e13b6c2c79858d0936167f734c840758a9e0372f2), resumed [`83f13730…`](https://stellar.expert/explorer/testnet/tx/83f137300935b6219817471d54eca35d7f0bbe65aa109767089ef8f195567b61) and renewed the agent's key [`332b9165…`](https://stellar.expert/explorer/testnet/tx/332b916586d969d70551542e683545ccfd930085327946c5a5a5d303d21563ba).
 - Another account deposited 50 USDC into it [`a8b9a289…`](https://stellar.expert/explorer/testnet/tx/a8b9a2899c8fa0cc8eafa15394fcbbdac58b47cf7ea17dccde09646d499730d1).
-- On the demo vault, the accountant (a council member) edited the limits and the app filed it as council proposal [`12667538…`](https://stellar.expert/explorer/testnet/tx/12667538c4c637815408e85df7f3429967ace135c6025f85505db08fc48538e5).
+- On the earlier demo vault (now the lending vault), the accountant (a council member) edited the limits and the app filed it as council proposal [`12667538…`](https://stellar.expert/explorer/testnet/tx/12667538c4c637815408e85df7f3429967ace135c6025f85505db08fc48538e5).
 
-**Signed with the real Freighter wallet** (21 Dec 2026). Freighter v5.31.1, built from Stellar's source and loaded into Chromium, with a fresh wallet imported from a new recovery phrase and switched to Test Net. Every click below went through Freighter's own popups (connect, review, sign):
+**Signed with the real Freighter wallet** (21 Dec 2026). Freighter v5.31.1, built from Stellar's source and loaded into Chromium, with a fresh wallet imported from a new recovery phrase and switched to Test Net. Every click below went through Freighter's own popups (connect, review, sign). The first rows ran before bills moved to Circle's USDC, on a vault in Blend's test USDC and on the earlier demo vault; the last three ran after, in Circle's USDC:
 
 | As | Action in the dashboard | Transaction |
 |---|---|---|
-| founder | created a vault `CA7F…25OI` | in the account's history |
+| founder | created a vault `CA7F…25OI` (Blend test USDC) | in the account's history |
 | founder | deposited 400 USDC | [`307308a9…`](https://stellar.expert/explorer/testnet/tx/307308a9a9bd41d15a4245bfb8c9eae6e8ee319b2fd57a7283a7fc77c9bf3608) |
 | founder | approved a payee | [`e8bd2a81…`](https://stellar.expert/explorer/testnet/tx/e8bd2a81736940a7419ac2b18ffe555bb8e3ce4887c5d39fa528cca3b6428469) |
 | founder | changed the limits | [`f69a0689…`](https://stellar.expert/explorer/testnet/tx/f69a068981e57b03b3ac1d167233f9d4b04263f8d751b9eb66dfa8f381b8ba3f) |
@@ -379,13 +379,16 @@ Tested end to end in a browser (Playwright, signing with testnet keys through `/
 | founder | rejected a proposal to an unapproved payee, then blocked that payee | [`2fccfa16…`](https://stellar.expert/explorer/testnet/tx/2fccfa16a57315d20ec7b9a990fff424084634aed5c1172b2ebdfec5f482037c), [`2798a894…`](https://stellar.expert/explorer/testnet/tx/2798a8947e22e2b0708820f831ac1afcf2fbb8bf66fce63f8f98a75e4def4b55) |
 | founder | paused, resumed | [`558ad966…`](https://stellar.expert/explorer/testnet/tx/558ad966a14e336662e4fea213fe178ca14d351352dad9466a0533c136fe5fb1), [`7f43c725…`](https://stellar.expert/explorer/testnet/tx/7f43c7251397caa29c9fd3d3bb716a28a9e97529702d3d0c4c5a54c1539130c6) |
 | founder | renewed the agent's key, then switched the agent off | [`7d353ea1…`](https://stellar.expert/explorer/testnet/tx/7d353ea16ae9f1265987f72e798ab6545d678fd2e6363e0474af5bfdf075d1a2), [`f3e14a01…`](https://stellar.expert/explorer/testnet/tx/f3e14a0177c565ed5e654a87c8c7ec3957b7e3383ad63858a6a550033b1382c4) |
-| cofounder (demo council) | proposed a limits change (same values, so the demo is unchanged) | [`a776c9bf…`](https://stellar.expert/explorer/testnet/tx/a776c9bf432594854b9079105879ecd8ca7e236daa8b7447ed90114e768e3809) |
-| CEO (demo council) | approved it, executed it | [`885d90e1…`](https://stellar.expert/explorer/testnet/tx/885d90e120aa14d2509bf6c98c2ba1873330320233e0759ca245d422904e0459), [`5097cda7…`](https://stellar.expert/explorer/testnet/tx/5097cda753c065617160f05e98d0f38f6d2d432492aaa510b870d5208fc03272) |
-| CEO (demo council) | objected to an older proposal | [`450ddc6f…`](https://stellar.expert/explorer/testnet/tx/450ddc6ff8657aaedd28cf4de5a0d5f7738ea9daae1ec2f65577de581d7ab2b0) |
+| cofounder (council of the earlier demo vault) | proposed a limits change (same values, so the demo is unchanged) | [`a776c9bf…`](https://stellar.expert/explorer/testnet/tx/a776c9bf432594854b9079105879ecd8ca7e236daa8b7447ed90114e768e3809) |
+| CEO (same council) | approved it, executed it | [`885d90e1…`](https://stellar.expert/explorer/testnet/tx/885d90e120aa14d2509bf6c98c2ba1873330320233e0759ca245d422904e0459), [`5097cda7…`](https://stellar.expert/explorer/testnet/tx/5097cda753c065617160f05e98d0f38f6d2d432492aaa510b870d5208fc03272) |
+| CEO (same council) | objected to an older proposal | [`450ddc6f…`](https://stellar.expert/explorer/testnet/tx/450ddc6ff8657aaedd28cf4de5a0d5f7738ea9daae1ec2f65577de581d7ab2b0) |
+| CEO (council of the Circle-USDC vault `CCCO…4LCJ`) | proposed a limits change (same values) | [`c131be9c…`](https://stellar.expert/explorer/testnet/tx/c131be9c439e7eb68f6d3bee27f10d229baa9e092babd8ed717563bbaa207e4c) |
+| cofounder (same council) | approved it, executed it | [`cbc6619b…`](https://stellar.expert/explorer/testnet/tx/cbc6619b0e2a679f0f74602b5c1260033b88d2a829fbefa5645eef663e3dbaac), [`4a5e0ea2…`](https://stellar.expert/explorer/testnet/tx/4a5e0ea2d736e71249157d6f3b76d43a817b53285684db86986ce2d4ae670348) |
+| founder | created a vault `CDXS…BJRM` from the dashboard; it holds Circle's USDC | in the account's history |
 
-Every transaction succeeded on chain, and the browser logged no errors. The run found and fixed three dashboard bugs: a wallet that reconnected after a reload opened the demo company instead of its own, a network error thrown as a plain object showed as "[object Object]", and switching the agent off was listed as "Agent key set or renewed".
+Every transaction succeeded on chain, and the browser logged no errors. The run found and fixed three dashboard bugs: a wallet that reconnected after a reload opened the demo company instead of its own, a network error thrown as a plain object showed as "[object Object]", and switching the agent off was listed as "Agent key set or renewed". The Circle-USDC run found a fourth: payments the owners approved were explained as "inside the caps", though they were over a cap or to an unapproved payee.
 
-What a judge needs: Freighter from the Chrome Web Store, set to **Test Net**, an account funded by [Friendbot](https://friendbot.stellar.org) (XLM for fees), and, only for a deposit, Blend's test USDC in that account (Blend's testnet faucet, the one [`agent/src/blend-faucet.ts`](agent/src/blend-faucet.ts) calls, returns a transaction that adds the trustline and 1,000 USDC for the account to sign; every other action needs only XLM). The test browser could not reach Freighter's own balance service, so a small local stand-in served balances from Horizon; signing did not depend on it.
+What a judge needs: Freighter from the Chrome Web Store, set to **Test Net**, an account funded by [Friendbot](https://friendbot.stellar.org) (XLM for fees), and, only for a deposit, Circle's testnet USDC in that account: add a USDC trustline (issuer `GBBD47…LLFLA5`) in Freighter, then request it at [faucet.circle.com](https://faucet.circle.com) (USDC, Stellar testnet). Every other action needs only XLM. The test browser could not reach Freighter's own balance service, so a small local stand-in served balances from Horizon; signing did not depend on it.
 
 ```bash
 cd web && npm ci && npm run dev     # open http://localhost:5173/app (?vault=C… for another vault)
@@ -468,7 +471,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Invoice reader (Claude) | Done. Review logic tested (5 tests) and run against the live model, Claude Haiku 5.5, on a routine and a phishing invoice (above). Text and PDF invoices were run live (routine: draft; phishing: hold). Photo input is built but not run live. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Tested in a browser against the live vault. A new founder created a vault from the browser, and approved a payee, added a bill, changed limits, paused, resumed, renewed the agent and deposited, each signed on testnet (above). Council members propose, approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. All browser signing used testnet keys through `/app?testkey`; Every owner and council action was also signed with the real Freighter wallet (above). Guide pages: `/how-it-works`, `/security`, `/docs`. |
-| Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). Runs on the USDC vault, not the main vault (the main vault holds Blend's test USDC, which CCTP does not move). The agent does not start transfers itself; `npm run cctp` does. |
+| Cross-chain (CCTP) | Done on testnet, both directions, with Ethereum Sepolia, Arbitrum Sepolia and Base Sepolia, including fast mode (above). Runs on the earlier Circle-USDC vault `CDWW…JPET`, not the current bills vault (when it ran, the main vault held Blend's test USDC, which CCTP does not move). The agent does not start transfers itself; `npm run cctp` does. |
 | Real USDC | Circle testnet USDC: done. The demo company's bills are paid in it, by the agent, the owner and the council (above). Mainnet: not done. |
 
 ## Layout
