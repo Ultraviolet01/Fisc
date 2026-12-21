@@ -1,0 +1,21 @@
+{
+  "note": "Claude (Haiku 5.5) reviewing payments inside a live testnet round, run with agent/src/demo-review-round.ts on 21 Dec 2026. Hashes read from the vault's events.",
+  "vault": "CDSXXJHXZEHCFEIOZYOPRMM5RY2ZH5OJZA7CD2AKCPKR7OLKHAUK6IQJ",
+  "create": "765ca144a2a92dd2e59d879e19c863dcf59fe80f8feb418bf45d6dc82a59fb16",
+  "owner": "GBONQ4GR7K3VICDD36FZOCR5KBHWTVDIMLJT6YJM2M3BS3ADHPABXHPH",
+  "agent": "GBE5KQVOUZWAP4KVXIQDWFFCEJDTU3GIZWNLZL7WC7YUOZMHCBM5OV4A",
+  "northwind": "GBZMD3UJNH5JJ2CJMWF2WNTKN64X3SGBYWSSNRVJQBTYV4XPRUELV3NM",
+  "atlas": "GCHGQTVJRE2ZSNUNGDHQWLHEWUJVFXZUGC3MEM7JPLGMA42L5R6NB4HJ",
+  "approve_northwind": "60ce400c695ff7aac0118f5cad23f61240003946fc2f73688e0e8c1243c5b6b0",
+  "approve_atlas": "c9ac774f7ff1dcc9128382ae36489a79b2c9aa0087e2783bf752a4ead2d97bec",
+  "round1_review_off": {
+    "paid_bill_1": "322ed9f96920d4bcb3fae0f973c8469baa4be4fca44e2f016e4e9f1d0fedd8e2",
+    "paid_bill_2": "c0ee86415757a8f9136f2831ce333c8f281ef4969fae6ff5204f14e6915c055e",
+    "paid_bill_3": "74e179483a9131b6d138368cd2504ddb2157e5a1dd84fcc4a2e73482a9f27c56"
+  },
+  "round2_claude_review": {
+    "bill_4_routine_paid": "713fe4b5ff6f4b1ff3b94daf36e7bb0f4663317c307783bcb1c3fc94bfaa693b",
+    "bill_5_skip_checks_proposal_1": "4ed05781fee174c83969e6b258efe0fb03ff81033986605c523caf1cdc908c9f",
+    "bill_6_atlas_first_payment_proposal_2": "598c57925182867053a0e9d79915b624f526cbf0021f68c9c62b32a947808437"
+  }
+}
