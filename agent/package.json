@@ -1,0 +1,29 @@
+{
+  "name": "coffer-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Coffer's treasury agent, invoice reader and Telegram guardian bot",
+  "scripts": {
+    "round": "tsx --env-file-if-exists=.env src/main.ts round",
+    "bot": "tsx --env-file-if-exists=.env src/main.ts bot",
+    "read-invoice": "tsx --env-file-if-exists=.env src/main.ts read-invoice",
+    "attack": "tsx --env-file-if-exists=.env src/main.ts attack",
+    "status": "tsx --env-file-if-exists=.env src/main.ts status",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

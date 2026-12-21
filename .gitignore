@@ -3,3 +3,4 @@ node_modules/
 .env
 test_snapshots/
 dist/
+.coffer-state.json

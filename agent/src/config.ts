@@ -1,0 +1,38 @@
+// Settings come from environment variables (see ../.env.example). No secret is
+// ever written to disk by this code.
+
+import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { KnownPayee } from "./guard.ts";
+
+export function need(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`set ${name} (see agent/.env.example)`);
+  return v;
+}
+
+/** The company's directory of payees it already knows, used for lookalike checks. */
+export function knownPayees(): KnownPayee[] {
+  const path = resolve(process.env.COFFER_PAYEES ?? new URL("../payees.json", import.meta.url).pathname);
+  if (!existsSync(path)) return [];
+  return JSON.parse(readFileSync(path, "utf8")) as KnownPayee[];
+}
+
+/** What the agent paid each payee before, for the spike check. Kept next to the agent. */
+const STATE = resolve(process.env.COFFER_STATE ?? new URL("../.coffer-state.json", import.meta.url).pathname);
+type State = { history: Record<string, string[]>; telegramOffset?: number };
+
+export function loadState(): State {
+  if (!existsSync(STATE)) return { history: {} };
+  return JSON.parse(readFileSync(STATE, "utf8")) as State;
+}
+export function saveState(s: State) {
+  writeFileSync(STATE, JSON.stringify(s, null, 2));
+}
+export function historyOf(s: State, payee: string): bigint[] {
+  return (s.history[payee] ?? []).map(BigInt);
+}
+export function recordPayment(s: State, payee: string, amount: bigint) {
+  (s.history[payee] ??= []).push(amount.toString());
+  s.history[payee] = s.history[payee].slice(-12);
+}

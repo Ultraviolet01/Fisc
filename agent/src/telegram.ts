@@ -1,0 +1,91 @@
+// Telegram: alerts to the owner, and a guardian bot that can only make the
+// vault stricter (pause, block a payee, reject a proposal).
+
+export interface TgConfig {
+  token: string;
+  chatId: string;
+}
+
+export function tgConfig(): TgConfig | undefined {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  return token && chatId ? { token, chatId } : undefined;
+}
+
+async function api(cfg: TgConfig, method: string, body: unknown): Promise<any> {
+  const res = await fetch(`https://api.telegram.org/bot${cfg.token}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const out = (await res.json()) as { ok: boolean; result?: unknown; description?: string };
+  if (!out.ok) throw new Error(`telegram ${method}: ${out.description}`);
+  return out.result;
+}
+
+export type Button = { text: string; data: string };
+
+/** Send an alert; with no Telegram settings it goes to the console only. */
+export async function notify(text: string, buttons: Button[] = []): Promise<void> {
+  console.log(`[alert] ${text}`);
+  const cfg = tgConfig();
+  if (!cfg) return;
+  await api(cfg, "sendMessage", {
+    chat_id: cfg.chatId,
+    text,
+    disable_web_page_preview: true,
+    reply_markup: buttons.length ? { inline_keyboard: [buttons.map((b) => ({ text: b.text, callback_data: b.data }))] } : undefined,
+  });
+}
+
+export interface Update {
+  update_id: number;
+  message?: { chat: { id: number }; text?: string };
+  callback_query?: { id: string; data?: string; message?: { chat: { id: number } } };
+}
+
+export async function getUpdates(cfg: TgConfig, offset: number | undefined): Promise<Update[]> {
+  return api(cfg, "getUpdates", { offset, timeout: 30, allowed_updates: ["message", "callback_query"] });
+}
+export async function answer(cfg: TgConfig, callbackId: string, text: string) {
+  await api(cfg, "answerCallbackQuery", { callback_query_id: callbackId, text });
+}
+
+/** What a guardian command asks for. Only these three exist: there is nothing to loosen with. */
+export type GuardianAction =
+  | { kind: "pause" }
+  | { kind: "block"; payee: string }
+  | { kind: "reject"; proposal: number }
+  | { kind: "status" }
+  | { kind: "help" };
+
+const STELLAR_ACCOUNT = /^G[A-Z2-7]{55}$/;
+
+/** Parse "/pause", "/block G…", "/reject 3", or a button's "reject:3" / "block:G…". */
+export function parseCommand(text: string): GuardianAction | { kind: "error"; message: string } {
+  const [cmd, arg] = text.trim().replace(/^\//, "").replace(":", " ").split(/\s+/);
+  switch (cmd?.toLowerCase().replace(/@.*/, "")) {
+    case "pause":
+      return { kind: "pause" };
+    case "block":
+      if (!arg || !STELLAR_ACCOUNT.test(arg)) return { kind: "error", message: "usage: /block G… (a Stellar account)" };
+      return { kind: "block", payee: arg };
+    case "reject": {
+      const n = Number(arg);
+      if (!Number.isInteger(n) || n <= 0) return { kind: "error", message: "usage: /reject <proposal number>" };
+      return { kind: "reject", proposal: n };
+    }
+    case "status":
+      return { kind: "status" };
+    case "start":
+    case "help":
+      return { kind: "help" };
+    case "unpause":
+    case "approve":
+    case "withdraw":
+    case "unblock":
+      return { kind: "error", message: `${cmd} is the owner's alone: open the dashboard and sign it with the owner's wallet. This bot can only make the vault stricter.` };
+    default:
+      return { kind: "error", message: "commands: /status, /pause, /block G…, /reject <n>" };
+  }
+}

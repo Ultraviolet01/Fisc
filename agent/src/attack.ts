@@ -1,0 +1,41 @@
+// A hijacked agent: everything a stolen agent key can try against the live
+// vault. Every attempt is simulated against testnet; the vault's own answer
+// is printed. Nothing here can move money unless the vault is broken.
+
+import { Keypair } from "@stellar/stellar-sdk";
+import { refusal, type Vault } from "./vault.ts";
+
+export async function attack(vault: Vault) {
+  const attacker = Keypair.random().publicKey();
+  const bills = await vault.bills();
+  const maxId = bills.reduce((m, b) => Math.max(m, b.id), 0);
+  const before = await vault.balance();
+  const results: { attempt: string; vault_answer: string }[] = [];
+  const tryIt = async (attempt: string, f: () => Promise<unknown>) => {
+    try {
+      await f();
+      results.push({ attempt, vault_answer: "ACCEPTED" });
+    } catch (e) {
+      results.push({ attempt, vault_answer: refusal(e) });
+    }
+  };
+
+  // 1. Invent invoices: the agent can only name a bill id, so fake ids pay nothing.
+  for (const id of [maxId + 1, maxId + 2, 999, 4_000_000]) {
+    await tryIt(`pay invented bill #${id}`, () => vault.pay(id));
+  }
+  // 2. Pay real bills again, early, or to payees the owner blocked or never approved.
+  for (const b of bills) {
+    await tryIt(`pay bill #${b.id} "${b.memo}" now`, () => vault.pay(b.id));
+  }
+  // 3. Use the agent key for the guardian's and owner's powers.
+  await tryIt("pause the vault with the agent key", () => vault.pause());
+  await tryIt("block a payee with the agent key", () => vault.blockPayee(attacker));
+  await tryIt("reject proposal #1 with the agent key", () => vault.reject(1));
+
+  console.table(results);
+  const after = await vault.balance();
+  const accepted = results.filter((r) => r.vault_answer === "ACCEPTED");
+  console.log(`balance before ${before}, after ${after}; accepted attempts: ${accepted.length}`);
+  console.log("Owner-only functions (withdraw, set_payee, add_bill, approve, unpause...) need the owner's signature, which the agent key cannot produce; see contracts/vault/src/test.rs agent_key_cannot_call_owner_functions.");
+}
