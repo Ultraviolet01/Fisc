@@ -27,6 +27,8 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 **Deferral.** The vault offers a bill up to 3 days early. If paying it then would take the vault below the cash buffer, the agent signs nothing and looks again next round, when a deposit or cash brought back from savings may cover it; once the bill is due, it goes to the owner as a proposal. Each round brings savings home for bills due within 14 days *before* paying, so that cash can pay this round's bills. The dashboard shows such a bill as **Deferred: cash buffer**. Only the buffer defers: every other limit and every off-chain flag goes to the owner at once.
 
+**Claude model:** Fisc uses only Claude Haiku 5.5 (`claude-haiku-5-5`), fixed in [`agent/src/model.ts`](agent/src/model.ts) with a test; no setting switches it.
+
 **Invoices** (PDF, photo or text) are read by Claude into a draft bill (run against the live model, Claude Haiku 5.5, on 21 Dec 2026; see below) ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
 
 **Deferral, run on testnet** (`npm run demo-defer`, [deployments/testnet-defer.json](deployments/testnet-defer.json)): a vault [`CDASV2HS…`](https://stellar.expert/explorer/testnet/contract/CDASV2HS3QB4YXPBOINVETS2UMG26RSG2DOGYE4YJAKCJ3IVATIEX6WC) holding 100 USDC with a 50 buffer, and two bills to an approved payee that would each break it.
@@ -39,7 +41,7 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 | 2 (180 held) | 80, due in 2 days | **paid alone**: 180 − 80 leaves 100, above the buffer | [`369120c0…`](https://stellar.expert/explorer/testnet/tx/369120c0bc19b4884a6b5af9c446d88ebef3357dd9909f3a9b0f64d32996daf7) |
 | 2 | 70, due today | still waiting for the owner (one proposal per bill) | |
 
-**Invoice reader, run against the live model** (Claude Haiku 5.5, `FISC_MODEL=claude-haiku-5-5`, on Windows, 21 Dec 2026) on the two sample invoices in [`agent/examples/`](agent/examples):
+**Invoice reader, run against the live model** (Claude Haiku 5.5, on Windows, 21 Dec 2026) on the two sample invoices in [`agent/examples/`](agent/examples):
 
 | Invoice | What Claude read | Fisc's verdict |
 |---|---|---|
@@ -289,7 +291,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
-cd agent && npm ci && npm test   # 34 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
+cd agent && npm ci && npm test   # 35 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
 cd web && npm ci && npm test     # 9 dashboard tests: amounts, labels, roles, council actions
 ```
 

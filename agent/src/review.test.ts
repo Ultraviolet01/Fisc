@@ -33,3 +33,8 @@ test("a failed review fails closed", async () => {
 test("no reviewer configured leaves the decision unchanged", async () => {
   assert.deepEqual(await reviewed(pay, bill, [], [], undefined), pay);
 });
+
+test("Fisc uses only Claude Haiku", async () => {
+  const { MODEL } = await import("./model.ts");
+  assert.equal(MODEL, "claude-haiku-5-5");
+});

@@ -3,6 +3,7 @@
 // owner; it can never turn a proposal or a refusal into a payment. If the
 // review is switched on and fails for any reason, the agent holds (fails closed).
 
+import { MODEL } from "./model.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -27,7 +28,7 @@ export function claudeReviewer(client = new Anthropic()): Reviewer {
   return {
     async review(bill, known, history) {
       const res = await client.messages.parse({
-        model: process.env.FISC_MODEL ?? "claude-opus-5-5",
+        model: MODEL,
         max_tokens: 4000,
         system: SYSTEM,
         output_config: { format: zodOutputFormat(ReviewSchema), effort: "low" },

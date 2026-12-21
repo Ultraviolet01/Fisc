@@ -3,6 +3,7 @@
 // what it extracts is checked against the company's known payees before the
 // owner sees it.
 
+import { MODEL } from "./model.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { readFileSync } from "node:fs";
@@ -39,7 +40,7 @@ function blockFor(path: string): Block {
 
 export async function readInvoice(path: string, client = new Anthropic()): Promise<Invoice> {
   const res = await client.messages.parse({
-    model: process.env.FISC_MODEL ?? "claude-opus-5-5",
+    model: MODEL,
     max_tokens: 16000,
     system: SYSTEM,
     output_config: { format: zodOutputFormat(InvoiceSchema), effort: "low" },
