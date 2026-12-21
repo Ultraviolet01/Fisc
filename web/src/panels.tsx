@@ -49,7 +49,8 @@ const isAccount = (a: string) => /^G[A-Z2-7]{55}$/.test(a.trim());
 
 export function ConnectPanel({ onSigner, onLookAround }: { onSigner: (s: Signer) => void; onLookAround: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const [showKey, setShowKey] = useState(false);
+  // A pasted secret key is for automated tests only (/app?testkey); founders connect Freighter.
+  const showKey = new URLSearchParams(window.location.search).has("testkey");
   const [secret, setSecret] = useState("");
   return (
     <Overlay>
@@ -91,11 +92,7 @@ export function ConnectPanel({ onSigner, onLookAround }: { onSigner: (s: Signer)
             </button>
             <span className="muted tiny">Kept in this tab's memory only, never sent or stored. Never paste a mainnet key.</span>
           </form>
-        ) : (
-          <button className="link new" onClick={() => setShowKey(true)}>
-            Use a testnet secret key instead
-          </button>
-        )}
+        ) : null}
         <button className="link new" onClick={onLookAround}>
           Look around the demo company without a wallet
         </button>
