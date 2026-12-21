@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Fisc: a ship's load line (Plimsoll mark). Light loads stay under the line;
+       anything heavier waits for the owner. Sized for a round avatar crop. -->
+  <rect width="512" height="512" fill="#0f2f3a"/>
+  <defs>
+    <clipPath id="below"><circle cx="256" cy="256" r="124"/></clipPath>
+  </defs>
+  <!-- the sea under the line, inside the ring -->
+  <g clip-path="url(#below)">
+    <rect x="100" y="256" width="312" height="160" fill="#0b5c55"/>
+    <path d="M118 318 q23 -16 46 0 t46 0 t46 0 t46 0 t46 0 t46 0" stroke="#5fa8a0" stroke-width="12" stroke-linecap="round" fill="none"/>
+  </g>
+  <circle cx="256" cy="256" r="124" fill="none" stroke="#d6a849" stroke-width="30"/>
+  <rect x="86" y="241" width="340" height="30" rx="3" fill="#d6a849"/>
+</svg>
