@@ -40,6 +40,7 @@ fn setup() -> Setup<'static> {
     let vault = FiscClient::new(&env, &id);
     StellarAssetClient::new(&env, &sac.address()).mint(&id, &10_000);
     vault.set_payee(&vendor, &PayeeStatus::Approved);
+    crate::testutils::gate(&env, &vault);
     Setup { env, vault, usdc, owner, agent, guardian, vendor }
 }
 
@@ -387,10 +388,10 @@ fn agent_invests_only_spare_cash_into_an_allowed_target() {
     // Balance 10,000, buffer 2,000, a 1,500 bill due in 10 days: spare is 6,500.
     s.vault.add_bill(&s.vendor, &1_500, &0, &(T0 + 10 * DAY), &memo(&s.env));
     assert_eq!(s.vault.spare(), 6_500);
-    assert_eq!(err(s.vault.try_invest(&sv.address, &100)), Error::TargetNotAllowed);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &100, &0, &crate::testutils::proof(&s.env, &s.vault, 100, 0))), Error::TargetNotAllowed);
     s.vault.set_target(&sv.address, &true);
-    assert_eq!(err(s.vault.try_invest(&sv.address, &6_501)), Error::OverSpareCash);
-    s.vault.invest(&sv.address, &6_500);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &6_501, &0, &crate::testutils::proof(&s.env, &s.vault, 6_501, 0))), Error::OverSpareCash);
+    s.vault.invest(&sv.address, &6_500, &0, &crate::testutils::proof(&s.env, &s.vault, 6_500, 0));
     assert_eq!(s.vault.balance(), 3_500);
     assert_eq!(s.vault.spare(), 0);
     assert_eq!(sv.balance(&s.vault.address), 6_500);
@@ -410,7 +411,7 @@ fn savings_accrue_and_recall_brings_cash_home() {
     let sv = savings(&s, 1_000);
     StellarAssetClient::new(&s.env, &s.usdc.address).mint(&sv.address, &10_000); // interest reserve
     s.vault.set_target(&sv.address, &true);
-    s.vault.invest(&sv.address, &8_000);
+    s.vault.invest(&sv.address, &8_000, &0, &crate::testutils::proof(&s.env, &s.vault, 8_000, 0));
     s.env.ledger().set_timestamp(T0 + 365 * DAY / 2);
     s.vault.set_agent(&s.agent, &(T0 + 365 * DAY));
     assert_eq!(sv.balance(&s.vault.address), 8_400); // half a year at 10%
@@ -424,12 +425,12 @@ fn owner_can_recall_but_outsiders_cannot_and_expired_agent_cannot_invest() {
     let s = setup();
     let sv = savings(&s, 0);
     s.vault.set_target(&sv.address, &true);
-    s.vault.invest(&sv.address, &1_000);
+    s.vault.invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
     let o = Address::generate(&s.env);
     assert_eq!(err(s.vault.try_recall(&o, &sv.address, &1_000)), Error::NotOwnerOrAgent);
     s.vault.recall(&s.owner, &sv.address, &500);
     s.env.ledger().set_timestamp(T0 + 91 * DAY);
-    assert_eq!(err(s.vault.try_invest(&sv.address, &100)), Error::AgentExpired);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &100, &0, &crate::testutils::proof(&s.env, &s.vault, 100, 0))), Error::AgentExpired);
     assert_eq!(err(s.vault.try_recall(&s.agent, &sv.address, &100)), Error::AgentExpired);
     s.vault.recall(&s.owner, &sv.address, &500);
     assert_eq!(s.vault.balance(), 10_000);
@@ -440,12 +441,12 @@ fn a_forbidden_target_takes_no_new_money_and_pause_stops_investing() {
     let s = setup();
     let sv = savings(&s, 0);
     s.vault.set_target(&sv.address, &true);
-    s.vault.invest(&sv.address, &1_000);
+    s.vault.invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
     s.vault.set_target(&sv.address, &false);
-    assert_eq!(err(s.vault.try_invest(&sv.address, &1)), Error::TargetNotAllowed);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &1, &0, &crate::testutils::proof(&s.env, &s.vault, 1, 0))), Error::TargetNotAllowed);
     s.vault.set_target(&sv.address, &true);
     s.vault.pause(&s.guardian);
-    assert_eq!(err(s.vault.try_invest(&sv.address, &1)), Error::Paused);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &1, &0, &crate::testutils::proof(&s.env, &s.vault, 1, 0))), Error::Paused);
 }
 
 #[test]
@@ -454,7 +455,50 @@ fn invested_cash_cannot_be_used_to_dodge_the_buffer() {
     let s = setup();
     let sv = savings(&s, 0);
     s.vault.set_target(&sv.address, &true);
-    s.vault.invest(&sv.address, &8_000); // 2,000 left = the buffer
+    s.vault.invest(&sv.address, &8_000, &0, &crate::testutils::proof(&s.env, &s.vault, 8_000, 0)); // 2,000 left = the buffer
     let id = s.vault.add_bill(&s.vendor, &100, &0, &T0, &memo(&s.env));
     assert_eq!(err(s.vault.try_pay(&id)), Error::BelowCashBuffer);
+}
+
+// ------------------------------------------------------------- the risk proof
+
+#[test]
+fn investing_needs_a_valid_unused_proof_inside_the_limit() {
+    use crate::testutils::{proof, LIMIT_BPS};
+    let s = setup();
+    let sv = savings(&s, 0);
+    s.vault.set_target(&sv.address, &true);
+    let amount = 1_000i128;
+    // A forged proof, or one made for another amount, is refused by the verifier.
+    let fake = Bytes::from_array(&s.env, &[1; 32]);
+    assert!(s.vault.try_invest(&sv.address, &amount, &0, &fake).is_err());
+    assert!(s.vault.try_invest(&sv.address, &amount, &0, &proof(&s.env, &s.vault, 999, 0)).is_err());
+    // A value at risk over the owners' limit is refused before the proof is checked.
+    let over = amount * LIMIT_BPS as i128 / 10_000 + 1;
+    assert_eq!(err(s.vault.try_invest(&sv.address, &amount, &over, &proof(&s.env, &s.vault, amount, over))), Error::OverRiskLimit);
+    // A good proof works once.
+    let p = proof(&s.env, &s.vault, amount, 50);
+    s.vault.invest(&sv.address, &amount, &50, &p);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &amount, &50, &p)), Error::ProofUsed);
+}
+
+#[test]
+fn no_policy_or_stale_prices_means_no_investing() {
+    use crate::testutils::proof;
+    let s = setup();
+    let sv = savings(&s, 0);
+    s.vault.set_target(&sv.address, &true);
+    let p = proof(&s.env, &s.vault, 1_000, 0);
+    // Prices older than two hours: refused.
+    s.env.ledger().set_timestamp(T0 + 3 * 60 * 60);
+    assert_eq!(err(s.vault.try_invest(&sv.address, &1_000, &0, &p)), Error::StalePrices);
+    // A vault without a risk policy never invests.
+    let env = &s.env;
+    let other = env.register(Fisc, (s.owner.clone(), s.agent.clone(), T0 + 90 * DAY, Option::<Address>::None, s.usdc.address.clone(), Policy { per_payment_cap: 1, daily_cap: 1, cash_buffer: 0 }));
+    let v2 = FiscClient::new(env, &other);
+    v2.set_target(&sv.address, &true);
+    assert_eq!(err(v2.try_invest(&sv.address, &0, &0, &p)), Error::BadAmount);
+    StellarAssetClient::new(env, &s.usdc.address).mint(&other, &100);
+    assert_eq!(err(v2.try_invest(&sv.address, &10, &0, &p)), Error::NoRiskPolicy);
+    assert_eq!(v2.risk(), None);
 }

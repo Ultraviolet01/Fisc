@@ -1,0 +1,120 @@
+// Live run of proof-gated investing: a vault on the current code, owned by the
+// fee payer, invests Blend test USDC into Blend only with a RISC Zero proof that
+// the amount's value at risk is inside the owners' limit.
+//   1. create the vault, fund it, allow the Blend adapter, set the risk policy
+//   2. record fresh Reflector prices on chain (the risk gate is the recorder)
+//   3. refusals, simulated: no real proof, a value at risk over the limit
+//   4. prove (Groth16, a few minutes), invest with the proof, reuse it (refused)
+//   5. recall the money from Blend
+// FISC_PROOF_VAULT=<C…> resumes with an existing vault; FISC_INVEST_PROOF=<file> reuses a proof.
+import { fileURLToPath } from "node:url";
+import { Address, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { TESTNET, Vault, explorer } from "./vault.ts";
+import { prove, readWindow, valueAtRisk } from "./risk.ts";
+import { BLEND_ADAPTER } from "./risk-config.ts";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
+const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET!);
+const d = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"));
+const risk = JSON.parse(readFileSync(`${root}deployments/testnet-risk.json`, "utf8"));
+const GATE: string = risk.gate ?? risk.gate_id ?? risk.contracts?.gate;
+const VERIFIER = "CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX";
+const IMAGE_ID = "be9b76be8b2124b39391a3112a7d940d130c21cc6067a7d4141ee42cdbd0920f";
+const TOKEN: string = d.lending_token;
+const D = 10_000_000n;
+const AMOUNT = 100n * D, LIMIT_BPS = 50, LAG = 12;
+const txs: Record<string, string> = {};
+
+async function submit(op: xdr.Operation) {
+  let tx = new TransactionBuilder(await server.getAccount(payer.publicKey()), { fee: BASE_FEE, networkPassphrase: TESTNET.networkPassphrase }).addOperation(op).setTimeout(120).build();
+  tx = await server.prepareTransaction(tx);
+  tx.sign(payer);
+  const s = await server.sendTransaction(tx);
+  if (s.status === "ERROR" || s.status === "TRY_AGAIN_LATER") throw new Error(`${s.hash} ${s.status}`);
+  const r = await server.pollTransaction(s.hash, { attempts: 90, sleepStrategy: () => 2_000 });
+  if (r.status !== "SUCCESS") throw new Error(`${s.hash} ${r.status}`);
+  return { hash: s.hash, result: (r as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
+}
+const client = async (id: string, kp = payer) =>
+  (await contract.Client.from({ contractId: id, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: kp.publicKey(), ...contract.basicNodeSigner(kp, TESTNET.networkPassphrase) })) as any;
+const sent = async (t: any) => (await t.signAndSend()).sendTransactionResponse?.hash as string;
+async function refused(what: string, t: Promise<any>) {
+  try {
+    const tx = await t;
+    const failed = tx.simulation && rpc.Api.isSimulationError(tx.simulation);
+    console.log(`${failed ? "refused" : "UNEXPECTED: allowed"}: ${what}${failed ? ` (${String(tx.simulation.error).match(/Error\([^)]*\)/)?.[0] ?? "simulation failed"})` : ""}`);
+  } catch (e) {
+    console.log(`refused: ${what} (${(e as Error).message.match(/Error\([^)]*\)/)?.[0] ?? (e as Error).message.split("\n")[0]})`);
+  }
+}
+
+let id = process.env.FISC_PROOF_VAULT;
+const agentKp = process.env.FISC_PROOF_AGENT ? Keypair.fromSecret(process.env.FISC_PROOF_AGENT) : Keypair.random();
+if (!id) {
+  await fetch(`https://friendbot.stellar.org/?addr=${agentKp.publicKey()}`);
+  const wasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_vault.wasm`);
+  await submit(Operation.uploadContractWasm({ wasm })).then((r) => (txs.upload = r.hash)).catch(() => {});
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const created = await submit(
+    Operation.createCustomContract({
+      address: new Address(payer.publicKey()),
+      wasmHash: createHash("sha256").update(wasm).digest(),
+      salt: randomBytes(32),
+      constructorArgs: [
+        nativeToScVal(payer.publicKey(), { type: "address" }),
+        nativeToScVal(agentKp.publicKey(), { type: "address" }),
+        nativeToScVal(now + 7n * 86_400n, { type: "u64" }),
+        nativeToScVal(payer.publicKey(), { type: "address" }),
+        nativeToScVal(TOKEN, { type: "address" }),
+        nativeToScVal({ per_payment_cap: 10n * D, daily_cap: 20n * D, cash_buffer: 0n }, { type: { per_payment_cap: ["symbol", "i128"], daily_cap: ["symbol", "i128"], cash_buffer: ["symbol", "i128"] } }),
+      ],
+    }),
+  );
+  id = scValToNative(created.result!) as string;
+  txs.create = created.hash;
+  const tok = await client(TOKEN);
+  txs.fund = await sent(await tok.transfer({ from: payer.publicKey(), to: id, amount: 200n * D }));
+  const owner = await client(id);
+  txs.allow_blend = await sent(await owner.set_target({ target: BLEND_ADAPTER, allowed: true }));
+  // Before a policy exists the vault invests nothing at all.
+  await refused("investing before the owners set a risk policy", (await client(id, agentKp)).invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: 0n, seal: Buffer.alloc(260) }));
+  txs.set_risk = await sent(await owner.set_risk({ risk: { prices: GATE, verifier: VERIFIER, image_id: Buffer.from(IMAGE_ID, "hex"), limit_bps: LIMIT_BPS, lag: LAG } }));
+  console.log(`vault ${id}, agent ${agentKp.publicKey()} (secret kept only for a resume: FISC_PROOF_AGENT)`);
+  writeFileSync(`${root}../.proof-agent`, agentKp.secret());
+}
+
+// 2. Fresh prices on chain.
+txs.record = await sent(await (await client(GATE)).record());
+const w = await readWindow(GATE);
+const v = valueAtRisk(w, AMOUNT, LAG);
+console.log(`window ${w.length} prices, newest ${new Date(Number(w.at(-1)!.ts) * 1000).toISOString()}; value at risk on ${AMOUNT / D}: ${Number(v) / 1e7}`);
+
+// 3. Refusals the agent key cannot get past.
+const agent = await client(id, agentKp);
+await refused("investing with a made-up proof", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: v, seal: Buffer.concat([Buffer.from("2f34b762", "hex"), randomBytes(256)]) }));
+await refused("claiming a value at risk over the limit", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: (AMOUNT * BigInt(LIMIT_BPS)) / 10_000n + 1n, seal: Buffer.alloc(260) }));
+
+// 4. The real proof.
+const t0 = Date.now();
+const proof = process.env.FISC_INVEST_PROOF ? JSON.parse(readFileSync(process.env.FISC_INVEST_PROOF, "utf8")) : prove(w, AMOUNT, LIMIT_BPS, LAG);
+writeFileSync(`${root}../.proof-invest.json`, JSON.stringify(proof));
+console.log(`Groth16 proof in ${Math.round((Date.now() - t0) / 1000)} s, var ${proof.var}`);
+const seal = Buffer.from(proof.seal, "hex");
+const forged = Buffer.from(seal); forged[40] ^= 1;
+await refused("investing with the real proof altered by one bit", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal: forged }));
+await refused("investing twice the proven amount", agent.invest({ target: BLEND_ADAPTER, amount: 2n * AMOUNT, var: BigInt(proof.var), seal }));
+txs.invest = await sent(await agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
+console.log(`invested ${AMOUNT / D} in Blend with the proof: ${explorer(txs.invest)}`);
+await refused("reusing the same proof", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
+
+// 5. Bring it home: no proof, since that only lowers risk.
+const vault = await Vault.connect(id);
+const pos = (await vault.positions()).find((p) => p.target === BLEND_ADAPTER)?.amount ?? 0n;
+txs.recall = await sent(await agent.recall({ caller: agentKp.publicKey(), target: BLEND_ADAPTER, amount: pos }));
+console.log(`recalled ${Number(pos) / 1e7}; vault holds ${Number(await vault.balance()) / 1e7}`);
+for (const [k, h] of Object.entries(txs)) console.log(`${k}: ${explorer(h)}`);
+const out = `${root}deployments/testnet-proof-invest.json`;
+writeFileSync(out, JSON.stringify({ vault: id, agent: agentKp.publicKey(), prices: GATE, verifier: VERIFIER, image_id: IMAGE_ID, limit_bps: LIMIT_BPS, lag: LAG, amount: "100", var: (Number(proof.var) / 1e7).toString(), journal: proof.journal, transactions: txs }, null, 2) + "\n");

@@ -16,7 +16,7 @@
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractclient, contracterror, contractimpl, contracttype, panic_with_error,
-    symbol_short, token, vec, Address, Env, IntoVal, String, Symbol, Vec,
+    symbol_short, token, vec, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Vec,
 };
 
 /// How early before its due time a bill may be paid.
@@ -64,6 +64,14 @@ pub enum Error {
     TargetNotAllowed = 19,
     OverSpareCash = 20,
     NotOwnerOrAgent = 21,
+    /// Investing needs a risk policy (prices, verifier, limit) the owners set.
+    NoRiskPolicy = 22,
+    TooFewPrices = 23,
+    StalePrices = 24,
+    /// The proven value at risk is over the owners' limit.
+    OverRiskLimit = 25,
+    /// That proof was already used.
+    ProofUsed = 26,
 }
 
 /// What the vault would do with a bill right now if the agent asked it to pay.
@@ -162,6 +170,97 @@ enum Key {
     Proposal(u32),
     /// The open proposal for a bill's current due date, if any.
     Pending(u32, u64),
+    Risk,
+    /// A proof's journal digest, once it has been used to invest.
+    UsedProof(BytesN<32>),
+}
+
+// ------------------------------------------------------------------ risk
+//
+// Every investment needs a RISC Zero proof that its value at risk, measured on
+// the Reflector price history recorded on chain, is inside the owners' limit.
+// The vault rebuilds the proof's 72-byte journal itself from that history and
+// the call's own amount, so the agent cannot prove one thing and do another.
+
+/// How few returns a proof may rest on, and how old the newest price may be.
+pub const MIN_RETURNS: u32 = 20;
+pub const MAX_PRICE_AGE_SECS: u64 = 2 * 60 * 60;
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Point {
+    pub ts: u64,
+    pub price: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Risk {
+    /// The contract that records Reflector prices on chain (contracts/risk-gate).
+    pub prices: Address,
+    /// The RISC Zero Groth16 verifier, and the image ID of Fisc's VaR guest.
+    pub verifier: Address,
+    pub image_id: BytesN<32>,
+    /// Most value at risk allowed, in basis points of the amount invested.
+    pub limit_bps: u32,
+    /// Return horizon, in price steps, the proof must use.
+    pub lag: u32,
+}
+
+#[contractclient(name = "PricesClient")]
+pub trait Prices {
+    fn window(env: Env) -> Vec<Point>;
+}
+
+#[contractclient(name = "VerifierClient")]
+pub trait Verifier {
+    fn verify(env: Env, seal: Bytes, image_id: BytesN<32>, journal: BytesN<32>);
+}
+
+pub fn window_hash(env: &Env, w: &Vec<Point>) -> BytesN<32> {
+    let mut b = Bytes::new(env);
+    for p in w.iter() {
+        b.extend_from_array(&p.ts.to_be_bytes());
+        b.extend_from_array(&p.price.to_be_bytes());
+    }
+    env.crypto().sha256(&b).into()
+}
+
+/// The 72 bytes the guest commits: window hash, amount, limit, lag, VaR.
+pub fn journal(env: &Env, window: &BytesN<32>, amount: i128, limit_bps: u32, lag: u32, var: i128) -> Bytes {
+    let mut j = Bytes::from_array(env, &window.to_array());
+    j.extend_from_array(&amount.to_be_bytes());
+    j.extend_from_array(&limit_bps.to_be_bytes());
+    j.extend_from_array(&lag.to_be_bytes());
+    j.extend_from_array(&var.to_be_bytes());
+    j
+}
+
+/// Check the proof for investing `amount`, and spend it.
+fn check_risk(env: &Env, amount: i128, var: i128, seal: &Bytes) {
+    let r: Risk = inst(env).get(&Key::Risk).unwrap_or_else(|| panic_with_error!(env, Error::NoRiskPolicy));
+    if var < 0 {
+        panic_with_error!(env, Error::BadAmount);
+    }
+    let w = PricesClient::new(env, &r.prices).window();
+    if w.len() < r.lag + MIN_RETURNS {
+        panic_with_error!(env, Error::TooFewPrices);
+    }
+    if env.ledger().timestamp() > w.last().unwrap().ts + MAX_PRICE_AGE_SECS {
+        panic_with_error!(env, Error::StalePrices);
+    }
+    if var * 10_000 > amount * r.limit_bps as i128 {
+        panic_with_error!(env, Error::OverRiskLimit);
+    }
+    let j = journal(env, &window_hash(env, &w), amount, r.limit_bps, r.lag, var);
+    let digest: BytesN<32> = env.crypto().sha256(&j).into();
+    let used = Key::UsedProof(digest.clone());
+    if env.storage().persistent().has(&used) {
+        panic_with_error!(env, Error::ProofUsed);
+    }
+    VerifierClient::new(env, &r.verifier).verify(seal, &r.image_id, &digest);
+    env.storage().persistent().set(&used, &true);
+    env.storage().persistent().extend_ttl(&used, TTL_MIN, TTL_BUMP);
 }
 
 #[contract]
@@ -513,7 +612,9 @@ impl Fisc {
 
     /// The agent moves spare cash (above the buffer and the next 14 days of
     /// bills) into a destination the owner allowed. Nothing else is possible.
-    pub fn invest(env: Env, target: Address, amount: i128) {
+    /// Lend spare cash to an allowed target. Only with a RISC Zero proof that the
+    /// amount's value at risk is inside the owners' limit (see `check_risk`).
+    pub fn invest(env: Env, target: Address, amount: i128, var: i128, seal: Bytes) {
         require_agent(&env);
         bump(&env);
         if inst(&env).get::<_, bool>(&Key::Paused).unwrap_or(false) {
@@ -528,6 +629,7 @@ impl Fisc {
         if amount > spare(&env) {
             panic_with_error!(&env, Error::OverSpareCash);
         }
+        check_risk(&env, amount, var, &seal);
         let me = env.current_contract_address();
         let tok: Address = inst(&env).get(&Key::Token).unwrap();
         // Authorise exactly one token transfer, from the vault to the target, for this amount.
@@ -543,7 +645,7 @@ impl Fisc {
             }),
         ]);
         YieldClient::new(&env, &target).deposit(&me, &amount);
-        env.events().publish((symbol_short!("invest"), target), amount);
+        env.events().publish((symbol_short!("invest"), target), (amount, var));
     }
 
     /// Bring cash back from a destination: the agent before bills fall due,
@@ -565,6 +667,21 @@ impl Fisc {
             panic!("the target did not return the funds");
         }
         env.events().publish((symbol_short!("recall"), target), amount);
+    }
+
+    /// The owners' risk policy for investing. Without one the vault never invests.
+    pub fn set_risk(env: Env, risk: Risk) {
+        require_owner(&env);
+        bump(&env);
+        if risk.limit_bps == 0 || risk.limit_bps > 10_000 || risk.lag == 0 {
+            panic_with_error!(&env, Error::BadPolicy);
+        }
+        inst(&env).set(&Key::Risk, &risk);
+        env.events().publish((symbol_short!("risk"),), (risk.limit_bps, risk.lag));
+    }
+
+    pub fn risk(env: Env) -> Option<Risk> {
+        inst(&env).get(&Key::Risk)
     }
 
     pub fn set_guardian(env: Env, guardian: Option<Address>) {
@@ -770,3 +887,60 @@ impl Fisc {
 
 #[cfg(test)]
 mod test;
+
+/// Stand-ins for the price recorder and the verifier, for other crates' tests.
+#[cfg(any(test, feature = "testutils"))]
+pub mod testutils {
+    use super::*;
+
+    #[contract]
+    pub struct MockPrices;
+    #[contractimpl]
+    impl MockPrices {
+        pub fn set(env: Env, w: Vec<Point>) {
+            env.storage().instance().set(&symbol_short!("w"), &w);
+        }
+        pub fn window(env: Env) -> Vec<Point> {
+            env.storage().instance().get(&symbol_short!("w")).unwrap_or(Vec::new(&env))
+        }
+    }
+
+    /// Accepts a seal only if it is the journal digest itself: a test "proof".
+    #[contract]
+    pub struct MockVerifier;
+    #[contractimpl]
+    impl MockVerifier {
+        pub fn verify(_env: Env, seal: Bytes, _image_id: BytesN<32>, journal: BytesN<32>) {
+            if seal != Bytes::from_array(&_env, &journal.to_array()) {
+                panic!("bad proof");
+            }
+        }
+    }
+
+    pub const LAG: u32 = 12;
+    pub const LIMIT_BPS: u32 = 500;
+
+    /// Give `vault` a risk policy backed by fresh mock prices; returns the prices contract.
+    pub fn gate<'a>(env: &'a Env, vault: &FiscClient) -> MockPricesClient<'a> {
+        let prices = MockPricesClient::new(env, &env.register(MockPrices, ()));
+        let verifier = env.register(MockVerifier, ());
+        let now = env.ledger().timestamp();
+        let mut w = Vec::new(env);
+        let n = LAG + MIN_RETURNS + 4;
+        for i in 0..n {
+            w.push_back(Point { ts: now - (n - 1 - i) as u64 * 300, price: 10_000_000_000_000 + (i % 5) as i128 * 1_000_000_000 });
+        }
+        prices.set(&w);
+        vault.set_risk(&Risk { prices: prices.address.clone(), verifier, image_id: BytesN::from_array(env, &[7; 32]), limit_bps: LIMIT_BPS, lag: LAG });
+        prices
+    }
+
+    /// The test "proof" that `vault` accepts for investing `amount` with `var`.
+    pub fn proof(env: &Env, vault: &FiscClient, amount: i128, var: i128) -> Bytes {
+        let r = vault.risk().unwrap();
+        let w = PricesClient::new(env, &r.prices).window();
+        let j = journal(env, &window_hash(env, &w), amount, r.limit_bps, r.lag, var);
+        let d: BytesN<32> = env.crypto().sha256(&j).into();
+        Bytes::from_array(env, &d.to_array())
+    }
+}

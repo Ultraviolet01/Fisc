@@ -5,6 +5,7 @@ import { decide, short, type KnownPayee } from "./guard.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
 import { historyOf, loadState, recordPayment, saveState } from "./config.ts";
+import { prove, proverAvailable, readWindow, valueAtRisk, withinLimit } from "./risk.ts";
 import { notify } from "./telegram.ts";
 import { explorer, refusal, type Vault } from "./vault.ts";
 
@@ -88,6 +89,28 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   return lines;
 }
 
+/**
+ * A vault with a risk policy invests only with a RISC Zero proof that the
+ * amount's value at risk, on the price history recorded on chain, is inside the
+ * owners' limit. Check it here first, then prove it; without a prover, do not try.
+ */
+export async function proveInvestment(
+  vault: Vault,
+  amount: bigint,
+  deps = { readWindow, prove, proverAvailable },
+): Promise<{ proof?: { var: bigint; seal: Buffer }; skip?: string }> {
+  const r = await vault.risk();
+  if (!r) return {};
+  const w = await deps.readWindow(r.prices);
+  const lag = Number(r.lag);
+  if (w.length < lag + 20) return { skip: `investing needs a proof, and only ${w.length} prices are recorded` };
+  const v = valueAtRisk(w, amount, lag);
+  if (!withinLimit(v, amount, Number(r.limit_bps))) return { skip: `value at risk ${fmt(v)} is over the owners' limit of ${Number(r.limit_bps) / 100}%` };
+  if (!deps.proverAvailable()) return { skip: "investing needs a RISC Zero proof, and this run has no prover" };
+  const p = deps.prove(w, amount, Number(r.limit_bps), lag);
+  return { proof: { var: BigInt(p.var), seal: Buffer.from(p.seal, "hex") } };
+}
+
 /** Park spare cash, or bring it home before bills fall due. */
 async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine[]> {
   if (await vault.paused()) return [];
@@ -102,7 +125,14 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
   const line: RoundLine = { bill: 0, memo: "idle cash", action: move.kind, reason: move.kind === "none" ? move.why : `${fmt(move.amount)} ${move.kind === "invest" ? "to" : "from"} ${short(move.target)}` };
   try {
     if (move.kind === "invest") {
-      line.hash = (await vault.invest(move.target, move.amount)).hash;
+      const gated = await proveInvestment(vault, move.amount);
+      if (gated.skip) {
+        line.action = "none";
+        line.reason = gated.skip;
+        return [line];
+      }
+      line.hash = (await vault.invest(move.target, move.amount, gated.proof)).hash;
+      if (gated.proof) line.reason += `, value at risk ${fmt(gated.proof.var)} proven`;
       await notify(`Moved ${fmt(move.amount)} of spare cash to savings ${short(move.target)}.\n${explorer(line.hash)}`);
     } else if (move.kind === "recall") {
       line.hash = (await vault.recall(move.target, move.amount)).hash;

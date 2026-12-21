@@ -5,7 +5,7 @@
 //   npm run council -- propose <member> withdraw <G…> <amount>
 //   npm run council -- propose <member> approve-payee <G…> | block-payee <G…> | unpause
 //   npm run council -- propose <member> recall <target C…> <amount> | renew-agent <days> | set-owner <G… or C…>
-//   npm run council -- propose <member> allow-target <C…> | set-agent <G…> [days] | set-guardian <G…> | set-name <company name>
+//   npm run council -- propose <member> allow-target <C…> | set-agent <G…> [days] | set-guardian <G…> | set-name <company name> | set-risk [limit_bps] [lag]
 //   npm run council -- approve <member> <id>     (also: object)
 //   npm run council -- execute <id>
 //
@@ -69,6 +69,16 @@ export function vaultAction(kind: string, a: string[]): [Action, string] {
       const name = a.join(" ").trim();
       const action: Action = { call: { target: profile, fn: "set_name", args: [addr(vaultId), xdr.ScVal.scvString(name)] } };
       return [action, `Name the company "${name}"`];
+    }
+    case "set-risk": {
+      // a = [limit_bps] [lag]: prices from the risk gate, RISC Zero's verifier, Fisc's VaR guest.
+      const r = JSON.parse(readFileSync(`${root}deployments/testnet-risk.json`, "utf8"));
+      const limit = Number(a[0] ?? r.limit_bps), lag = Number(a[1] ?? r.lag);
+      const risk = nativeToScVal(
+        { prices: r.gate, verifier: r.verifier, image_id: Buffer.from(r.image_id, "hex"), limit_bps: limit, lag },
+        { type: { prices: ["symbol", "address"], verifier: ["symbol", "address"], image_id: ["symbol", "bytes"], limit_bps: ["symbol", "u32"], lag: ["symbol", "u32"] } },
+      );
+      return [call("set_risk", [risk]), `Invest only with a RISC Zero proof that value at risk stays within ${limit / 100}% (lag ${lag})`];
     }
     case "set-owner": return [call("set_owner", [addr(a[0])]), `Hand the vault to ${a[0]}`];
     default: throw new Error(`unknown action ${kind}`);

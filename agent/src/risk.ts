@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,8 +55,21 @@ export function prove(points: Point[], amount: bigint, limitBps: number, lag: nu
   const dir = mkdtempSync(join(tmpdir(), "fisc-prove-"));
   const input = join(dir, "input.json"), out = join(dir, "proof.json");
   writeFileSync(input, JSON.stringify({ points: points.map((p) => ({ ts: Number(p.ts), price: p.price.toString() })), amount: amount.toString(), limit_bps: limitBps, lag }));
-  execFileSync(proverBin, ["prove", input, out, ...(groth16 ? ["--groth16"] : [])], { stdio: "inherit", env: { ...process.env, RISC0_DEV_MODE: "0" } });
+  // The last Groth16 step runs in Docker (RISC Zero's risc0-groth16-prover image, x86_64).
+  const PATH = [join(homedir(), ".risc0", "bin"), process.env.PATH].filter(Boolean).join(":");
+  const env = { ...process.env, PATH, RISC0_DEV_MODE: "0" };
+  execFileSync(proverBin, ["prove", input, out, ...(groth16 ? ["--groth16"] : [])], { stdio: "inherit", env });
   return JSON.parse(readFileSync(out, "utf8"));
+}
+
+export const proverAvailable = () => existsSync(proverBin);
+
+/** The price window a recorder contract (contracts/risk-gate) holds on chain. */
+export async function readWindow(prices: string): Promise<Point[]> {
+  const { contract } = await import("@stellar/stellar-sdk");
+  const { TESTNET } = await import("./vault.ts");
+  const c = (await contract.Client.from({ contractId: prices, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase })) as any;
+  return ((await c.window()).result as { ts: bigint; price: bigint }[]).map((p) => ({ ts: BigInt(p.ts), price: BigInt(p.price) }));
 }
 
 export function imageId(): string {

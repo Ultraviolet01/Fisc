@@ -112,6 +112,7 @@ fn setup() -> S<'static> {
     mint.mint(&vid, &10_000_0000000);
     let vault = FiscClient::new(&env, &vid);
     vault.set_target(&gate, &true);
+    fisc_vault::testutils::gate(&env, &vault);
     S {
         gate: RiskGateClient::new(&env, &gate),
         oracle: MockOracleClient::new(&env, &oracle),
@@ -189,18 +190,18 @@ fn a_proven_move_goes_through_the_vault_once() {
     let var = var_of(&s.gate.window(), amount);
     assert!(var * 10_000 <= amount * LIMIT as i128);
     s.gate.approve(&s.vault.address, &amount, &var, &proof(&s, amount, var));
-    s.vault.invest(&s.gate.address, &amount);
+    s.vault.invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0));
     assert_eq!(s.usdc.balance(&s.target.address), amount);
     assert_eq!(s.gate.balance(&s.vault.address), amount);
     // The approval is spent: the same move again is refused.
-    assert!(s.vault.try_invest(&s.gate.address, &amount).is_err());
+    assert!(s.vault.try_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)).is_err());
     assert_eq!(s.gate.approval(&s.vault.address), None);
 }
 
 #[test]
 fn a_move_without_a_proof_is_refused() {
     let s = setup();
-    assert!(s.vault.try_invest(&s.gate.address, &1_000_0000000).is_err());
+    assert!(s.vault.try_invest(&s.gate.address, &1_000_0000000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 1_000_0000000, 0)).is_err());
     assert_eq!(err(s.gate.try_deposit(&s.vault.address, &1)), Error::NoApproval);
 }
 
@@ -241,8 +242,8 @@ fn risk_over_the_limit_is_refused_and_the_amount_must_match() {
     let j = journal(&s.env, &s.gate.window_hash(), amount, 2_000, LAG, var);
     let d: BytesN<32> = s.env.crypto().sha256(&j).into();
     s.gate.approve(&s.vault.address, &amount, &var, &Bytes::from_array(&s.env, &d.to_array()));
-    assert!(s.vault.try_invest(&s.gate.address, &(amount - 1)).is_err());
-    s.vault.invest(&s.gate.address, &amount);
+    assert!(s.vault.try_invest(&s.gate.address, &(amount - 1), &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount - 1, 0)).is_err());
+    s.vault.invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0));
 }
 
 #[test]
@@ -266,7 +267,7 @@ fn an_approval_expires() {
     s.gate.record();
     s.gate.approve(&s.vault.address, &1_000, &0, &proof(&s, 1_000, 0));
     s.env.ledger().with_mut(|l| l.sequence_number += APPROVAL_LEDGERS + 1);
-    assert!(s.vault.try_invest(&s.gate.address, &1_000).is_err());
+    assert!(s.vault.try_invest(&s.gate.address, &1_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 1_000, 0)).is_err());
 }
 
 #[test]
@@ -275,7 +276,7 @@ fn money_comes_back_without_a_proof_with_interest() {
     feed(&s, 48, T0, |_| ONE);
     s.gate.record();
     s.gate.approve(&s.vault.address, &4_000_0000000, &0, &proof(&s, 4_000_0000000, 0));
-    s.vault.invest(&s.gate.address, &4_000_0000000);
+    s.vault.invest(&s.gate.address, &4_000_0000000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 4_000_0000000, 0));
     s.target.add_interest(&s.gate.address, &40_0000000);
     s.mint.mint(&s.target.address, &40_0000000);
     assert_eq!(s.gate.balance(&s.vault.address), 4_040_0000000);
@@ -293,13 +294,14 @@ fn invest_and_recall_work_with_real_contract_authorisation() {
     let amount: i128 = 3_000_0000000;
     s.gate.approve(&s.vault.address, &amount, &0, &proof(&s, amount, 0));
     let agent = s.vault.agent();
+    let seal = fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0);
     s.env.set_auths(&[]);
     s.vault
         .mock_auths(&[MockAuth {
             address: &agent,
-            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "invest", args: (s.gate.address.clone(), amount).into_val(&s.env), sub_invokes: &[] },
+            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "invest", args: (s.gate.address.clone(), amount, 0i128, seal.clone()).into_val(&s.env), sub_invokes: &[] },
         }])
-        .invest(&s.gate.address, &amount);
+        .invest(&s.gate.address, &amount, &0, &seal);
     assert_eq!(s.usdc.balance(&s.target.address), amount);
     s.vault
         .mock_auths(&[MockAuth {

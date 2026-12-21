@@ -27,6 +27,8 @@ export interface Proposal {
   reason: string;
   status: { tag: string } | number;
 }
+/** The owners' policy for investing: every investment needs a RISC Zero proof against it. */
+export interface VaultRisk { prices: string; verifier: string; image_id: Buffer; limit_bps: number; lag: number }
 export interface Policy {
   per_payment_cap: bigint;
   daily_cap: bigint;
@@ -48,7 +50,8 @@ interface VaultMethods {
   block_payee(a: { caller: string; payee: string }): Tx<null>;
   reject(a: { caller: string; proposal_id: number }): Tx<null>;
   approve(a: { proposal_id: number }): Tx<null>;
-  invest(a: { target: string; amount: bigint }): Tx<null>;
+  invest(a: { target: string; amount: bigint; var?: bigint; seal?: Buffer }): Tx<null>;
+  risk(): Tx<VaultRisk | undefined>;
   recall(a: { caller: string; target: string; amount: bigint }): Tx<null>;
   spare(): Tx<bigint>;
   due_soon(): Tx<bigint>;
@@ -186,7 +189,18 @@ export class Vault {
   async addBill(payee: string, amount: bigint, period: bigint, first_due: bigint, memo: string) {
     return this.send(await this.c.add_bill({ payee, amount, period, first_due, memo }));
   }
-  async invest(target: string, amount: bigint) { return this.send(await this.c.invest({ target, amount })); }
+  /** With `proof` on vaults that require it (a risk policy is set); older vaults take none. */
+  async invest(target: string, amount: bigint, proof?: { var: bigint; seal: Buffer }) {
+    return this.send(await this.c.invest(proof ? { target, amount, var: proof.var, seal: proof.seal } : { target, amount }));
+  }
+  /** The risk policy, or undefined on a vault without one (or code from before proofs). */
+  async risk(): Promise<VaultRisk | undefined> {
+    try {
+      return (await this.c.risk()).result ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
   async recall(target: string, amount: bigint) { return this.send(await this.c.recall({ caller: this.address, target, amount })); }
   async setTarget(target: string, allowed: boolean) { return this.send(await this.c.set_target({ target, allowed })); }
   async setAgent(agent: string, expires: bigint) { return this.send(await this.c.set_agent({ agent, expires })); }
