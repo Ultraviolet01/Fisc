@@ -29,6 +29,16 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 **Invoices** (PDF, photo or text) are read by Claude into a draft bill ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
 
+**Deferral, run on testnet** (`npm run demo-defer`, [deployments/testnet-defer.json](deployments/testnet-defer.json)): a vault [`CDASV2HS…`](https://stellar.expert/explorer/testnet/contract/CDASV2HS3QB4YXPBOINVETS2UMG26RSG2DOGYE4YJAKCJ3IVATIEX6WC) holding 100 USDC with a 50 buffer, and two bills to an approved payee that would each break it.
+
+| Round | Bill | Agent did | Transaction |
+|---|---|---|---|
+| 1 (100 held) | 80, due in 2 days | **deferred**, nothing signed | none |
+| 1 | 70, due today | proposed to the owner: due now and would break the buffer | [`4c1b9f0b…`](https://stellar.expert/explorer/testnet/tx/4c1b9f0b1c445f8478d6a90fecdc774777163235592c5445fe3b47bef054ada8) |
+| | 80 USDC deposited | | [`349c2c76…`](https://stellar.expert/explorer/testnet/tx/349c2c76ff9f198eebc58b3187cd88cc4be5ac015c75eed758195389abfb794a) |
+| 2 (180 held) | 80, due in 2 days | **paid alone**: 180 − 80 leaves 100, above the buffer | [`369120c0…`](https://stellar.expert/explorer/testnet/tx/369120c0bc19b4884a6b5af9c446d88ebef3357dd9909f3a9b0f64d32996daf7) |
+| 2 | 70, due today | still waiting for the owner (one proposal per bill) | |
+
 ### Idle cash, key expiry, multisig
 
 - **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The savings contract on testnet ([`contracts/savings`](contracts/savings/src/lib.rs)) pays a fixed rate from a reserve; it stands in for a real Stellar lending pool, which plugs in through the same three-function interface (`deposit`, `withdraw`, `balance`).
