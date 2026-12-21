@@ -58,3 +58,55 @@ export function buildAction(kind: Kind, p: Params, vault: string, agent: string,
     }
   }
 }
+
+/**
+ * Any owner call on the vault as council arguments, so a council member can file
+ * it as a proposal. Returns undefined for a method the council does not need.
+ */
+export function vaultCallArgs(method: string, a: Record<string, unknown>, council: string): xdr.ScVal[] | undefined {
+  const i128 = (v: unknown) => nativeToScVal(BigInt(v as bigint), { type: "i128" });
+  const u64 = (v: unknown) => nativeToScVal(BigInt(v as bigint), { type: "u64" });
+  const u32 = (v: unknown) => xdr.ScVal.scvU32(Number(v));
+  const s = (v: unknown) => addr(String(v));
+  switch (method) {
+    case "set_policy": {
+      const p = a.policy as { per_payment_cap: bigint; daily_cap: bigint; cash_buffer: bigint };
+      const sym = (k: string) => xdr.ScVal.scvSymbol(k);
+      return [
+        xdr.ScVal.scvMap([
+          new xdr.ScMapEntry({ key: sym("cash_buffer"), val: i128(p.cash_buffer) }),
+          new xdr.ScMapEntry({ key: sym("daily_cap"), val: i128(p.daily_cap) }),
+          new xdr.ScMapEntry({ key: sym("per_payment_cap"), val: i128(p.per_payment_cap) }),
+        ]),
+      ];
+    }
+    case "add_bill":
+      return [s(a.payee), i128(a.amount), u64(a.period), u64(a.first_due), xdr.ScVal.scvString(String(a.memo))];
+    case "remove_bill":
+      return [u32(a.bill_id)];
+    case "set_payee":
+      return [s(a.payee), u32(a.status)];
+    case "approve":
+      return [u32(a.proposal_id)];
+    case "unpause":
+      return [];
+    case "withdraw":
+      return [s(a.to), i128(a.amount)];
+    case "set_agent":
+      return [s(a.agent), u64(a.expires)];
+    // These take the caller first: through the council, the council itself.
+    case "pause":
+      return [addr(council)];
+    case "reject":
+      return [addr(council), u32(a.proposal_id)];
+    case "block_payee":
+      return [addr(council), s(a.payee)];
+    case "recall":
+      return [addr(council), s(a.target), i128(a.amount)];
+    default:
+      return undefined;
+  }
+}
+
+/** The council action that calls `method` on the vault. */
+export const vaultCall = (vault: string, method: string, args: xdr.ScVal[]) => call(vault, method, args);

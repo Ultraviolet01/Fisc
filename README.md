@@ -234,16 +234,24 @@ Fast round trips on the other two networks, 5 USDC each way (times from block ti
 
 ## The dashboard
 
-`web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
+`web/` (React, Vite, the Stellar JavaScript SDK) has a landing page at `/` and the app at `/app`. Everything it shows is read live from testnet.
 
-Connect **Freighter** (or, on testnet only, paste a key that stays in the tab's memory) and the dashboard shows what that key may do:
-- **Owner:** approve and pay a proposal (a second confirmation when the agent flagged fraud), reject, block or approve payees, list a bill, change the limits, pause and unpause.
-- **Guardian:** pause, block, reject. Nothing that loosens the rules.
+**Onboarding.** The first screen connects **Freighter**, or a testnet secret key that stays in the tab's memory. You can also look around the demo company without a wallet. A connected account that has no company yet gets **Name your first company**. That screen creates a real Fisc vault from the vault code already uploaded to testnet: one `createCustomContract` transaction that you sign, with your account as owner, your limits, Fisc's agent (90-day key) and the Blend pool's USDC. There is no factory contract, so the company list is kept in your browser. Until the vault has payees, funds and bills, the Overview shows a **Finish setting up** checklist.
 
-Tested in a browser against the live vault: as the owner it approved a proposal (paid 900 CUSD, [`bbbd4383…`](https://stellar.expert/explorer/testnet/tx/bbbd43837c92cf6bae8ebdb432ee327936604abe8b4720421db06c17905222d7)) and blocked the "Atlas C1oud" lookalike's account ([`fb466198…`](https://stellar.expert/explorer/testnet/tx/fb4661989c4782ac2b9b42c18d57c5ccaca1d1536ab4d9bf18533039fe76a44f)). The Freighter path is built but was not exercised (the test browser has no wallet extension); the testnet-key path was.
+**Pages:**
+- **Overview:** total treasury (vault plus Blend savings) with a forecast of the balance after each listed bill, against the cash buffer; what needs you; the agent's recent decisions; upcoming bills with the vault's own check for each; the active rules.
+- **Approvals:** the agent's proposals, each with its reason, fraud signals in red and the policy checks. Reject, block the payee, or approve and sign.
+- **Activity:** every event the vault emitted, each linked to its transaction. The network keeps about 7 days.
+- **Payees:** approve, block or unblock payees.
+- **Rules:** limits and payees, plus the agent card: pause or resume, renew the agent's key, switch the agent off. Also the owners' council: members, proposals with Approve / Object / Execute, and a propose form.
+- **Wallets:** vault, Blend savings, the next 14 days of bills, and the CCTP chains.
+
+There is no separate Settings tab: the vault's settings live in Rules. On a vault owned by the council, a member's change on any page (limits, a bill, a payee, pause, an approval) is filed as a council proposal and runs once enough members approve it.
+
+Tested in a browser against the live vault, read-only. The earlier dashboard approved a proposal ([`bbbd4383…`](https://stellar.expert/explorer/testnet/tx/bbbd43837c92cf6bae8ebdb432ee327936604abe8b4720421db06c17905222d7)) and ran a council round (above) with a testnet key. Creating a vault from the browser, and Freighter signing, are built but not yet exercised.
 
 ```bash
-cd web && npm ci && npm run dev     # open http://localhost:5173 (?vault=C… for another vault)
+cd web && npm ci && npm run dev     # open http://localhost:5173/app (?vault=C… for another vault)
 ```
 
 ## How to run
@@ -255,7 +263,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 ```bash
 cargo test                       # 37 contract tests: vault 25, council 8, Blend adapter 4
 cd agent && npm ci && npm test   # 33 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
-cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, council actions
+cd web && npm ci && npm test     # 8 dashboard tests: amounts, labels, roles, council actions
 ```
 
 **Watch the deployed vault** (read-only, no keys):

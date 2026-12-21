@@ -1,8 +1,9 @@
 // Talk to the Fisc vault from the browser. Reads need no wallet; writes are
 // signed by Freighter, or on testnet by a demo key kept in memory only.
 
-import { Address, BASE_FEE, Contract, Keypair, TransactionBuilder, contract, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import * as freighter from "@stellar/freighter-api";
+import { Buffer } from "buffer";
 
 export const NETWORK = {
   rpcUrl: "https://soroban-testnet.stellar.org",
@@ -154,25 +155,113 @@ export async function councilSnapshot(id: string): Promise<CouncilSnapshot> {
   return { id, members, threshold, proposals };
 }
 
-/** Propose an action to the council. Built by hand: the council's action holds raw arguments, which the generated client cannot encode. */
-export async function proposeToCouncil(councilId: string, signer: Signer, action: xdr.ScVal, memo: string, ttlDays = 7): Promise<string> {
+/** Sign and send one operation from the signer's account; returns the hash and the result. */
+async function sendOp(signer: Signer, op: xdr.Operation): Promise<{ hash: string; result?: xdr.ScVal }> {
   const tx = new TransactionBuilder(await server.getAccount(signer.address), { fee: BASE_FEE, networkPassphrase: NETWORK.passphrase })
-    .addOperation(
-      new Contract(councilId).call(
-        "propose",
-        new Address(signer.address).toScVal(),
-        action,
-        xdr.ScVal.scvString(memo),
-        nativeToScVal(BigInt(ttlDays * 86400), { type: "u64" }),
-      ),
-    )
+    .addOperation(op)
     .setTimeout(120)
     .build();
-  const prepared = await server.prepareTransaction(tx); // a refusal (not a member...) surfaces here, before signing
+  const prepared = await server.prepareTransaction(tx); // a refusal surfaces here, before signing
   const { signedTxXdr } = await signer.signTransaction(prepared.toXDR(), { networkPassphrase: NETWORK.passphrase, address: signer.address });
   const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signedTxXdr, NETWORK.passphrase));
   if (sent.status === "ERROR") throw new Error("the network refused the transaction");
   const done = await server.pollTransaction(sent.hash, { attempts: 60 });
   if (done.status !== "SUCCESS") throw new Error(`transaction ${done.status}`);
-  return sent.hash;
+  return { hash: sent.hash, result: (done as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
+}
+
+export interface NewVault {
+  wasmHash: string;
+  owner: string;
+  agent: string;
+  agentDays: number;
+  token: string;
+  policy: Policy;
+}
+
+/** Create a Fisc vault from the vault code already on testnet; returns its contract id and the transaction. */
+export async function createVault(signer: Signer, v: NewVault): Promise<{ vault: string; hash: string }> {
+  const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
+  const sym = (k: string) => xdr.ScVal.scvSymbol(k);
+  // A contract struct is a map with its field names sorted.
+  const policy = xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: sym("cash_buffer"), val: i128(v.policy.cash_buffer) }),
+    new xdr.ScMapEntry({ key: sym("daily_cap"), val: i128(v.policy.daily_cap) }),
+    new xdr.ScMapEntry({ key: sym("per_payment_cap"), val: i128(v.policy.per_payment_cap) }),
+  ]);
+  const expires = BigInt(Math.floor(Date.now() / 1000) + v.agentDays * 86400);
+  const { hash, result } = await sendOp(
+    signer,
+    Operation.createCustomContract({
+      address: new Address(signer.address),
+      wasmHash: Buffer.from(v.wasmHash, "hex"),
+      salt: Buffer.from(crypto.getRandomValues(new Uint8Array(32))),
+      constructorArgs: [
+        new Address(v.owner).toScVal(),
+        new Address(v.agent).toScVal(),
+        nativeToScVal(expires, { type: "u64" }),
+        xdr.ScVal.scvVoid(), // no guardian yet
+        new Address(v.token).toScVal(),
+        policy,
+      ],
+    }),
+  );
+  if (!result) throw new Error("the network did not return the new vault's address");
+  return { vault: Address.fromScVal(result).toString(), hash };
+}
+
+/** Move the vault's token from the signer's account into the vault. */
+export async function deposit(signer: Signer, token: string, vault: string, amount: bigint): Promise<string> {
+  const op = new Contract(token).call("transfer", new Address(signer.address).toScVal(), new Address(vault).toScVal(), nativeToScVal(amount, { type: "i128" }));
+  return (await sendOp(signer, op)).hash;
+}
+
+/** The signer's balance of a token, in base units; 0 when they hold none. */
+export async function tokenBalance(token: string, who: string): Promise<bigint> {
+  try {
+    const c = await client(token);
+    return BigInt((await c.balance({ id: who })).result as bigint);
+  } catch {
+    return 0n;
+  }
+}
+
+export interface VaultEvent {
+  kind: string;
+  at: number; // ms
+  tx: string;
+  topic: unknown[];
+  value: unknown;
+}
+
+/** Everything the vault announced on chain since `startLedger`, oldest first. The network keeps about 7 days. */
+export async function history(vault: string, startLedger?: number): Promise<VaultEvent[]> {
+  const latest = (await server.getLatestLedger()).sequence;
+  const floor = latest - 120_000;
+  const filters = [{ type: "contract" as const, contractIds: [vault] }];
+  let r = await server.getEvents({ startLedger: Math.max(floor, startLedger ?? floor), filters, limit: 200 });
+  const out = [...r.events];
+  // Each call scans a window of a few thousand ledgers: follow the cursor up to now.
+  const from = Math.max(floor, startLedger ?? floor);
+  const pages = Math.min(60, Math.ceil((latest - from) / 2500) + 2);
+  for (let i = 0; i < pages && r.cursor; i++) {
+    r = await server.getEvents({ cursor: r.cursor, filters, limit: 200 });
+    out.push(...r.events);
+  }
+  return out.map((e) => {
+    const topic = e.topic.map((t) => scValToNative(t));
+    return { kind: String(topic[0]), at: Date.parse(e.ledgerClosedAt), tx: e.txHash, topic, value: scValToNative(e.value) };
+  });
+}
+
+/** Propose an action to the council. Built by hand: the council's action holds raw arguments, which the generated client cannot encode. */
+export async function proposeToCouncil(councilId: string, signer: Signer, action: xdr.ScVal, memo: string, ttlDays = 7): Promise<string> {
+  const op = new Contract(councilId).call(
+    "propose",
+    new Address(signer.address).toScVal(),
+    action,
+    xdr.ScVal.scvString(memo),
+    nativeToScVal(BigInt(ttlDays * 86400), { type: "u64" }),
+  );
+  return (await sendOp(signer, op)).hash;
 }

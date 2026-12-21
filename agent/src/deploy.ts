@@ -75,7 +75,7 @@ async function submit(source: Keypair, op: xdr.Operation, extraSigners: Keypair[
   if (sent.status === "ERROR") throw new Error(`send failed: ${JSON.stringify(sent.errorResult)}`);
   const done = await server.pollTransaction(sent.hash, { attempts: 60 });
   if (done.status !== "SUCCESS") throw new Error(`transaction ${sent.hash} ${done.status}`);
-  return { hash: sent.hash, result: (done as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
+  return { hash: sent.hash, ledger: (done as rpc.Api.GetSuccessfulTransactionResponse).ledger, result: (done as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
 }
 
 async function hasTrust(account: string, asset: Asset) {
@@ -222,6 +222,7 @@ writeFileSync(
       network: "testnet",
       vault,
       wasm_hash: wasmHash.toString("hex"),
+      start_ledger: created.ledger, // the dashboard reads the vault's events from here
       token,
       asset: `USDC:${cusd.issuer}`,
       blend_pool: BLEND_POOL,

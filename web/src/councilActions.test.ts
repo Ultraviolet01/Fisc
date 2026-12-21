@@ -29,3 +29,16 @@ test("missing or bad input is refused before anything is signed", () => {
   assert.throws(() => buildAction("withdraw", { address: agent, amount: 0n }, vault, agent));
   assert.throws(() => buildAction("renew-agent", { days: 0 }, vault, agent));
 });
+
+test("every owner call the dashboard makes can go through the council", async () => {
+  const { vaultCallArgs, vaultCall } = await import("./councilActions.ts");
+  const C = "CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23";
+  const G = "GCFGWY7RQBGJFVCHFRLSV7V62YMB463JD2NOGS4ERR5VJSA5626KI7OO";
+  const policy = vaultCallArgs("set_policy", { policy: { per_payment_cap: 1n, daily_cap: 2n, cash_buffer: 3n } }, C)!;
+  assert.deepEqual(Object.keys(scValToNative(policy[0])), ["cash_buffer", "daily_cap", "per_payment_cap"]);
+  const pause = vaultCallArgs("pause", {}, C)!;
+  assert.equal(pause.length, 1); // the caller is the council itself
+  assert.equal(vaultCallArgs("add_bill", { payee: G, amount: 5n, period: 0n, first_due: 1n, memo: "Hosting" }, C)!.length, 5);
+  assert.equal(vaultCallArgs("transfer", {}, C), undefined);
+  assert.equal((scValToNative(vaultCall(C, "unpause", [])) as unknown[]).length, 4);
+});
