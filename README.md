@@ -27,6 +27,13 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 **Invoices** (PDF, photo or text) are read by Claude into a draft bill ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
 
+### Idle cash, key expiry, multisig
+
+- **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The savings contract on testnet ([`contracts/savings`](contracts/savings/src/lib.rs)) pays a fixed rate from a reserve; it stands in for a real Stellar lending pool, which plugs in through the same three-function interface (`deposit`, `withdraw`, `balance`).
+- **The agent's key expires.** It works until `agent_expires` (90 days at deploy); after that it can do nothing until the owner renews it with `set_agent`. A forgotten or leaked key stops on its own.
+- **The owner is a 2-of-3 multisig.** The owner is a normal Stellar account with three signers and a medium threshold of 2, so every owner action in the vault needs two keys. This is Stellar's own account multisig: the vault's `owner.require_auth()` checks it with no contract code. [`agent/src/multisig.ts`](agent/src/multisig.ts) signs one authorization with several keys.
+- **Claude checks payments before they go out.** Before the agent pays a bill alone, Claude reviews it against the payee's history ([`agent/src/review.ts`](agent/src/review.ts)). It can only hold a payment for the owner, never approve one, and any error holds the payment.
+
 ### What the vault cannot protect against
 
 If the **owner** approves a fraudster's account and lists their bill, the agent key can pay it inside the limits; the off-chain lookalike check would still hold it, but a stolen agent key skips off-chain checks. Keep payee approval for accounts you have verified. Caps and the 24-hour budget bound the damage either way.
@@ -35,38 +42,40 @@ If the **owner** approves a fraudster's account and lists their bill, the agent 
 
 | | |
 |---|---|
-| Fisc vault | [`CCC2JCP46T3XXUAKHHGSM2WBMORVASYQYVV7ZQ24XSFU4GXZWCD7EZX7`](https://stellar.expert/explorer/testnet/contract/CCC2JCP46T3XXUAKHHGSM2WBMORVASYQYVV7ZQ24XSFU4GXZWCD7EZX7) |
-| Wasm hash | `52da601c895ffe596ed24ef83f38b34d03470bdfa988893a8b17cd4a2e9cb3fb` |
+| Fisc vault | [`CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ) |
+| Wasm hash | `61c80caa2d9914967645e8a2746bb11c96634f4b539bfdd45a630246ed5b35b5` |
+| Savings (where idle cash goes) | [`CBYCUMMOGBNIM4WYEVHUN6KRB432QWPTD6AHQO7OFNYVITD3B4HAGH77`](https://stellar.expert/explorer/testnet/contract/CBYCUMMOGBNIM4WYEVHUN6KRB432QWPTD6AHQO7OFNYVITD3B4HAGH77), 8% a year from a 2,000 CUSD reserve |
 | CUSD test dollar (Stellar Asset Contract) | `CAMASJTMJCPSLXIQQLI3Q275RSRB5CVKZPUDWIXI4VOTCLAJPST4UR2Y` |
-| Owner / agent / guardian | `GDRUF3…GNRO` / `GCMXTL…HCQ2` / `GBUEV5…UCZL` (full addresses in [deployments/testnet.json](deployments/testnet.json)) |
+| Owner | `GDRUF3…GNRO`, a **2-of-3 Stellar multisig account** (owner, co-founder, accountant) |
+| Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
 | Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 20,000 CUSD |
+
+Full addresses and every deploy transaction: [deployments/testnet.json](deployments/testnet.json).
 
 ### The demo, run on testnet
 
-Five bills were listed ([deploy transactions](deployments/testnet.json)): a routine hosting bill, a large bill over the cap, a bill from a payee never approved, a phishing lookalike ("Northw1nd Hosting new bank details", paying an attacker's account), and a bill not due for a month.
+Five bills were listed: a routine hosting bill, a large bill over the cap, a bill from a payee never approved, a phishing lookalike ("Northw1nd Hosting new bank details", paying an attacker's account), and a bill not due for a month.
 
 **1. The agent's round** (`npm run round`):
 
 | Bill | Agent did | Why | Transaction |
 |---|---|---|---|
-| #1 Northwind Hosting, 1,240 | **paid alone** | inside every rule | [`dd5710a7…`](https://stellar.expert/explorer/testnet/tx/dd5710a71f22aa207215ec09e57da5932ad389b5e7973465a9ba471e37551ecb) |
-| #2 Atlas Cloud, 2,600 | proposed to the owner | over the per-payment cap | [`405ba26b…`](https://stellar.expert/explorer/testnet/tx/405ba26b2b19d3adb9f461d52e9de9b54c4fad4317970709b9aea18f4c18e87d) |
-| #3 Harbor Office Lease, 900 | proposed | payee not approved | [`d93c0a8a…`](https://stellar.expert/explorer/testnet/tx/d93c0a8aba1663910d2747b4aeda637dac2fc68dae477c1cbcb3e706ba2980f6) |
-| #4 "Northw1nd Hosting new bank details", 1,240 | proposed | lookalike of Northwind at another account | [`437dcb24…`](https://stellar.expert/explorer/testnet/tx/437dcb24da5e1c1406b4fa74a4de6aa5cfcba8f87618b2abf03881dd4b9ad06b) |
+| #1 Northwind Hosting, 1,240 | **paid alone** | inside every rule | [`554a215f…`](https://stellar.expert/explorer/testnet/tx/554a215f42f86d3e1098169cc0035800a47d5097916fc3d75225b595786f4866) |
+| #2 Atlas Cloud, 2,600 | proposed to the owner | over the per-payment cap | [`cf96a617…`](https://stellar.expert/explorer/testnet/tx/cf96a61711a8e4e3ad28d206da13e3a78d366905947cca95c5f8b43656cee005) |
+| #3 Harbor Office Lease, 900 | proposed | payee not approved | [`0181b075…`](https://stellar.expert/explorer/testnet/tx/0181b0754987d9a1eae176687eb47302674596374537391ed6a9b262aca05fde) |
+| #4 "Northw1nd Hosting new bank details", 1,240 | proposed | lookalike of Northwind at another account | [`51b9359f…`](https://stellar.expert/explorer/testnet/tx/51b9359fdc250a30de9cae8211e980670fb39bfe95a5ad208c2cc3fd190b0eab) |
 | #5 Northwind domain renewal | nothing | not due | |
+| idle cash | **moved 9,020 to savings** | 18,760 balance − 5,000 buffer − 4,740 bills due within 14 days | [`e17f2ed4…`](https://stellar.expert/explorer/testnet/tx/e17f2ed40cd7263febaae3d75f0d29aefe0cef37e4f6e77d578536f2d6fef307) |
 
-**2. A stolen agent key** (`npm run attack`) tried twelve things against the live vault. The vault refused every one in simulation, so nothing was signed or sent: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical. After the guardian blocked the attacker's account, the same attempt returns `PayeeBlocked`.
+**2. A stolen agent key** (`npm run attack`) tried thirteen things against the live vault, all refused in simulation, so nothing was signed or sent: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), **investing into an address the attacker controls (`TargetNotAllowed`)**, **investing more than the spare cash (`OverSpareCash`)**, and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical.
 
-**3. The guardian** (the Telegram bot's key, run from the terminal with `npm run guardian`):
-- Rejected the phishing proposal: [`1afcdb8e…`](https://stellar.expert/explorer/testnet/tx/1afcdb8eeb8fc55422ccec03b27633459fde81ba79deaa6c1e1ec7caaf772cf5)
-- Blocked the attacker's account: [`1300aa46…`](https://stellar.expert/explorer/testnet/tx/1300aa46374e8f0a4932264ce2d568bd6dd4cf3dab043a9ed92f32c6a5635a86)
-- Paused the vault: [`910309e3…`](https://stellar.expert/explorer/testnet/tx/910309e315d07ced9f430764c7594d830783617c3d85e8800ce9104ee674fd22). The agent's next round paid nothing (`Paused`). `/unpause` was refused by the bot: it is the owner's alone.
+**3. The guardian** (the Telegram bot's key, run with `npm run guardian`): rejected the phishing proposal [`7618c937…`](https://stellar.expert/explorer/testnet/tx/7618c93708ea6cec8c1e7cc9634ec38513097f06073f8fe78e741be905fcd26c) and blocked the attacker's account [`f935c463…`](https://stellar.expert/explorer/testnet/tx/f935c4639b829d97b372e151bb2e8c15491498dc967e3079100463967497bdce).
 
-**4. The owner** (`npm run owner`):
-- Approved the over-cap Atlas bill, paid: [`f58baa58…`](https://stellar.expert/explorer/testnet/tx/f58baa58e769d851b2dee246f933454764ef6ac21435541a13c668dc52f4e611)
-- Approved the new Harbor payee's bill, paid: [`664b1d02…`](https://stellar.expert/explorer/testnet/tx/664b1d0220dbd18e560d2f3ada49a85e1c8185541a109846df99e7f3b3c52edd)
-- Tried to approve the rejected phishing proposal: refused (`ProposalClosed`).
-- Unpaused: [`3f60a7a0…`](https://stellar.expert/explorer/testnet/tx/3f60a7a0ba42930560547627957b03e88338737b105a5053ff590b1aeafcaad9)
+**4. The owner, signing 2-of-3** (`npm run owner` with two keys in `OWNER_COSIGNERS`):
+- Approved the Harbor proposal with the owner and co-founder keys; the vault paid it: [`429c2860…`](https://stellar.expert/explorer/testnet/tx/429c2860c3763b9b6e25e67aab2cdc558ef489479ec340e3ec3f822328979581)
+- The same approval signed by **one** key, the owner's or the co-founder's: refused by Stellar's own account check (`Error(Auth, InvalidAction)`). Nothing in the contract had to change for this.
+- Recalled 1,000 from savings to the vault: [`b4615d89…`](https://stellar.expert/explorer/testnet/tx/b4615d895358b9d3cea73818aa5f2b15095026bc7004a75a0e413c666dc20fe3)
+- Set the agent's key to expire now [`6380a624…`](https://stellar.expert/explorer/testnet/tx/6380a6246d74f459cb256b638d65f75e56f353404377500710fa146aba5e1815); the agent's next eleven attempts all came back `AgentExpired`. Renewed it for 90 days: [`29d2a41a…`](https://stellar.expert/explorer/testnet/tx/29d2a41a655cbfb71a819af35d1b10ba7c8402e4a347b505e306a218278f7b39)
 
 ## The dashboard
 
@@ -89,8 +98,8 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 **Tests** (no network, no keys):
 
 ```bash
-cargo test                       # 18 contract tests
-cd agent && npm ci && npm test   # 16 agent tests: guards, invoice review, bot commands
+cargo test                       # 25 contract tests
+cd agent && npm ci && npm test   # 27 agent tests: guards, invoice review, Claude review, treasury, multisig, bot
 cd web && npm ci && npm test     # 4 dashboard tests: amounts, labels, roles
 ```
 
@@ -98,7 +107,7 @@ cd web && npm ci && npm test     # 4 dashboard tests: amounts, labels, roles
 
 ```bash
 cd agent && npm ci
-FISC_VAULT=CCC2JCP46T3XXUAKHHGSM2WBMORVASYQYVV7ZQ24XSFU4GXZWCD7EZX7 npm run status
+FISC_VAULT=CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ npm run status
 ```
 
 **Deploy your own copy and run the whole demo:**
@@ -106,7 +115,7 @@ FISC_VAULT=CCC2JCP46T3XXUAKHHGSM2WBMORVASYQYVV7ZQ24XSFU4GXZWCD7EZX7 npm run stat
 ```bash
 stellar contract build              # at the repository root
 cd agent && npm ci
-npm run deploy                      # funds keys with Friendbot, deploys CUSD and the vault, lists 5 bills
+npm run deploy                      # funds keys, deploys CUSD, the vault and savings, lists 5 bills, makes the owner 2-of-3
 ```
 
 `npm run deploy` saves the generated keys to `agent/.fisc-keys.json` (git-ignored) unless `stellar keys` identities named `fisc-owner`, `fisc-agent`, ... already exist. Copy `agent/.env.example` to `agent/.env` and fill in `FISC_VAULT` (from `deployments/testnet.json`) and the secrets, then:
@@ -115,32 +124,38 @@ npm run deploy                      # funds keys with Friendbot, deploys CUSD an
 npm run round                       # the agent: pays what fits, proposes the rest
 npm run attack                      # a stolen agent key against your vault
 npm run guardian -- /reject 3       # also /pause, /block G…, /status
-npm run owner -- approve 1          # also unpause, approve-payee, add-bill, withdraw
+OWNER_COSIGNERS=S…,S… npm run owner -- approve 1   # two of the owner's keys; FEE_PAYER_SECRET pays the fee
+                                    # also unpause, approve-payee, add-bill, withdraw, allow-target, recall, renew-agent
 npm run read-invoice -- invoice.pdf # needs ANTHROPIC_API_KEY (or `ant auth login`)
 npm run bot                         # the Telegram guardian; needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
 ```
 
-Environment variables (names only, see [agent/.env.example](agent/.env.example)): `FISC_VAULT`, `AGENT_SECRET`, `GUARDIAN_SECRET`, `OWNER_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ANTHROPIC_API_KEY`, optional `STELLAR_RPC_URL`.
+Environment variables (names only, see [agent/.env.example](agent/.env.example)): `FISC_VAULT`, `AGENT_SECRET`, `GUARDIAN_SECRET`, `OWNER_SECRET`, `OWNER_COSIGNERS`, `FEE_PAYER_SECRET`, `FISC_SAVINGS`, `FISC_REVIEW`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ANTHROPIC_API_KEY`, optional `STELLAR_RPC_URL`.
 
 ## Status (honest)
 
 | Part | State |
 |---|---|
-| Vault contract | Done. 18 tests, including every owner function refused to the agent and guardian keys with real signature checks. Deployed on testnet. |
-| Agent round, off-chain guards | Done. Run live on testnet (above). 8 tests. |
+| Vault contract | Done. 25 tests, including every owner function refused to the agent and guardian keys with real signature checks, key expiry, and investing only spare cash into allowed targets. Deployed on testnet. |
+| Agent round, off-chain guards, treasury | Done. Run live on testnet (above). |
+| Multisig owner | Done. 2-of-3 on testnet; two keys accepted, one refused (above). |
 | Attack suite | Done. Run live; the refusals are the vault's answers in simulation, so no failed transactions were submitted. |
-| Guardian and owner commands | Done. Run live from the terminal (above). |
-| Telegram bot | Built and its command parser tested (3 tests), but **not run against Telegram yet**: no bot token in the development environment. |
+| Savings contract | A fixed-rate testnet stand-in, not a real lending pool. Interest is paid from a reserve the operator funds. |
+| Claude payment review | Built and tested with a fake reviewer (5 tests), but **not yet run against the live model**; the round above ran with it off. |
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
-| Owner dashboard | Done. Read-only view and owner actions tested in a browser against the live vault. Freighter signing built but not exercised. |
+| Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
+| Owner dashboard | Read-only view tested in a browser against the live vault: balance, savings, bills due, agent key days left. With the owner now 2-of-3, one wallet signature cannot approve; owner actions go through `npm run owner`. |
+| Cross-chain deposits | Not done. |
 | Real USDC, mainnet | Not done. The demo uses CUSD, a test dollar issued for this deployment. |
 
 ## Layout
 
 ```
 contracts/vault/   the Soroban vault (Rust) and its tests
+contracts/savings/ the testnet savings account idle cash goes into
 web/               the owner's dashboard
-agent/src/         round.ts (agent), guard.ts (off-chain checks), invoice.ts (Claude),
+agent/src/         round.ts (agent), guard.ts (off-chain checks), review.ts + invoice.ts (Claude),
+                   treasury.ts (idle cash), multisig.ts (2-of-3 owner signing),
                    bot.ts + telegram.ts (guardian), attack.ts, deploy.ts, vault.ts (client)
 deployments/       testnet addresses and transaction hashes
 ```

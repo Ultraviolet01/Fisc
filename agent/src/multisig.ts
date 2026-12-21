@@ -3,30 +3,23 @@
 // multisig, so the vault contract needs no change: its owner.require_auth()
 // is checked against the account's signers and medium threshold.
 
-import { Keypair, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { authorizeEntry, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
-/** Sign one Soroban authorization entry with several of the account's keys. */
+/** The signature value for several keys: sorted by public key, as the host requires. */
+export function multiSignature(signers: Keypair[], payload: Uint8Array): xdr.ScVal {
+  const sorted = [...signers].sort((a, b) => Buffer.compare(a.rawPublicKey(), b.rawPublicKey()));
+  return xdr.ScVal.scvVec(
+    sorted.map((kp) =>
+      nativeToScVal(
+        { public_key: kp.rawPublicKey(), signature: kp.sign(Buffer.from(payload)) },
+        { type: { public_key: ["symbol", null], signature: ["symbol", null] } },
+      ),
+    ),
+  );
+}
+
+/** An authorizeEntry for signAuthEntries that signs with every key given. */
 export function multiAuthorizer(signers: Keypair[]) {
-  return async (entry: xdr.SorobanAuthorizationEntry, _signer: unknown, validUntil: number, networkPassphrase: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const e: any = xdr.SorobanAuthorizationEntry.fromXDR(entry.toXDR());
-    const creds = e.credentials().address();
-    creds.signatureExpirationLedger(validUntil);
-    const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
-      new xdr.HashIdPreimageSorobanAuthorization({
-        networkId: hash(Buffer.from(networkPassphrase)),
-        nonce: creds.nonce(),
-        signatureExpirationLedger: validUntil,
-        invocation: e.rootInvocation(),
-      }),
-    );
-    const payload = hash(preimage.toXDR());
-    // The host requires signatures sorted by public key, without duplicates.
-    const sorted = [...signers].sort((a, b) => Buffer.compare(a.rawPublicKey(), b.rawPublicKey()));
-    const sigs = sorted.map((kp) =>
-      nativeToScVal({ public_key: kp.rawPublicKey(), signature: kp.sign(payload) }, { type: { public_key: ["symbol", null], signature: ["symbol", null] } }),
-    );
-    creds.signature(xdr.ScVal.scvVec(sigs));
-    return e;
-  };
+  return (entry: xdr.SorobanAuthorizationEntry, _signer: unknown, validUntil: number, passphrase: string, forAddress?: string) =>
+    authorizeEntry(entry, async (_preimage, payload) => ({ signatureScVal: multiSignature(signers, payload) }) as never, validUntil, passphrase, forAddress);
 }

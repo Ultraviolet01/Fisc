@@ -92,7 +92,7 @@ export function refusal(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   const m = text.match(/Error\(Contract, #(\d+)\)/);
   if (m) return `${VAULT_ERRORS[Number(m[1])] ?? "Unknown"} (#${m[1]})`;
-  if (/Error\(Auth, InvalidAction\)|require_auth|Unauthorized|missing.*signature|needsNonInvokerSigningBy/i.test(text)) return "not authorised: the signature this needs is not the agent's";
+  if (/Error\(Auth, InvalidAction\)|require_auth|Unauthorized|missing.*signature|needsNonInvokerSigningBy/i.test(text)) return "not authorised: the signatures this needs are missing (an agent key, or too few owner keys)";
   return text.split("\n")[0].slice(0, 200);
 }
 
@@ -109,6 +109,7 @@ export class Vault {
     readonly signer: Keypair | undefined,
     private readonly c: contract.Client & VaultMethods,
     private readonly cosigners: Keypair[] = [],
+    private readonly actor?: string,
   ) {}
 
   /**
@@ -129,10 +130,14 @@ export class Vault {
       signAuthEntry: signer?.signAuthEntry,
       server: new rpc.Server(TESTNET.rpcUrl, { timeout: 30_000 }),
     });
-    return new Vault(contractId, kp, c as contract.Client & VaultMethods, cosigners.map((s) => Keypair.fromSecret(s)));
+    // With co-signers the caller is the multisig owner, not the fee payer.
+    const actor = cosigners.length ? ((await (c as any).owner()).result as string) : undefined;
+    return new Vault(contractId, kp, c as contract.Client & VaultMethods, cosigners.map((s) => Keypair.fromSecret(s)), actor);
   }
 
+  /** Who acts: the signing key, or the multisig owner its co-signers sign for. */
   get address(): string {
+    if (this.actor) return this.actor;
     if (!this.signer) throw new Error("this vault client has no signing key");
     return this.signer.publicKey();
   }
@@ -155,6 +160,9 @@ export class Vault {
       for (const address of tx.needsNonInvokerSigningBy()) {
         await tx.signAuthEntries({ address, authorizeEntry: multiAuthorizer(this.cosigners) as never });
       }
+      // Simulated before anyone signed: simulate again so the fee covers
+      // checking every signature against the account's signers.
+      await tx.simulate();
     }
     const sent = await tx.signAndSend();
     const hash = sent.sendTransactionResponse?.hash ?? sent.getTransactionResponse?.txHash ?? "";

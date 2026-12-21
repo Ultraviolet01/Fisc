@@ -99,7 +99,7 @@ const send = async (p: Promise<any>) => {
   return { hash: sent.sendTransactionResponse?.hash as string, result: sent.result };
 };
 
-const names = ["owner", "agent", "guardian", "issuer", "northwind", "atlas", "harbor", "fraud"] as const;
+const names = ["owner", "agent", "guardian", "issuer", "northwind", "atlas", "harbor", "fraud", "cofounder", "accountant", "payer"] as const;
 const k = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await key(n)] as const))) as Record<(typeof names)[number], Keypair>;
 const pk = (n: (typeof names)[number]) => k[n].publicKey();
 console.log(`owner ${pk("owner")}\nagent ${pk("agent")}\nguardian ${pk("guardian")}`);
@@ -121,6 +121,8 @@ console.log(`token ${token}`);
 const wasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_vault.wasm`);
 const up = await submit(k.owner, Operation.uploadContractWasm({ wasm }));
 const wasmHash = createHash("sha256").update(wasm).digest();
+// The agent's key works for 90 days; the owner renews it with set_agent.
+const agentExpires = BigInt(Math.floor(Date.now() / 1000)) + 90n * 24n * 3600n;
 const policy = { per_payment_cap: 2_000n * D, daily_cap: 3_000n * D, cash_buffer: 5_000n * D };
 const created = await submit(
   k.owner,
@@ -131,6 +133,7 @@ const created = await submit(
     constructorArgs: [
       nativeToScVal(pk("owner"), { type: "address" }),
       nativeToScVal(pk("agent"), { type: "address" }),
+      nativeToScVal(agentExpires, { type: "u64" }),
       nativeToScVal(pk("guardian"), { type: "address" }),
       nativeToScVal(token, { type: "address" }),
       nativeToScVal(policy, { type: { per_payment_cap: ["symbol", "i128"], daily_cap: ["symbol", "i128"], cash_buffer: ["symbol", "i128"] } }),
@@ -170,6 +173,37 @@ for (const [label, payee, amount, period, first_due, memo] of bills) {
 }
 console.log("bills", billIds);
 
+// The savings account idle cash may go into: 8% a year, interest paid from a
+// 2,000 CUSD reserve. Only targets the owner allows can take the vault's money.
+const swasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_savings.wasm`);
+txs.savings_upload = (await submit(k.owner, Operation.uploadContractWasm({ wasm: swasm }))).hash;
+const savingsCreated = await submit(
+  k.owner,
+  Operation.createCustomContract({
+    address: new Address(pk("owner")),
+    wasmHash: createHash("sha256").update(swasm).digest(),
+    salt: randomBytes(32),
+    constructorArgs: [nativeToScVal(token, { type: "address" }), nativeToScVal(800, { type: "u32" })],
+  }),
+);
+const savings = scValToNative(savingsCreated.result!) as string;
+txs.savings_create = savingsCreated.hash;
+txs.savings_reserve = (await send(sac.mint({ to: savings, amount: 2_000n * D }))).hash;
+txs.allow_savings = (await send(owner.set_target({ target: savings, allowed: true }))).hash;
+console.log(`savings ${savings}`);
+
+// Make the owner a 2-of-3 Stellar multisig account: the owner key, a
+// co-founder and an accountant each weigh 1, and every owner action in the
+// vault (owner.require_auth) then needs two of them. No contract change.
+txs.owner_multisig = (
+  await submit(k.owner, Operation.setOptions({ signer: { ed25519PublicKey: pk("cofounder"), weight: 1 } }))
+).hash;
+await submit(k.owner, Operation.setOptions({ signer: { ed25519PublicKey: pk("accountant"), weight: 1 } }));
+txs.owner_threshold = (
+  await submit(k.owner, Operation.setOptions({ masterWeight: 1, lowThreshold: 1, medThreshold: 2, highThreshold: 2 }))
+).hash;
+console.log("owner is now 2-of-3: owner, cofounder, accountant");
+
 mkdirSync(`${root}deployments`, { recursive: true });
 writeFileSync(
   `${root}deployments/testnet.json`,
@@ -183,6 +217,9 @@ writeFileSync(
       owner: pk("owner"),
       agent: pk("agent"),
       guardian: pk("guardian"),
+      agent_expires: Number(agentExpires),
+      savings,
+      owner_signers: { threshold: 2, keys: [pk("owner"), pk("cofounder"), pk("accountant")] },
       payees: { northwind: pk("northwind"), atlas: pk("atlas"), harbor: pk("harbor"), fraud: pk("fraud") },
       bills: billIds,
       policy: Object.fromEntries(Object.entries(policy).map(([a, b]) => [a, b.toString()])),

@@ -46,6 +46,10 @@ export interface Proposal { id: number; bill_id: number; payee: string; amount: 
 export interface Policy { per_payment_cap: bigint; daily_cap: bigint; cash_buffer: bigint }
 
 export interface Snapshot {
+  spare: bigint;
+  dueSoon: bigint;
+  positions: [string, bigint][];
+  agentExpires: bigint;
   owner: string;
   agent: string;
   guardian?: string;
@@ -91,6 +95,13 @@ export async function snapshot(vault: string): Promise<Snapshot> {
     view<Bill[]>(c, "bills"),
     view<Proposal[]>(c, "proposals"),
   ]);
+  const [spare, dueSoon, positionMap, agentExpires] = await Promise.all([
+    view<bigint>(c, "spare"),
+    view<bigint>(c, "due_soon"),
+    view<[string, bigint][] | Map<string, bigint>>(c, "positions"),
+    view<bigint>(c, "agent_expires"),
+  ]);
+  const positions = positionMap instanceof Map ? [...positionMap.entries()] : (positionMap ?? []);
   const active = bills.filter((b) => b.active);
   const checks: Record<number, number> = {};
   await Promise.all(
@@ -107,7 +118,7 @@ export async function snapshot(vault: string): Promise<Snapshot> {
       payees[a] = typeof v === "number" ? v : ["Unknown", "Approved", "Blocked"].indexOf((v as { tag: string }).tag);
     }),
   );
-  return { owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees };
+  return { spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees };
 }
 
 /** Sign and send one vault call; returns the transaction hash. */

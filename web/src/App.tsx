@@ -76,6 +76,13 @@ export function App() {
       ) : (
         <>
           <Stats snap={snap} />
+          {deployment.owner_signers && snap.owner === deployment.owner && (
+            <p className="notice">
+              The owner is a Stellar multisig account: every owner action (approve, unpause, withdraw, allow a payee)
+              needs {deployment.owner_signers.threshold} of its {deployment.owner_signers.keys.length} keys. One
+              wallet signature is not enough; owner actions are signed with <code>npm run owner</code> and two keys.
+            </p>
+          )}
           <NeedsYou snap={snap} role={role} busy={!!busy} run={run} />
           <Bills snap={snap} />
           {(role === "owner" || role === "guardian") && <Controls snap={snap} role={role} busy={!!busy} run={run} />}
@@ -161,13 +168,20 @@ function Header({ snap, signer, role, onSigner }: { snap?: Snapshot; signer?: Si
 }
 
 function Stats({ snap }: { snap: Snapshot }) {
-  const spare = snap.balance - snap.policy.cash_buffer;
+  const invested = snap.positions.reduce((t, [, v]) => t + BigInt(v), 0n);
+  const daysLeft = Math.floor((Number(snap.agentExpires) - Date.now() / 1000) / 86400);
   const used = Number((snap.spentToday * 100n) / (snap.policy.daily_cap || 1n));
   return (
     <section className="stats" aria-label="Treasury">
       <Stat label="Balance" value={fmt(snap.balance)} unit="CUSD" />
       <Stat label="Cash buffer" value={fmt(snap.policy.cash_buffer)} note="the agent never pays below this" />
-      <Stat label="Spare above buffer" value={fmt(spare > 0n ? spare : 0n)} />
+      <Stat label="Bills due in 14 days" value={fmt(snap.dueSoon)} note="kept in the vault, never invested" />
+      <Stat label="In savings" value={fmt(invested)} unit="CUSD" note={`spare cash the agent may still move: ${fmt(snap.spare)}`} />
+      <Stat
+        label="Agent key"
+        value={daysLeft >= 0 ? `${daysLeft} days` : "expired"}
+        note={daysLeft >= 0 ? "left before the owner must renew it" : "the agent can do nothing until the owner renews it"}
+      />
       <div className="stat">
         <span className="label">Agent spent, last 24h</span>
         <span className="value">

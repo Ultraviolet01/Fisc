@@ -32,7 +32,15 @@ export async function attack(vault: Vault) {
       results[n].vault_answer = "paid: a listed, due bill to an approved payee inside every limit (the key's job)";
     }
   }
-  // 3. Use the agent key for the guardian's and owner's powers.
+  // 3. Move money through the savings path instead: into a contract the owner
+  // never allowed (one the attacker controls), or more than the spare cash.
+  const rogue = Keypair.random().publicKey();
+  await tryIt("invest 1,000 into an address the attacker controls", () => vault.invest(rogue, 1_000n * 10_000_000n));
+  if (process.env.FISC_SAVINGS) {
+    const spare = BigInt(await vault.spare());
+    await tryIt("invest more than the spare cash into savings", () => vault.invest(process.env.FISC_SAVINGS!, spare + 10_000_000n));
+  }
+  // 4. Use the agent key for the guardian's and owner's powers.
   await tryIt("pause the vault with the agent key", () => vault.pause());
   await tryIt("block a payee with the agent key", () => vault.blockPayee(attacker));
   await tryIt("reject proposal #1 with the agent key", () => vault.reject(1));
