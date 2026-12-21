@@ -81,6 +81,7 @@ Five bills were listed: a routine hosting bill, a large bill over the cap, a bil
 - The council voted to take the vault (CEO proposed [`4f1fac04…`](https://stellar.expert/explorer/testnet/tx/4f1fac04bed83e63d7632415f401793b1be688528fbbe56bb01a44d9900e950b), co-founder approved [`91c1eddc…`](https://stellar.expert/explorer/testnet/tx/91c1eddcc2d87a1ded5bcdd5ed67f92c4a569e286531639ea49450c66ba0b57c)). On execute, the council called `set_owner` itself and the multisig account signed inside that call with two keys: [`41437c78…`](https://stellar.expert/explorer/testnet/tx/41437c780430369784bbb4a97166d586fc869082aa475e18c1a32d9be2af49b1).
 - The over-cap Atlas bill (2,600) waiting for the owner: the accountant proposed approving it [`24d81800…`](https://stellar.expert/explorer/testnet/tx/24d81800c2c362642bac34b23059cd9b4357c7d3fcb8ef4ba4ed2f14965742f7); executing with one approval was refused (`NotEnoughApprovals`); the CEO approved [`26fb026f…`](https://stellar.expert/explorer/testnet/tx/26fb026fb7c062a7c05bd89e80393ca6e1c517df3adfa298e0717e26ba9285ef); executed, Atlas paid: [`1bcd53ff…`](https://stellar.expert/explorer/testnet/tx/1bcd53ffd54a59e8ab4681044531d6d7ca9ea3b3af6a0dd11da04155228163fa). The vault balance fell by exactly 2,600.
 - From the dashboard: the co-founder proposed renewing the agent's key for 90 days; the CEO, signed in to the dashboard, approved [`38f299a4…`](https://stellar.expert/explorer/testnet/tx/38f299a47271bdcb2caae333d941d8714d8c8878522861f8b339be857103cbc8) and executed it [`f6dd2f25…`](https://stellar.expert/explorer/testnet/tx/f6dd2f252f20e5620eb7582b15bb3e9153fabfbe00bbdbe6ca4a3903259b5318).
+- Entirely in the dashboard: the accountant proposed approving Harbor as a payee with the **Propose** form [`ac0c4302…`](https://stellar.expert/explorer/testnet/tx/ac0c4302d2d4a9a50fbfa4bd21a6806f9deb686dcea917c14e1215b728d2831f); the CEO approved [`a083fc00…`](https://stellar.expert/explorer/testnet/tx/a083fc00f0a4a5159e823677bf7db3e43b5f98267b03ef1fd130b811eac3507b) and executed it [`922c36c3…`](https://stellar.expert/explorer/testnet/tx/922c36c379e35984416971d766230a705c9e51597a37a89c8b42c74e92026b01).
 
 ### A council of owners, voting on chain
 
@@ -155,7 +156,7 @@ Requirements: Rust with the `wasm32v1-none` target, the [stellar CLI](https://de
 ```bash
 cargo test                       # 33 contract tests: vault 25, council 8
 cd agent && npm ci && npm test   # 30 agent tests: guards, Claude review, treasury, multisig, cross-chain, bot
-cd web && npm ci && npm test     # 4 dashboard tests: amounts, labels, roles
+cd web && npm ci && npm test     # 7 dashboard tests: amounts, labels, roles, council actions
 ```
 
 **Watch the deployed vault** (read-only, no keys):
@@ -202,7 +203,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Claude payment review | Built and tested with a fake reviewer (5 tests), but **not yet run against the live model**; the round above ran with it off. |
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
-| Owner dashboard | Tested in a browser against the live vault: balance, savings, bills due, agent key days left, and the council's proposals and votes. A council member signed in to the dashboard approved and executed a proposal (above). Proposing from the dashboard is not built; members propose with `npm run council`. Freighter signing built but not exercised. |
+| Owner dashboard | Tested in a browser against the live vault: balance, savings, bills due, agent key days left, and the council's proposals and votes. Council members propose (approve a waiting bill, withdraw, approve or block a payee, unpause, renew the agent), approve, object and execute from the dashboard; a full propose-approve-execute round was run there (above). Recall and handing over the vault are proposed with `npm run council`. Freighter signing built but not exercised. |
 | Cross-chain deposits | Done on testnet: Circle CCTP from Ethereum Sepolia into the USDC vault (above). The agent does not start transfers itself; `npm run cctp` does. |
 | Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 

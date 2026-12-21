@@ -1,7 +1,7 @@
 // Talk to the Fisc vault from the browser. Reads need no wallet; writes are
 // signed by Freighter, or on testnet by a demo key kept in memory only.
 
-import { Keypair, contract, rpc } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, Keypair, TransactionBuilder, contract, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import * as freighter from "@stellar/freighter-api";
 
 export const NETWORK = {
@@ -152,4 +152,27 @@ export async function councilSnapshot(id: string): Promise<CouncilSnapshot> {
   const ids = Array.from({ length: next - 1 }, (_, i) => next - 1 - i);
   const proposals = await Promise.all(ids.map((pid) => view<CouncilProposal>(c, "proposal", { id: pid })));
   return { id, members, threshold, proposals };
+}
+
+/** Propose an action to the council. Built by hand: the council's action holds raw arguments, which the generated client cannot encode. */
+export async function proposeToCouncil(councilId: string, signer: Signer, action: xdr.ScVal, memo: string, ttlDays = 7): Promise<string> {
+  const tx = new TransactionBuilder(await server.getAccount(signer.address), { fee: BASE_FEE, networkPassphrase: NETWORK.passphrase })
+    .addOperation(
+      new Contract(councilId).call(
+        "propose",
+        new Address(signer.address).toScVal(),
+        action,
+        xdr.ScVal.scvString(memo),
+        nativeToScVal(BigInt(ttlDays * 86400), { type: "u64" }),
+      ),
+    )
+    .setTimeout(120)
+    .build();
+  const prepared = await server.prepareTransaction(tx); // a refusal (not a member...) surfaces here, before signing
+  const { signedTxXdr } = await signer.signTransaction(prepared.toXDR(), { networkPassphrase: NETWORK.passphrase, address: signer.address });
+  const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signedTxXdr, NETWORK.passphrase));
+  if (sent.status === "ERROR") throw new Error("the network refused the transaction");
+  const done = await server.pollTransaction(sent.hash, { attempts: 60 });
+  if (done.status !== "SUCCESS") throw new Error(`transaction ${done.status}`);
+  return sent.hash;
 }

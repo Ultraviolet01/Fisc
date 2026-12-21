@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import deployment from "../../deployments/testnet.json";
-import { act, connectFreighter, councilSnapshot, demoSigner, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot } from "./chain.ts";
+import { act, connectFreighter, councilSnapshot, proposeToCouncil, demoSigner, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot } from "./chain.ts";
+import { buildAction, KINDS, type Kind, type Params } from "./councilActions.ts";
 import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, reasonText, refusal, roleOf, short, toUnits, type Role } from "./model.ts";
 
 const vaultId = new URLSearchParams(location.search).get("vault") ?? deployment.vault;
@@ -53,6 +54,23 @@ export function App() {
     }
   };
 
+  const propose: Propose = async (kind, params) => {
+    if (!signer || !snap || !council) return;
+    const label = "Propose";
+    setBusy(label);
+    setToast(undefined);
+    try {
+      const { action, memo } = buildAction(kind, params, vaultId, snap.agent);
+      const hash = await proposeToCouncil(council.id, signer, action, memo);
+      setToast({ kind: "ok", text: `Proposed: ${memo}. It needs ${council.threshold} approvals, yours included.`, hash });
+      await load();
+    } catch (e) {
+      setToast({ kind: "err", text: `${label}: ${refusal(e)}` });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
   return (
     <div className="page">
       <Header snap={snap} signer={signer} role={role} onSigner={setSigner} />
@@ -80,8 +98,8 @@ export function App() {
       ) : (
         <>
           <Stats snap={snap} />
-          {council && <Council council={council} me={signer?.address} role={role} busy={!!busy} run={run} />}
-          <NeedsYou snap={snap} role={role} busy={!!busy} run={run} />
+          {council && <Council council={council} snap={snap} me={signer?.address} role={role} busy={!!busy} run={run} propose={propose} />}
+          <NeedsYou snap={snap} role={role} busy={!!busy} run={run} propose={propose} council={council} />
           <Bills snap={snap} />
           {(role === "owner" || role === "guardian") && <Controls snap={snap} role={role} busy={!!busy} run={run} />}
           <Rules snap={snap} />
@@ -207,13 +225,67 @@ function Stat({ label, value, unit, note }: { label: string; value: string; unit
 }
 
 type Run = (label: string, method: string, args?: object, contractId?: string) => Promise<void>;
+type Propose = (kind: Kind, params: Params) => Promise<void>;
+
+function ProposeForm({ snap, busy, propose }: { snap: Snapshot; busy: boolean; propose: Propose }) {
+  const [kind, setKind] = useState<Kind>("approve-bill");
+  const [proposal, setProposal] = useState("");
+  const [address, setAddress] = useState("");
+  const [amount, setAmount] = useState("");
+  const [days, setDays] = useState("90");
+  const fields = KINDS.find((k) => k.kind === kind)!.fields;
+  const open = snap.proposals.filter((p) => enumIndex(p.status, ["Open", "Approved", "Rejected"]) === 0);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    let units: bigint | undefined;
+    try { units = amount ? toUnits(amount) : undefined; } catch { units = undefined; }
+    propose(kind, {
+      proposal: proposal ? Number(proposal) : undefined,
+      address: address.trim() || undefined,
+      amount: units,
+      days: days ? Number(days) : undefined,
+    });
+  };
+  return (
+    <form className="propose" onSubmit={submit}>
+      <h3>Propose an action</h3>
+      <label>
+        Action
+        <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+          {KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+        </select>
+      </label>
+      {fields.includes("proposal") && (
+        <label>
+          Bill
+          <select value={proposal} onChange={(e) => setProposal(e.target.value)} required>
+            <option value="">{open.length ? "Choose a proposal" : "No bill is waiting"}</option>
+            {open.map((p) => (
+              <option key={p.id} value={p.id}>#{p.id}: {snap.bills.find((b) => b.id === p.bill_id)?.memo ?? `bill ${p.bill_id}`}, {fmt(p.amount)}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {fields.includes("address") && (
+        <label>Account<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="G…" required /></label>
+      )}
+      {fields.includes("amount") && (
+        <label>Amount<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" required /></label>
+      )}
+      {fields.includes("days") && (
+        <label>Days<input value={days} onChange={(e) => setDays(e.target.value)} inputMode="numeric" required /></label>
+      )}
+      <button type="submit" disabled={busy}>Propose</button>
+    </form>
+  );
+}
 
 const MEMBER_NAMES: Record<string, string> = Object.fromEntries(
   Object.entries((deployment as { council_members?: Record<string, string> }).council_members ?? {}).map(([k, v]) => [v, k === "ceo" ? "CEO" : k[0].toUpperCase() + k.slice(1)]),
 );
 const who = (a: string) => MEMBER_NAMES[a] ?? short(a);
 
-function Council({ council, me, role, busy, run }: { council: CouncilSnapshot; me?: string; role: Role; busy: boolean; run: Run }) {
+function Council({ council, snap, me, role, busy, run, propose }: { council: CouncilSnapshot; snap: Snapshot; me?: string; role: Role; busy: boolean; run: Run; propose: Propose }) {
   const now = Date.now() / 1000;
   return (
     <section>
@@ -256,15 +328,16 @@ function Council({ council, me, role, busy, run }: { council: CouncilSnapshot; m
           );
         })}
       </ul>
-      <p className="muted">
-        To propose an action: <code>npm run council -- propose &lt;member&gt; approve-bill &lt;id&gt;</code> (also withdraw,
-        approve-payee, unpause, recall, renew-agent, set-owner).
-      </p>
+      {role === "member" ? (
+        <ProposeForm snap={snap} busy={busy} propose={propose} />
+      ) : (
+        <p className="muted">Council members sign in to propose and vote.</p>
+      )}
     </section>
   );
 }
 
-function NeedsYou({ snap, role, busy, run }: { snap: Snapshot; role: Role; busy: boolean; run: Run }) {
+function NeedsYou({ snap, role, busy, run, propose, council }: { snap: Snapshot; role: Role; busy: boolean; run: Run; propose: Propose; council?: CouncilSnapshot }) {
   const open = snap.proposals.filter((p) => enumIndex(p.status, ["Open", "Approved", "Rejected"]) === 0);
   const memo = (id: number) => snap.bills.find((b) => b.id === id)?.memo ?? `bill #${id}`;
   return (
@@ -314,7 +387,23 @@ function NeedsYou({ snap, role, busy, run }: { snap: Snapshot; role: Role; busy:
                     </>
                   )}
                   {blocked && <span className="muted">Payee blocked: reject this to close it</span>}
-                  {role === "member" && <span className="muted">Propose it to the council: <code>npm run council -- propose &lt;you&gt; approve-bill {p.id}</code></span>}
+                  {role === "member" && !blocked && (() => {
+                    const memoText = `Approve and pay the agent's proposal #${p.id}`;
+                    const already = council?.proposals.some((c) => c.memo === memoText && enumIndex(c.status, ["Open", "Executed", "Rejected"]) === 0);
+                    return already ? (
+                      <span className="muted">Proposed to the council: vote below</span>
+                    ) : (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (fraud && !confirm(`The agent flagged this as possible fraud: ${reasonText(p.reason)}.\n\nPropose paying ${fmt(p.amount)} CUSD to ${p.payee} anyway?`)) return;
+                          propose("approve-bill", { proposal: p.id });
+                        }}
+                      >
+                        Propose approval
+                      </button>
+                    );
+                  })()}
                   {role === "viewer" && <span className="muted">{snap.owner.startsWith("C") ? "The owners' council decides" : "Connect the owner's wallet to decide"}</span>}
                 </div>
               </li>
