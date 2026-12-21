@@ -31,6 +31,65 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 **Invoices** (PDF, photo or text) are read by Claude into a draft bill (run against the live model, Claude Haiku 5.5, on 21 Dec 2026; see below) ([`agent/src/invoice.ts`](agent/src/invoice.ts)). The invoice is treated as untrusted data; a draft is **held** when the name matches a known payee at another account, the details "changed", or the invoice tries to instruct the reader. The model never signs anything.
 
+
+### Idle cash, key expiry, multisig
+
+- **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The main vault's savings is Blend's live TestnetV2 lending pool, reached through [`contracts/blend-adapter`](contracts/blend-adapter/src/lib.rs) (see below). Any savings contract plugs in through the same three functions (`deposit`, `withdraw`, `balance`); [`contracts/savings`](contracts/savings/src/lib.rs), a fixed-rate stand-in, was used before Blend and in local runs.
+- **The agent's key expires.** It works until `agent_expires` (90 days at deploy); after that it can do nothing until the owner renews it with `set_agent`. A forgotten or leaked key stops on its own.
+- **The owners vote on chain.** The main vault is owned by the **council** contract (below): three members, two approvals needed, every proposal and vote a transaction. Before that it was owned by a 2-of-3 Stellar multisig account, which the vault also supports with no contract code ([`agent/src/multisig.ts`](agent/src/multisig.ts) signs one authorization with several keys); the multisig account handed the vault to the council by vote.
+- **Claude checks payments before they go out.** Before the agent pays a bill alone, Claude reviews it against the payee's history ([`agent/src/review.ts`](agent/src/review.ts)). It can only hold a payment for the owner, never approve one, and any error holds the payment. Run against the live model (Claude Haiku 5.5) on three sample bills and inside a live testnet round (see "Deferral and Claude, run live" below); the demo rounds in steps 1–5 ran with it off.
+
+### What the vault cannot protect against
+
+If the **owner** approves a fraudster's account and lists their bill, the agent key can pay it inside the limits; the off-chain lookalike check would still hold it, but a stolen agent key skips off-chain checks. Keep payee approval for accounts you have verified. Caps and the 24-hour budget bound the damage either way.
+
+## Live on Stellar testnet
+
+| | |
+|---|---|
+| Fisc vault | [`CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U`](https://stellar.expert/explorer/testnet/contract/CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U) (holds Blend's test USDC; earlier vaults: [`CCAQFRPK…`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ) holds the history in steps 1–5 below, `CBUA6PYP…` was the first fixed vault) |
+| Wasm hash | `2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b` |
+| Savings (where idle cash goes) | Blend's live TestnetV2 pool `CCEBVDYM…44HGF`, through the adapter [`CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR`](https://stellar.expert/explorer/testnet/contract/CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR) |
+| Dollar | Blend's testnet USDC `CAQCFVLO…RCJU` (`USDC:GATALT…F5V56`), from Blend's faucet (`npm run blend-faucet`); not Circle's USDC |
+| Owner | The **council** [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. |
+| Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
+| Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 12,000 USDC |
+
+Full addresses and every deploy transaction: [deployments/testnet.json](deployments/testnet.json).
+
+### The demo, run on testnet
+
+Five bills were listed: a routine hosting bill, a large bill over the cap, a bill from a payee never approved, a phishing lookalike ("Northw1nd Hosting new bank details", paying an attacker's account), and a bill not due for a month.
+
+**1. The agent's round** (`npm run round`):
+
+| Bill | Agent did | Why | Transaction |
+|---|---|---|---|
+| #1 Northwind Hosting, 1,240 | **paid alone** | inside every rule | [`554a215f…`](https://stellar.expert/explorer/testnet/tx/554a215f42f86d3e1098169cc0035800a47d5097916fc3d75225b595786f4866) |
+| #2 Atlas Cloud, 2,600 | proposed to the owner | over the per-payment cap | [`cf96a617…`](https://stellar.expert/explorer/testnet/tx/cf96a61711a8e4e3ad28d206da13e3a78d366905947cca95c5f8b43656cee005) |
+| #3 Harbor Office Lease, 900 | proposed | payee not approved | [`0181b075…`](https://stellar.expert/explorer/testnet/tx/0181b0754987d9a1eae176687eb47302674596374537391ed6a9b262aca05fde) |
+| #4 "Northw1nd Hosting new bank details", 1,240 | proposed | lookalike of Northwind at another account | [`51b9359f…`](https://stellar.expert/explorer/testnet/tx/51b9359fdc250a30de9cae8211e980670fb39bfe95a5ad208c2cc3fd190b0eab) |
+| #5 Northwind domain renewal | nothing | not due | |
+| idle cash | **moved 9,020 to savings** (the fixed-rate stand-in on this earlier vault; the current vault lends to Blend, below) | 18,760 balance − 5,000 buffer − 4,740 bills due within 14 days | [`e17f2ed4…`](https://stellar.expert/explorer/testnet/tx/e17f2ed40cd7263febaae3d75f0d29aefe0cef37e4f6e77d578536f2d6fef307) |
+
+**2. A stolen agent key** (`npm run attack`) was run against the vault; every attempt was refused in simulation, so nothing was signed or sent. On a fresh deploy on 21 Dec 2026 it made 14 attempts, all refused: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), **investing into an address the attacker controls (`TargetNotAllowed`)**, **investing more than the spare cash (`OverSpareCash`)**, and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical.
+
+**3. The guardian** (the Telegram bot's key, run with `npm run guardian`): rejected the phishing proposal [`7618c937…`](https://stellar.expert/explorer/testnet/tx/7618c93708ea6cec8c1e7cc9634ec38513097f06073f8fe78e741be905fcd26c) and blocked the attacker's account [`f935c463…`](https://stellar.expert/explorer/testnet/tx/f935c4639b829d97b372e151bb2e8c15491498dc967e3079100463967497bdce).
+
+**4. The owner, then a 2-of-3 multisig account** (`npm run owner` with two keys in `OWNER_COSIGNERS`):
+- Approved the Harbor proposal with the owner and co-founder keys; the vault paid it: [`429c2860…`](https://stellar.expert/explorer/testnet/tx/429c2860c3763b9b6e25e67aab2cdc558ef489479ec340e3ec3f822328979581)
+- The same approval signed by **one** key, the owner's or the co-founder's: refused by Stellar's own account check (`Error(Auth, InvalidAction)`). Nothing in the contract had to change for this.
+- Recalled 1,000 from savings to the vault: [`b4615d89…`](https://stellar.expert/explorer/testnet/tx/b4615d895358b9d3cea73818aa5f2b15095026bc7004a75a0e413c666dc20fe3)
+- Set the agent's key to expire now [`6380a624…`](https://stellar.expert/explorer/testnet/tx/6380a6246d74f459cb256b638d65f75e56f353404377500710fa146aba5e1815); the agent's next eleven attempts all came back `AgentExpired`. Renewed it for 90 days: [`29d2a41a…`](https://stellar.expert/explorer/testnet/tx/29d2a41a655cbfb71a819af35d1b10ba7c8402e4a347b505e306a218278f7b39)
+
+**5. The main vault moves to the council, and the council runs it** (`npm run council`):
+- The council voted to take the vault (CEO proposed [`4f1fac04…`](https://stellar.expert/explorer/testnet/tx/4f1fac04bed83e63d7632415f401793b1be688528fbbe56bb01a44d9900e950b), co-founder approved [`91c1eddc…`](https://stellar.expert/explorer/testnet/tx/91c1eddcc2d87a1ded5bcdd5ed67f92c4a569e286531639ea49450c66ba0b57c)). On execute, the council called `set_owner` itself and the multisig account signed inside that call with two keys: [`41437c78…`](https://stellar.expert/explorer/testnet/tx/41437c780430369784bbb4a97166d586fc869082aa475e18c1a32d9be2af49b1).
+- The over-cap Atlas bill (2,600) waiting for the owner: the accountant proposed approving it [`24d81800…`](https://stellar.expert/explorer/testnet/tx/24d81800c2c362642bac34b23059cd9b4357c7d3fcb8ef4ba4ed2f14965742f7); executing with one approval was refused (`NotEnoughApprovals`); the CEO approved [`26fb026f…`](https://stellar.expert/explorer/testnet/tx/26fb026fb7c062a7c05bd89e80393ca6e1c517df3adfa298e0717e26ba9285ef); executed, Atlas paid: [`1bcd53ff…`](https://stellar.expert/explorer/testnet/tx/1bcd53ffd54a59e8ab4681044531d6d7ca9ea3b3af6a0dd11da04155228163fa). The vault balance fell by exactly 2,600.
+- From the dashboard: the co-founder proposed renewing the agent's key for 90 days; the CEO, signed in to the dashboard, approved [`38f299a4…`](https://stellar.expert/explorer/testnet/tx/38f299a47271bdcb2caae333d941d8714d8c8878522861f8b339be857103cbc8) and executed it [`f6dd2f25…`](https://stellar.expert/explorer/testnet/tx/f6dd2f252f20e5620eb7582b15bb3e9153fabfbe00bbdbe6ca4a3903259b5318).
+- Entirely in the dashboard: the accountant proposed approving Harbor as a payee with the **Propose** form [`ac0c4302…`](https://stellar.expert/explorer/testnet/tx/ac0c4302d2d4a9a50fbfa4bd21a6806f9deb686dcea917c14e1215b728d2831f); the CEO approved [`a083fc00…`](https://stellar.expert/explorer/testnet/tx/a083fc00f0a4a5159e823677bf7db3e43b5f98267b03ef1fd130b811eac3507b) and executed it [`922c36c3…`](https://stellar.expert/explorer/testnet/tx/922c36c379e35984416971d766230a705c9e51597a37a89c8b42c74e92026b01).
+
+### Deferral and Claude, run live
+
 **Deferral, run on testnet** (`npm run demo-defer`, [deployments/testnet-defer.json](deployments/testnet-defer.json)): a vault [`CDASV2HS…`](https://stellar.expert/explorer/testnet/contract/CDASV2HS3QB4YXPBOINVETS2UMG26RSG2DOGYE4YJAKCJ3IVATIEX6WC) holding 100 USDC with a 50 buffer, and two bills to an approved payee that would each break it.
 
 | Round | Bill | Agent did | Transaction |
@@ -73,62 +132,6 @@ The second bill shows what the review adds: Fisc's own pressure check missed tha
 | Atlas Cloud support plan, 15, first payment | **held**: proposal #2, reason `review` | [`598c5792…`](https://stellar.expert/explorer/testnet/tx/598c57925182867053a0e9d79915b624f526cbf0021f68c9c62b32a947808437) |
 
 The vault balance afterwards is 260 (300 minus four payments of 10). Claude's reason for paying the routine bill, from the run's log: "The payee address exactly matches the known Northwind Hosting account, the amount of 10 USDC matches its past payments, and the bill is a routine monthly charge with no pressure or instructions." For the two holds the log kept only the reason code `review` (also on chain), not Claude's sentence; the round log now records the full reason for every proposal.
-
-### Idle cash, key expiry, multisig
-
-- **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The main vault's savings is Blend's live TestnetV2 lending pool, reached through [`contracts/blend-adapter`](contracts/blend-adapter/src/lib.rs) (see below). Any savings contract plugs in through the same three functions (`deposit`, `withdraw`, `balance`); [`contracts/savings`](contracts/savings/src/lib.rs), a fixed-rate stand-in, was used before Blend and in local runs.
-- **The agent's key expires.** It works until `agent_expires` (90 days at deploy); after that it can do nothing until the owner renews it with `set_agent`. A forgotten or leaked key stops on its own.
-- **The owners vote on chain.** The main vault is owned by the **council** contract (below): three members, two approvals needed, every proposal and vote a transaction. Before that it was owned by a 2-of-3 Stellar multisig account, which the vault also supports with no contract code ([`agent/src/multisig.ts`](agent/src/multisig.ts) signs one authorization with several keys); the multisig account handed the vault to the council by vote.
-- **Claude checks payments before they go out.** Before the agent pays a bill alone, Claude reviews it against the payee's history ([`agent/src/review.ts`](agent/src/review.ts)). It can only hold a payment for the owner, never approve one, and any error holds the payment. Run against the live model (Claude Haiku 5.5) on three sample bills (below); the testnet rounds below ran with it off.
-
-### What the vault cannot protect against
-
-If the **owner** approves a fraudster's account and lists their bill, the agent key can pay it inside the limits; the off-chain lookalike check would still hold it, but a stolen agent key skips off-chain checks. Keep payee approval for accounts you have verified. Caps and the 24-hour budget bound the damage either way.
-
-## Live on Stellar testnet
-
-| | |
-|---|---|
-| Fisc vault | [`CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U`](https://stellar.expert/explorer/testnet/contract/CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U) (holds Blend's test USDC; earlier vaults: [`CCAQFRPK…`](https://stellar.expert/explorer/testnet/contract/CCAQFRPK5E5GGJV5RPKJA7OYEWCMWRFEWIPKLHP7OINDQIX5JB5C5ABZ) holds the history in steps 1–5 below, `CBUA6PYP…` was the first fixed vault) |
-| Wasm hash | `2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b` |
-| Savings (where idle cash goes) | Blend's live TestnetV2 pool `CCEBVDYM…44HGF`, through the adapter [`CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR`](https://stellar.expert/explorer/testnet/contract/CD2I345NEQESRWJ6TL332N4M2MBTAVHDDYROMQDHCCK3ED2XIADVG6RR) |
-| Dollar | Blend's testnet USDC `CAQCFVLO…RCJU` (`USDC:GATALT…F5V56`), from Blend's faucet (`npm run blend-faucet`); not Circle's USDC |
-| Owner | The **council** [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. |
-| Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
-| Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 12,000 USDC |
-
-Full addresses and every deploy transaction: [deployments/testnet.json](deployments/testnet.json).
-
-### The demo, run on testnet
-
-Five bills were listed: a routine hosting bill, a large bill over the cap, a bill from a payee never approved, a phishing lookalike ("Northw1nd Hosting new bank details", paying an attacker's account), and a bill not due for a month.
-
-**1. The agent's round** (`npm run round`):
-
-| Bill | Agent did | Why | Transaction |
-|---|---|---|---|
-| #1 Northwind Hosting, 1,240 | **paid alone** | inside every rule | [`554a215f…`](https://stellar.expert/explorer/testnet/tx/554a215f42f86d3e1098169cc0035800a47d5097916fc3d75225b595786f4866) |
-| #2 Atlas Cloud, 2,600 | proposed to the owner | over the per-payment cap | [`cf96a617…`](https://stellar.expert/explorer/testnet/tx/cf96a61711a8e4e3ad28d206da13e3a78d366905947cca95c5f8b43656cee005) |
-| #3 Harbor Office Lease, 900 | proposed | payee not approved | [`0181b075…`](https://stellar.expert/explorer/testnet/tx/0181b0754987d9a1eae176687eb47302674596374537391ed6a9b262aca05fde) |
-| #4 "Northw1nd Hosting new bank details", 1,240 | proposed | lookalike of Northwind at another account | [`51b9359f…`](https://stellar.expert/explorer/testnet/tx/51b9359fdc250a30de9cae8211e980670fb39bfe95a5ad208c2cc3fd190b0eab) |
-| #5 Northwind domain renewal | nothing | not due | |
-| idle cash | **moved 9,020 to savings** | 18,760 balance − 5,000 buffer − 4,740 bills due within 14 days | [`e17f2ed4…`](https://stellar.expert/explorer/testnet/tx/e17f2ed40cd7263febaae3d75f0d29aefe0cef37e4f6e77d578536f2d6fef307) |
-
-**2. A stolen agent key** (`npm run attack`) tried fourteen things against the live vault (re-run on a fresh deploy on 21 Dec 2026: 14 attempts, all refused), all refused in simulation, so nothing was signed or sent: invented bill numbers (`NoSuchBill`), paying a bill again (`NotDue`), the over-cap bill (`OverPaymentCap`), the unapproved and phishing payees (`NewPayee`), **investing into an address the attacker controls (`TargetNotAllowed`)**, **investing more than the spare cash (`OverSpareCash`)**, and pausing, blocking or rejecting (`NotOwnerOrGuardian`). Balance before and after: identical.
-
-**3. The guardian** (the Telegram bot's key, run with `npm run guardian`): rejected the phishing proposal [`7618c937…`](https://stellar.expert/explorer/testnet/tx/7618c93708ea6cec8c1e7cc9634ec38513097f06073f8fe78e741be905fcd26c) and blocked the attacker's account [`f935c463…`](https://stellar.expert/explorer/testnet/tx/f935c4639b829d97b372e151bb2e8c15491498dc967e3079100463967497bdce).
-
-**4. The owner, then a 2-of-3 multisig account** (`npm run owner` with two keys in `OWNER_COSIGNERS`):
-- Approved the Harbor proposal with the owner and co-founder keys; the vault paid it: [`429c2860…`](https://stellar.expert/explorer/testnet/tx/429c2860c3763b9b6e25e67aab2cdc558ef489479ec340e3ec3f822328979581)
-- The same approval signed by **one** key, the owner's or the co-founder's: refused by Stellar's own account check (`Error(Auth, InvalidAction)`). Nothing in the contract had to change for this.
-- Recalled 1,000 from savings to the vault: [`b4615d89…`](https://stellar.expert/explorer/testnet/tx/b4615d895358b9d3cea73818aa5f2b15095026bc7004a75a0e413c666dc20fe3)
-- Set the agent's key to expire now [`6380a624…`](https://stellar.expert/explorer/testnet/tx/6380a6246d74f459cb256b638d65f75e56f353404377500710fa146aba5e1815); the agent's next eleven attempts all came back `AgentExpired`. Renewed it for 90 days: [`29d2a41a…`](https://stellar.expert/explorer/testnet/tx/29d2a41a655cbfb71a819af35d1b10ba7c8402e4a347b505e306a218278f7b39)
-
-**5. The main vault moves to the council, and the council runs it** (`npm run council`):
-- The council voted to take the vault (CEO proposed [`4f1fac04…`](https://stellar.expert/explorer/testnet/tx/4f1fac04bed83e63d7632415f401793b1be688528fbbe56bb01a44d9900e950b), co-founder approved [`91c1eddc…`](https://stellar.expert/explorer/testnet/tx/91c1eddcc2d87a1ded5bcdd5ed67f92c4a569e286531639ea49450c66ba0b57c)). On execute, the council called `set_owner` itself and the multisig account signed inside that call with two keys: [`41437c78…`](https://stellar.expert/explorer/testnet/tx/41437c780430369784bbb4a97166d586fc869082aa475e18c1a32d9be2af49b1).
-- The over-cap Atlas bill (2,600) waiting for the owner: the accountant proposed approving it [`24d81800…`](https://stellar.expert/explorer/testnet/tx/24d81800c2c362642bac34b23059cd9b4357c7d3fcb8ef4ba4ed2f14965742f7); executing with one approval was refused (`NotEnoughApprovals`); the CEO approved [`26fb026f…`](https://stellar.expert/explorer/testnet/tx/26fb026fb7c062a7c05bd89e80393ca6e1c517df3adfa298e0717e26ba9285ef); executed, Atlas paid: [`1bcd53ff…`](https://stellar.expert/explorer/testnet/tx/1bcd53ffd54a59e8ab4681044531d6d7ca9ea3b3af6a0dd11da04155228163fa). The vault balance fell by exactly 2,600.
-- From the dashboard: the co-founder proposed renewing the agent's key for 90 days; the CEO, signed in to the dashboard, approved [`38f299a4…`](https://stellar.expert/explorer/testnet/tx/38f299a47271bdcb2caae333d941d8714d8c8878522861f8b339be857103cbc8) and executed it [`f6dd2f25…`](https://stellar.expert/explorer/testnet/tx/f6dd2f252f20e5620eb7582b15bb3e9153fabfbe00bbdbe6ca4a3903259b5318).
-- Entirely in the dashboard: the accountant proposed approving Harbor as a payee with the **Propose** form [`ac0c4302…`](https://stellar.expert/explorer/testnet/tx/ac0c4302d2d4a9a50fbfa4bd21a6806f9deb686dcea917c14e1215b728d2831f); the CEO approved [`a083fc00…`](https://stellar.expert/explorer/testnet/tx/a083fc00f0a4a5159e823677bf7db3e43b5f98267b03ef1fd130b811eac3507b) and executed it [`922c36c3…`](https://stellar.expert/explorer/testnet/tx/922c36c379e35984416971d766230a705c9e51597a37a89c8b42c74e92026b01).
 
 ### A council of owners, voting on chain
 
@@ -392,9 +395,9 @@ contracts/council/       the owners' on-chain approval contract
 contracts/blend-adapter/ lends the vault's spare cash to Blend's pool
 contracts/savings/       a fixed-rate savings stand-in for local tests
 web/                     the owner's dashboard and the guide pages
-agent/src/               round.ts (agent), guard.ts (off-chain checks and deferral), review.ts + invoice.ts (Claude),
+agent/src/               round.ts (agent), guard.ts (off-chain checks and deferral), review.ts + invoice.ts + model.ts (Claude, Haiku only),
                          treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
                          cctp.ts (cross-chain), bot.ts + telegram.ts (guardian), attack.ts, vault.ts (client),
-                         deploy*.ts and demo-defer.ts (testnet deploys and runs)
+                         deploy*.ts, demo-defer.ts and demo-review-round.ts (testnet deploys and runs)
 deployments/             testnet addresses and transaction hashes
 ```
