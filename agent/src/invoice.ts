@@ -39,7 +39,7 @@ function blockFor(path: string): Block {
 
 export async function readInvoice(path: string, client = new Anthropic()): Promise<Invoice> {
   const res = await client.messages.parse({
-    model: process.env.COFFER_MODEL ?? "claude-opus-5-5",
+    model: process.env.FISC_MODEL ?? "claude-opus-5-5",
     max_tokens: 16000,
     system: SYSTEM,
     output_config: { format: zodOutputFormat(InvoiceSchema), effort: "low" },

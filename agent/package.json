@@ -1,9 +1,9 @@
 {
-  "name": "coffer-agent",
+  "name": "fisc-agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Coffer's treasury agent, invoice reader and Telegram guardian bot",
+  "description": "Fisc's treasury agent, invoice reader and Telegram guardian bot",
   "scripts": {
     "round": "tsx --env-file-if-exists=.env src/main.ts round",
     "bot": "tsx --env-file-if-exists=.env src/main.ts bot",

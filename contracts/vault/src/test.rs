@@ -13,7 +13,7 @@ const T0: u64 = 1_800_000_000;
 
 struct Setup<'a> {
     env: Env,
-    vault: CofferClient<'a>,
+    vault: FiscClient<'a>,
     usdc: TokenClient<'a>,
     owner: Address,
     agent: Address,
@@ -34,10 +34,10 @@ fn setup() -> Setup<'static> {
     let usdc = TokenClient::new(&env, &sac.address());
     let policy = Policy { per_payment_cap: 1_000, daily_cap: 1_500, cash_buffer: 2_000 };
     let id = env.register(
-        Coffer,
+        Fisc,
         (owner.clone(), agent.clone(), Some(guardian.clone()), sac.address(), policy),
     );
-    let vault = CofferClient::new(&env, &id);
+    let vault = FiscClient::new(&env, &id);
     StellarAssetClient::new(&env, &sac.address()).mint(&id, &10_000);
     vault.set_payee(&vendor, &PayeeStatus::Approved);
     Setup { env, vault, usdc, owner, agent, guardian, vendor }
@@ -49,7 +49,7 @@ fn memo(env: &Env) -> String {
 
 fn err<T>(r: Result<T, Result<soroban_sdk::Error, soroban_sdk::InvokeError>>) -> Error {
     match r {
-        Err(Ok(e)) => Error::try_from(e).expect("not a Coffer error"),
+        Err(Ok(e)) => Error::try_from(e).expect("not a Fisc error"),
         Err(Err(e)) => panic!("host error {e:?}"),
         Ok(_) => panic!("call succeeded but should have been refused"),
     }
@@ -200,7 +200,7 @@ fn a_proposal_cannot_be_approved_twice() {
     assert_eq!(s.usdc.balance(&s.vendor), 100);
 }
 
-/// Coffer's agent can only name bill ids; it has no way to choose a payee or
+/// Fisc's agent can only name bill ids; it has no way to choose a payee or
 /// an amount, so a thousand fake invoices pay nothing.
 #[test]
 fn hijacked_agent_inventing_invoices_pays_nothing() {

@@ -1,4 +1,4 @@
-//! Coffer vault: a company treasury on Stellar that an AI agent can run
+//! Fisc vault: a company treasury on Stellar that an AI agent can run
 //! without being able to misuse it.
 //!
 //! The owner lists bills (payee, amount, schedule). The agent's key can only
@@ -144,7 +144,7 @@ enum Key {
 }
 
 #[contract]
-pub struct Coffer;
+pub struct Fisc;
 
 fn inst(env: &Env) -> soroban_sdk::storage::Instance {
     env.storage().instance()
@@ -286,7 +286,7 @@ fn settle(env: &Env, mut b: Bill, by: Symbol) {
 }
 
 #[contractimpl]
-impl Coffer {
+impl Fisc {
     pub fn __constructor(
         env: Env,
         owner: Address,

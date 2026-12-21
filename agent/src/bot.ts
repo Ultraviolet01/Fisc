@@ -9,7 +9,7 @@ import { answer, getUpdates, notify, parseCommand, tgConfig } from "./telegram.t
 import { explorer, refusal, type Vault } from "./vault.ts";
 
 const HELP =
-  "Coffer guardian. I can only make the vault stricter.\n" +
+  "Fisc guardian. I can only make the vault stricter.\n" +
   "/status: balance, today's spending, open proposals\n/pause: stop all payments\n/block G…: block a payee\n/reject <n>: reject a proposal\n" +
   "Unpausing, approving and withdrawing need the owner's wallet in the dashboard.";
 

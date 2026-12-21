@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy a complete Coffer demo to Stellar testnet: a test dollar (CUSD), the
+# Deploy a complete Fisc demo to Stellar testnet: a test dollar (CUSD), the
 # vault, and a set of bills that exercise every rule. Needs the stellar CLI
 # (v23+) and Rust with the wasm32v1-none target. Writes deployments/testnet.json.
 set -euo pipefail
@@ -12,34 +12,34 @@ key() { # create and fund a testnet identity once
   $S keys address "$1"
 }
 
-OWNER=$(key coffer-owner)
-AGENT=$(key coffer-agent)
-GUARDIAN=$(key coffer-guardian)
-ISSUER=$(key coffer-issuer)
-NORTHWIND=$(key coffer-northwind)
-ATLAS=$(key coffer-atlas)
-HARBOR=$(key coffer-harbor)
-FRAUD=$(key coffer-fraud)
+OWNER=$(key fisc-owner)
+AGENT=$(key fisc-agent)
+GUARDIAN=$(key fisc-guardian)
+ISSUER=$(key fisc-issuer)
+NORTHWIND=$(key fisc-northwind)
+ATLAS=$(key fisc-atlas)
+HARBOR=$(key fisc-harbor)
+FRAUD=$(key fisc-fraud)
 echo "owner $OWNER  agent $AGENT  guardian $GUARDIAN"
 
 # The test dollar: a classic asset with its Stellar Asset Contract.
 ASSET="CUSD:$ISSUER"
-TOKEN=$($S contract asset deploy --asset "$ASSET" --source coffer-issuer --network $NET 2>/dev/null || $S contract id asset --asset "$ASSET" --network $NET)
-for v in coffer-northwind coffer-atlas coffer-harbor coffer-fraud coffer-owner; do
+TOKEN=$($S contract asset deploy --asset "$ASSET" --source fisc-issuer --network $NET 2>/dev/null || $S contract id asset --asset "$ASSET" --network $NET)
+for v in fisc-northwind fisc-atlas fisc-harbor fisc-fraud fisc-owner; do
   $S tx new change-trust --source $v --line "$ASSET" --network $NET >/dev/null 2>&1 || true
 done
 echo "token $TOKEN"
 
-$S contract build --package coffer-vault >/dev/null
-WASM=target/wasm32v1-none/release/coffer_vault.wasm
+$S contract build --package fisc-vault >/dev/null
+WASM=target/wasm32v1-none/release/fisc_vault.wasm
 D=10000000 # 7 decimals
-VAULT=$($S contract deploy --wasm $WASM --source coffer-owner --network $NET -- \
+VAULT=$($S contract deploy --wasm $WASM --source fisc-owner --network $NET -- \
   --owner "$OWNER" --agent "$AGENT" --guardian "$GUARDIAN" --token "$TOKEN" \
   --policy "{\"per_payment_cap\":\"$((2000*D))\",\"daily_cap\":\"$((3000*D))\",\"cash_buffer\":\"$((5000*D))\"}")
 echo "vault $VAULT"
 
-inv() { $S contract invoke --id "$VAULT" --source coffer-owner --network $NET -- "$@"; }
-$S contract invoke --id "$TOKEN" --source coffer-issuer --network $NET -- mint --to "$VAULT" --amount $((20000*D)) >/dev/null
+inv() { $S contract invoke --id "$VAULT" --source fisc-owner --network $NET -- "$@"; }
+$S contract invoke --id "$TOKEN" --source fisc-issuer --network $NET -- mint --to "$VAULT" --amount $((20000*D)) >/dev/null
 
 NOW=$(date +%s)
 MONTH=$((30*24*3600))

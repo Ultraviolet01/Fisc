@@ -1,4 +1,4 @@
-// coffer-agent: `round` (pay what fits), `bot` (Telegram guardian),
+// fisc-agent: `round` (pay what fits), `bot` (Telegram guardian),
 // `read-invoice <file>` (Claude reads an invoice into a draft bill),
 // `status`, and `attack` (a hijacked agent key against the live vault).
 
@@ -10,7 +10,7 @@ import { attack } from "./attack.ts";
 import { Vault } from "./vault.ts";
 
 const [cmd, arg] = process.argv.slice(2);
-const vaultId = () => need("COFFER_VAULT");
+const vaultId = () => need("FISC_VAULT");
 
 switch (cmd) {
   case "round": {

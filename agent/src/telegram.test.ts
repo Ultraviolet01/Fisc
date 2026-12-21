@@ -10,7 +10,7 @@ test("guardian commands parse from text and from buttons", () => {
   assert.deepEqual(parseCommand("reject:7"), { kind: "reject", proposal: 7 });
   assert.deepEqual(parseCommand(`/block ${G}`), { kind: "block", payee: G });
   assert.deepEqual(parseCommand(`block:${G}`), { kind: "block", payee: G });
-  assert.deepEqual(parseCommand("/pause@CofferBot"), { kind: "pause" });
+  assert.deepEqual(parseCommand("/pause@FiscBot"), { kind: "pause" });
 });
 
 test("anything that would loosen the vault is refused by the bot", () => {

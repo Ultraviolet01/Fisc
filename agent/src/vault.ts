@@ -1,4 +1,4 @@
-// A thin client for the Coffer vault on Stellar, signed with one key.
+// A thin client for the Fisc vault on Stellar, signed with one key.
 
 import { Keypair, contract, rpc } from "@stellar/stellar-sdk";
 import type { AssembledTransaction } from "@stellar/stellar-sdk/contract";

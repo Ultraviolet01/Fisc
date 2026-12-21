@@ -13,13 +13,13 @@ export function need(name: string): string {
 
 /** The company's directory of payees it already knows, used for lookalike checks. */
 export function knownPayees(): KnownPayee[] {
-  const path = resolve(process.env.COFFER_PAYEES ?? new URL("../payees.json", import.meta.url).pathname);
+  const path = resolve(process.env.FISC_PAYEES ?? new URL("../payees.json", import.meta.url).pathname);
   if (!existsSync(path)) return [];
   return JSON.parse(readFileSync(path, "utf8")) as KnownPayee[];
 }
 
 /** What the agent paid each payee before, for the spike check. Kept next to the agent. */
-const STATE = resolve(process.env.COFFER_STATE ?? new URL("../.coffer-state.json", import.meta.url).pathname);
+const STATE = resolve(process.env.FISC_STATE ?? new URL("../.fisc-state.json", import.meta.url).pathname);
 type State = { history: Record<string, string[]>; telegramOffset?: number };
 
 export function loadState(): State {
