@@ -31,7 +31,7 @@ On top of the vault, the agent runs off-chain checks before paying anything alon
 
 - **Idle cash earns.** `invest(target, amount)` lets the agent move cash into a savings contract, but only one the owner allowed (`set_target`), and only up to `spare()`: balance minus the cash buffer minus every bill due within 14 days. Money for upcoming bills never leaves. `recall` brings cash back and checks the vault's balance rose by exactly that amount. The agent recalls on its own when bills come due ([`agent/src/treasury.ts`](agent/src/treasury.ts)). The savings contract on testnet ([`contracts/savings`](contracts/savings/src/lib.rs)) pays a fixed rate from a reserve; it stands in for a real Stellar lending pool, which plugs in through the same three-function interface (`deposit`, `withdraw`, `balance`).
 - **The agent's key expires.** It works until `agent_expires` (90 days at deploy); after that it can do nothing until the owner renews it with `set_agent`. A forgotten or leaked key stops on its own.
-- **The owner is a 2-of-3 multisig.** The owner is a normal Stellar account with three signers and a medium threshold of 2, so every owner action in the vault needs two keys. This is Stellar's own account multisig: the vault's `owner.require_auth()` checks it with no contract code. [`agent/src/multisig.ts`](agent/src/multisig.ts) signs one authorization with several keys.
+- **The owners vote on chain.** The main vault is owned by the **council** contract (below): three members, two approvals needed, every proposal and vote a transaction. Before that it was owned by a 2-of-3 Stellar multisig account, which the vault also supports with no contract code ([`agent/src/multisig.ts`](agent/src/multisig.ts) signs one authorization with several keys); the multisig account handed the vault to the council by vote.
 - **Claude checks payments before they go out.** Before the agent pays a bill alone, Claude reviews it against the payee's history ([`agent/src/review.ts`](agent/src/review.ts)). It can only hold a payment for the owner, never approve one, and any error holds the payment.
 
 ### What the vault cannot protect against
@@ -46,7 +46,7 @@ If the **owner** approves a fraudster's account and lists their bill, the agent 
 | Wasm hash | `61c80caa2d9914967645e8a2746bb11c96634f4b539bfdd45a630246ed5b35b5` |
 | Savings (where idle cash goes) | [`CBYCUMMOGBNIM4WYEVHUN6KRB432QWPTD6AHQO7OFNYVITD3B4HAGH77`](https://stellar.expert/explorer/testnet/contract/CBYCUMMOGBNIM4WYEVHUN6KRB432QWPTD6AHQO7OFNYVITD3B4HAGH77), 8% a year from a 2,000 CUSD reserve |
 | CUSD test dollar (Stellar Asset Contract) | `CAMASJTMJCPSLXIQQLI3Q275RSRB5CVKZPUDWIXI4VOTCLAJPST4UR2Y` |
-| Owner | `GDRUF3…GNRO`, a **2-of-3 Stellar multisig account** (owner, co-founder, accountant) |
+| Owner | The **council** [`CBQJ453M…`](https://stellar.expert/explorer/testnet/contract/CBQJ453MSJBGUD2LFN5ONRLODWM4NTPI63IH5OTV52OD5UVXQUHLRZ23): CEO, co-founder, accountant; 2 approvals needed. Before it, the 2-of-3 multisig account `GDRUF3…GNRO`. |
 | Agent / guardian | `GCMXTL…HCQ2` (key valid 90 days) / `GBUEV5…UCZL` |
 | Limits | 2,000 per payment, 3,000 per 24 hours, 5,000 cash buffer; funded with 20,000 CUSD |
 
@@ -71,11 +71,16 @@ Five bills were listed: a routine hosting bill, a large bill over the cap, a bil
 
 **3. The guardian** (the Telegram bot's key, run with `npm run guardian`): rejected the phishing proposal [`7618c937…`](https://stellar.expert/explorer/testnet/tx/7618c93708ea6cec8c1e7cc9634ec38513097f06073f8fe78e741be905fcd26c) and blocked the attacker's account [`f935c463…`](https://stellar.expert/explorer/testnet/tx/f935c4639b829d97b372e151bb2e8c15491498dc967e3079100463967497bdce).
 
-**4. The owner, signing 2-of-3** (`npm run owner` with two keys in `OWNER_COSIGNERS`):
+**4. The owner, then a 2-of-3 multisig account** (`npm run owner` with two keys in `OWNER_COSIGNERS`):
 - Approved the Harbor proposal with the owner and co-founder keys; the vault paid it: [`429c2860…`](https://stellar.expert/explorer/testnet/tx/429c2860c3763b9b6e25e67aab2cdc558ef489479ec340e3ec3f822328979581)
 - The same approval signed by **one** key, the owner's or the co-founder's: refused by Stellar's own account check (`Error(Auth, InvalidAction)`). Nothing in the contract had to change for this.
 - Recalled 1,000 from savings to the vault: [`b4615d89…`](https://stellar.expert/explorer/testnet/tx/b4615d895358b9d3cea73818aa5f2b15095026bc7004a75a0e413c666dc20fe3)
 - Set the agent's key to expire now [`6380a624…`](https://stellar.expert/explorer/testnet/tx/6380a6246d74f459cb256b638d65f75e56f353404377500710fa146aba5e1815); the agent's next eleven attempts all came back `AgentExpired`. Renewed it for 90 days: [`29d2a41a…`](https://stellar.expert/explorer/testnet/tx/29d2a41a655cbfb71a819af35d1b10ba7c8402e4a347b505e306a218278f7b39)
+
+**5. The main vault moves to the council, and the council runs it** (`npm run council`):
+- The council voted to take the vault (CEO proposed [`4f1fac04…`](https://stellar.expert/explorer/testnet/tx/4f1fac04bed83e63d7632415f401793b1be688528fbbe56bb01a44d9900e950b), co-founder approved [`91c1eddc…`](https://stellar.expert/explorer/testnet/tx/91c1eddcc2d87a1ded5bcdd5ed67f92c4a569e286531639ea49450c66ba0b57c)). On execute, the council called `set_owner` itself and the multisig account signed inside that call with two keys: [`41437c78…`](https://stellar.expert/explorer/testnet/tx/41437c780430369784bbb4a97166d586fc869082aa475e18c1a32d9be2af49b1).
+- The over-cap Atlas bill (2,600) waiting for the owner: the accountant proposed approving it [`24d81800…`](https://stellar.expert/explorer/testnet/tx/24d81800c2c362642bac34b23059cd9b4357c7d3fcb8ef4ba4ed2f14965742f7); executing with one approval was refused (`NotEnoughApprovals`); the CEO approved [`26fb026f…`](https://stellar.expert/explorer/testnet/tx/26fb026fb7c062a7c05bd89e80393ca6e1c517df3adfa298e0717e26ba9285ef); executed, Atlas paid: [`1bcd53ff…`](https://stellar.expert/explorer/testnet/tx/1bcd53ffd54a59e8ab4681044531d6d7ca9ea3b3af6a0dd11da04155228163fa). The vault balance fell by exactly 2,600.
+- From the dashboard: the co-founder proposed renewing the agent's key for 90 days; the CEO, signed in to the dashboard, approved [`38f299a4…`](https://stellar.expert/explorer/testnet/tx/38f299a47271bdcb2caae333d941d8714d8c8878522861f8b339be857103cbc8) and executed it [`f6dd2f25…`](https://stellar.expert/explorer/testnet/tx/f6dd2f252f20e5620eb7582b15bb3e9153fabfbe00bbdbe6ca4a3903259b5318).
 
 ### A council of owners, voting on chain
 
@@ -162,8 +167,10 @@ npm run deploy                      # funds keys, deploys CUSD, the vault and sa
 npm run round                       # the agent: pays what fits, proposes the rest
 npm run attack                      # a stolen agent key against your vault
 npm run guardian -- /reject 3       # also /pause, /block G…, /status
-OWNER_COSIGNERS=S…,S… npm run owner -- approve 1   # two of the owner's keys; FEE_PAYER_SECRET pays the fee
-                                    # also unpause, approve-payee, add-bill, withdraw, allow-target, recall, renew-agent
+npm run council -- list                              # the owners' council: proposals and votes
+npm run council -- propose ceo approve-bill 1        # also withdraw, approve-payee, unpause, recall, renew-agent, set-owner
+npm run council -- approve cofounder 7               # also object
+npm run council -- execute 7
 npm run read-invoice -- invoice.pdf # needs ANTHROPIC_API_KEY (or `ant auth login`)
 npm run bot                         # the Telegram guardian; needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
 ```
@@ -176,14 +183,14 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 |---|---|
 | Vault contract | Done. 25 tests, including every owner function refused to the agent and guardian keys with real signature checks, key expiry, and investing only spare cash into allowed targets. Deployed on testnet. |
 | Agent round, off-chain guards, treasury | Done. Run live on testnet (above). |
-| Multisig owner | Done. 2-of-3 on testnet; two keys accepted, one refused (above). |
+| Multisig owner | Done. 2-of-3 on testnet; two keys accepted, one refused (above). The main vault has since moved to the council. |
 | Council (on-chain approvals) | Done. 8 tests; run on testnet: approve, object, reject, withdraw, hand the company to a buyer (above). |
 | Attack suite | Done. Run live; the refusals are the vault's answers in simulation, so no failed transactions were submitted. |
 | Savings contract | A fixed-rate testnet stand-in, not a real lending pool. Interest is paid from a reserve the operator funds. |
 | Claude payment review | Built and tested with a fake reviewer (5 tests), but **not yet run against the live model**; the round above ran with it off. |
 | Invoice reader (Claude) | Built and its review logic tested (5 tests), but **not yet run against the live model**. |
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
-| Owner dashboard | Read-only view tested in a browser against the live vault: balance, savings, bills due, agent key days left. With the owner now 2-of-3, one wallet signature cannot approve; owner actions go through `npm run owner`. |
+| Owner dashboard | Tested in a browser against the live vault: balance, savings, bills due, agent key days left, and the council's proposals and votes. A council member signed in to the dashboard approved and executed a proposal (above). Proposing from the dashboard is not built; members propose with `npm run council`. Freighter signing built but not exercised. |
 | Cross-chain deposits | In progress: Circle CCTP from Ethereum Sepolia into the USDC vault ([`agent/src/cctp.ts`](agent/src/cctp.ts), 3 tests). A 2 USDC burn is on Sepolia; the mint on Stellar has not landed yet. |
 | Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 
@@ -195,7 +202,7 @@ contracts/savings/ the testnet savings account idle cash goes into
 contracts/council/ the owners' on-chain approval contract
 web/               the owner's dashboard
 agent/src/         round.ts (agent), guard.ts (off-chain checks), review.ts + invoice.ts (Claude),
-                   treasury.ts (idle cash), multisig.ts (2-of-3 owner signing),
+                   treasury.ts (idle cash), multisig.ts (2-of-3 owner signing), council.ts + council-cli.ts (owners' votes),
                    bot.ts + telegram.ts (guardian), attack.ts, deploy.ts, vault.ts (client)
 deployments/       testnet addresses and transaction hashes
 ```

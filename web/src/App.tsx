@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import deployment from "../../deployments/testnet.json";
-import { act, connectFreighter, demoSigner, snapshot, txUrl, type Signer, type Snapshot } from "./chain.ts";
+import { act, connectFreighter, councilSnapshot, demoSigner, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot } from "./chain.ts";
 import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, reasonText, refusal, roleOf, short, toUnits, type Role } from "./model.ts";
 
 const vaultId = new URLSearchParams(location.search).get("vault") ?? deployment.vault;
@@ -17,10 +17,14 @@ export function App() {
   const [signer, setSigner] = useState<Signer>();
   const [busy, setBusy] = useState<string>();
   const [toast, setToast] = useState<Toast>();
+  const [council, setCouncil] = useState<CouncilSnapshot>();
 
   const load = useCallback(async () => {
     try {
-      setSnap(await snapshot(vaultId));
+      const v = await snapshot(vaultId);
+      setSnap(v);
+      // When the owner is a contract, it is the council: read its members and proposals.
+      setCouncil(v.owner.startsWith("C") ? await councilSnapshot(v.owner).catch(() => undefined) : undefined);
       setLoadErr(undefined);
     } catch (e) {
       setLoadErr(refusal(e));
@@ -32,14 +36,14 @@ export function App() {
     return () => clearInterval(t);
   }, [load]);
 
-  const role: Role = snap ? roleOf(signer?.address, snap) : "viewer";
+  const role: Role = snap ? roleOf(signer?.address, snap, council?.members) : "viewer";
 
-  const run = async (label: string, method: string, args?: object) => {
+  const run = async (label: string, method: string, args?: object, contractId = vaultId) => {
     if (!signer) return;
     setBusy(label);
     setToast(undefined);
     try {
-      const hash = await act(vaultId, signer, method, args);
+      const hash = await act(contractId, signer, method, args);
       setToast({ kind: "ok", text: `${label}: done`, hash });
       await load();
     } catch (e) {
@@ -76,13 +80,7 @@ export function App() {
       ) : (
         <>
           <Stats snap={snap} />
-          {deployment.owner_signers && snap.owner === deployment.owner && (
-            <p className="notice">
-              The owner is a Stellar multisig account: every owner action (approve, unpause, withdraw, allow a payee)
-              needs {deployment.owner_signers.threshold} of its {deployment.owner_signers.keys.length} keys. One
-              wallet signature is not enough; owner actions are signed with <code>npm run owner</code> and two keys.
-            </p>
-          )}
+          {council && <Council council={council} me={signer?.address} role={role} busy={!!busy} run={run} />}
           <NeedsYou snap={snap} role={role} busy={!!busy} run={run} />
           <Bills snap={snap} />
           {(role === "owner" || role === "guardian") && <Controls snap={snap} role={role} busy={!!busy} run={run} />}
@@ -103,6 +101,7 @@ function Header({ snap, signer, role, onSigner }: { snap?: Snapshot; signer?: Si
   const [secret, setSecret] = useState("");
   const roleText: Record<Role, string> = {
     owner: "Owner: you can approve, change rules and withdraw",
+    member: "Council member: you vote on owner actions",
     guardian: "Guardian: you can pause, block and reject",
     agent: "Agent key: the dashboard has nothing for this key to do",
     viewer: snap && signer ? "Viewer: this account has no role in this vault" : "Read-only",
@@ -207,7 +206,63 @@ function Stat({ label, value, unit, note }: { label: string; value: string; unit
   );
 }
 
-type Run = (label: string, method: string, args?: object) => Promise<void>;
+type Run = (label: string, method: string, args?: object, contractId?: string) => Promise<void>;
+
+const MEMBER_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries((deployment as { council_members?: Record<string, string> }).council_members ?? {}).map(([k, v]) => [v, k === "ceo" ? "CEO" : k[0].toUpperCase() + k.slice(1)]),
+);
+const who = (a: string) => MEMBER_NAMES[a] ?? short(a);
+
+function Council({ council, me, role, busy, run }: { council: CouncilSnapshot; me?: string; role: Role; busy: boolean; run: Run }) {
+  const now = Date.now() / 1000;
+  return (
+    <section>
+      <h2>Owners' council</h2>
+      <p className="muted">
+        The vault's owner is a council of {council.members.length} ({council.members.map(who).join(", ")}). Any owner action needs{" "}
+        {council.threshold} approvals, and every proposal and vote is a transaction on Stellar.
+      </p>
+      <ul className="proposals">
+        {council.proposals.map((p) => {
+          const status = ["Open", "Executed", "Rejected"][enumIndex(p.status, ["Open", "Executed", "Rejected"])];
+          const live = status === "Open" && Number(p.expires) > now;
+          const votes = p.approvals.filter((a) => council.members.includes(a)).length;
+          const voted = me && (p.approvals.includes(me) || p.objections.includes(me));
+          return (
+            <li key={p.id}>
+              <div className="what">
+                <strong>{p.memo}</strong>
+                <span className="muted">
+                  #{p.id} · proposed by {who(p.proposer)} · {status === "Open" && !live ? "expired" : status.toLowerCase()}
+                </span>
+                <span className="muted">
+                  For: {p.approvals.map(who).join(", ") || "nobody"} ({votes} of {council.threshold})
+                  {p.objections.length > 0 && ` · Against: ${p.objections.map(who).join(", ")}`}
+                </span>
+              </div>
+              <div className="actions">
+                {role === "member" && live && !voted && (
+                  <>
+                    <button disabled={busy} onClick={() => run(`Approve #${p.id}`, "approve", { member: me, id: p.id }, council.id)}>Approve</button>
+                    <button className="ghost" disabled={busy} onClick={() => run(`Object to #${p.id}`, "object", { member: me, id: p.id }, council.id)}>Object</button>
+                  </>
+                )}
+                {role === "member" && live && votes >= council.threshold && (
+                  <button disabled={busy} onClick={() => run(`Execute #${p.id}`, "execute", { id: p.id }, council.id)}>Execute</button>
+                )}
+                {role !== "member" && live && <span className="muted">Council members vote</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted">
+        To propose an action: <code>npm run council -- propose &lt;member&gt; approve-bill &lt;id&gt;</code> (also withdraw,
+        approve-payee, unpause, recall, renew-agent, set-owner).
+      </p>
+    </section>
+  );
+}
 
 function NeedsYou({ snap, role, busy, run }: { snap: Snapshot; role: Role; busy: boolean; run: Run }) {
   const open = snap.proposals.filter((p) => enumIndex(p.status, ["Open", "Approved", "Rejected"]) === 0);
@@ -259,7 +314,8 @@ function NeedsYou({ snap, role, busy, run }: { snap: Snapshot; role: Role; busy:
                     </>
                   )}
                   {blocked && <span className="muted">Payee blocked: reject this to close it</span>}
-                  {role === "viewer" && <span className="muted">Connect the owner's wallet to decide</span>}
+                  {role === "member" && <span className="muted">Propose it to the council: <code>npm run council -- propose &lt;you&gt; approve-bill {p.id}</code></span>}
+                  {role === "viewer" && <span className="muted">{snap.owner.startsWith("C") ? "The owners' council decides" : "Connect the owner's wallet to decide"}</span>}
                 </div>
               </li>
             );

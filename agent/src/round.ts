@@ -52,7 +52,7 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
         const { hash, result } = await vault.propose(b.id, d.reason);
         line.hash = hash;
         await notify(
-          `Needs you: bill #${b.id} "${b.memo}", ${fmt(b.amount)} to ${short(b.payee)}.\nWhy: ${d.detail}.\nProposal #${result}. Approve it in the dashboard with the owner's wallet.\n${explorer(hash)}`,
+          `Needs you: bill #${b.id} "${b.memo}", ${fmt(b.amount)} to ${short(b.payee)}.\nWhy: ${d.detail}.\nProposal #${result}. The owners decide: approve it in the dashboard (or propose it to the council).\n${explorer(hash)}`,
           [
             { text: `Reject #${result}`, data: `reject:${result}` },
             { text: "Block payee", data: `block:${b.payee}` },

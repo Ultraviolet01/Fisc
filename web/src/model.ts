@@ -64,10 +64,11 @@ export const reasonText = (r: string) => REASONS[r] ?? r;
 /** Reasons that point at fraud rather than a limit: shown in red, Approve asks twice. */
 export const isFraudSignal = (r: string) => ["lookalike", "addrlook", "pressure"].includes(r);
 
-export type Role = "owner" | "guardian" | "agent" | "viewer";
-export function roleOf(address: string | undefined, v: { owner: string; guardian?: string; agent: string }): Role {
+export type Role = "owner" | "member" | "guardian" | "agent" | "viewer";
+export function roleOf(address: string | undefined, v: { owner: string; guardian?: string; agent: string }, members: string[] = []): Role {
   if (!address) return "viewer";
   if (address === v.owner) return "owner";
+  if (members.includes(address)) return "member";
   if (address === v.guardian) return "guardian";
   if (address === v.agent) return "agent";
   return "viewer";

@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "deploy-usdc": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-usdc.ts",
     "cctp": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/cctp.ts",
-    "deploy-council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-council.ts"
+    "deploy-council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/deploy-council.ts",
+    "council": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/council-cli.ts"
   },
   "engines": {
     "node": ">=20"

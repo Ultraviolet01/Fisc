@@ -26,7 +26,10 @@ export function actionScVal(a: Action): xdr.ScVal {
  * have to sign inside the call (the buyer accepting a vault in set_owner):
  * simulate allowing that, then sign the source's authorization entries.
  */
-export async function invoke(source: Keypair, contractId: string, fn: string, args: xdr.ScVal[], nested = false) {
+/** Signs one authorization entry for an account other than the source (e.g. a multisig owner). */
+export type Authorizer = (entry: xdr.SorobanAuthorizationEntry, signer: unknown, validUntil: number, passphrase: string, forAddress?: string) => Promise<xdr.SorobanAuthorizationEntry>;
+
+export async function invoke(source: Keypair, contractId: string, fn: string, args: xdr.ScVal[], nested = false, others: Record<string, Authorizer> = {}) {
   const tx = new TransactionBuilder(await server.getAccount(source.publicKey()), { fee: BASE_FEE, networkPassphrase: TESTNET.networkPassphrase })
     .addOperation(new Contract(contractId).call(fn, ...args))
     .setTimeout(120)
@@ -38,13 +41,19 @@ export async function invoke(source: Keypair, contractId: string, fn: string, ar
     const sim = await server.simulateTransaction(tx, undefined, "record_allow_nonroot" as never);
     if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
     const until = (await server.getLatestLedger()).sequence + 100;
-    const auth = await Promise.all(
-      (sim.result?.auth ?? []).map((e) =>
-        (e.credentials as unknown as { type: string }).type === "sorobanCredentialsAddress"
-          ? authorizeEntry(e, source, until, TESTNET.networkPassphrase)
-          : e,
-      ),
-    );
+    // Each address entry is signed by the source or by the authorizer for its address.
+    const sign = async (e: xdr.SorobanAuthorizationEntry) => {
+      // Address credentials come as V1, V2 or with delegates; source-account ones need no signature.
+      const cred = e.credentials as unknown as Record<string, any>;
+      const inner = cred.address ?? cred.addressV2 ?? cred.addressWithDelegates?.addressCredentials;
+      if (!inner) return e;
+      const who = Address.fromScAddress(inner.address).toString();
+      if (who === source.publicKey()) return authorizeEntry(e, source, until, TESTNET.networkPassphrase, who);
+      const other = others[who];
+      if (!other) throw new Error(`${who} must sign this call and no signer was given for it`);
+      return other(e, null, until, TESTNET.networkPassphrase, who);
+    };
+    const auth = await Promise.all((sim.result?.auth ?? []).map(sign));
     const signedSim = { ...sim, result: { ...sim.result!, auth } };
     prepared = rpc.assembleTransaction(tx, signedSim as never).build();
     // simulate again with the signatures in place so the fee covers checking them
@@ -80,7 +89,7 @@ export class Council {
     return invoke(member, this.id, "object", [new Address(member.publicKey()).toScVal(), xdr.ScVal.scvU32(id)]);
   }
   /** Anyone may run an approved proposal; `caller` only pays the fee (and signs, if the action asks it to). */
-  execute(caller: Keypair, id: number, callerSignsInside = false) {
-    return invoke(caller, this.id, "execute", [xdr.ScVal.scvU32(id)], callerSignsInside);
+  execute(caller: Keypair, id: number, callerSignsInside = false, others: Record<string, Authorizer> = {}) {
+    return invoke(caller, this.id, "execute", [xdr.ScVal.scvU32(id)], callerSignsInside || Object.keys(others).length > 0, others);
   }
 }

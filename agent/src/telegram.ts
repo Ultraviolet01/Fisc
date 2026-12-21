@@ -84,7 +84,7 @@ export function parseCommand(text: string): GuardianAction | { kind: "error"; me
     case "approve":
     case "withdraw":
     case "unblock":
-      return { kind: "error", message: `${cmd} is the owner's alone: open the dashboard and sign it with the owner's wallet. This bot can only make the vault stricter.` };
+      return { kind: "error", message: `${cmd} is the owner's alone: it is decided by the owners in the dashboard. This bot can only make the vault stricter.` };
     default:
       return { kind: "error", message: "commands: /status, /pause, /block G…, /reject <n>" };
   }

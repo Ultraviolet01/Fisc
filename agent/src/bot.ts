@@ -11,7 +11,7 @@ import { explorer, refusal, type Vault } from "./vault.ts";
 const HELP =
   "Fisc guardian. I can only make the vault stricter.\n" +
   "/status: balance, today's spending, open proposals\n/pause: stop all payments\n/block G…: block a payee\n/reject <n>: reject a proposal\n" +
-  "Unpausing, approving and withdrawing need the owner's wallet in the dashboard.";
+  "Unpausing, approving and withdrawing are the owners' alone, through the dashboard.";
 
 export async function status(vault: Vault): Promise<string> {
   const [bal, spent, paused, policy, proposals] = await Promise.all([

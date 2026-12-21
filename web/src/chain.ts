@@ -128,3 +128,28 @@ export async function act(vault: string, signer: Signer, method: string, args?: 
   const sent = await tx.signAndSend();
   return sent.sendTransactionResponse?.hash ?? sent.getTransactionResponse?.txHash ?? "";
 }
+
+export interface CouncilProposal {
+  id: number;
+  proposer: string;
+  memo: string;
+  expires: bigint;
+  approvals: string[];
+  objections: string[];
+  status: unknown;
+}
+export interface CouncilSnapshot {
+  id: string;
+  members: string[];
+  threshold: number;
+  proposals: CouncilProposal[];
+}
+
+/** The council that owns the vault: members, threshold and every proposal, newest first. */
+export async function councilSnapshot(id: string): Promise<CouncilSnapshot> {
+  const c = await client(id);
+  const [members, threshold, next] = await Promise.all([view<string[]>(c, "members"), view<number>(c, "threshold"), view<number>(c, "next_id")]);
+  const ids = Array.from({ length: next - 1 }, (_, i) => next - 1 - i);
+  const proposals = await Promise.all(ids.map((pid) => view<CouncilProposal>(c, "proposal", { id: pid })));
+  return { id, members, threshold, proposals };
+}
