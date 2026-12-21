@@ -1,0 +1,29 @@
+{
+  "network": "testnet",
+  "vault": "CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET",
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "owner": "GD7WR2VJZHJY2LB6BCB5JR7RK7T5FMBAFFEKMKHHL76ULUCL233ZZVH4",
+  "agent": "GCMXTLVTJCKNIDAZFZGMVK2WGCXZD6YWFP3GMRGT4M5DJNRR53H6HCQ2",
+  "guardian": "GBUEV5IHSGZD3IVRZBOQW25W25HBUF23SAK6C5DL3U7PCIUDHI5OUCZL",
+  "bills": {
+    "routine": 1,
+    "over_cap": 2,
+    "lookalike": 3
+  },
+  "policy": {
+    "per_payment_cap": "50000000",
+    "daily_cap": "80000000",
+    "cash_buffer": "40000000"
+  },
+  "funded": "15 USDC",
+  "transactions": {
+    "create": "121ea2365cd781eee6e1ea6a01e7719d8ba4439e24a75c31a68ffce228e7af21",
+    "fund": "2b32a0d722276d8ea98cb690b8b40b56ba5548af718afdd585b4194842e62e58",
+    "approve_northwind": "809337dad064133ed8af55c7056053177037526ffb72825b9eac6c5d7783f80c",
+    "approve_atlas": "f6b05fd2b1a8262797b1623057596d4eb42c6581a504b734ba63c215cdbf53a9",
+    "bill_routine": "7b9b1b2dbef93e06507ff4280bf046d06bdcbb5ba53a030f82701cb9ce02bcce",
+    "bill_over_cap": "ad793af31e62fb2ca592aca0d041c744449c381934a25e98a740da47fb40d429",
+    "bill_lookalike": "c70f7c1edb780581ccd53a617a5af2f24afd79903854ab9348746ab832060a6d"
+  }
+}

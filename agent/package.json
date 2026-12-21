@@ -14,7 +14,8 @@
     "guardian": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/main.ts guardian",
     "status": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/main.ts status",
     "test": "tsx --test src/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy-usdc": "NODE_USE_ENV_PROXY=1 tsx src/deploy-usdc.ts"
   },
   "engines": {
     "node": ">=20"

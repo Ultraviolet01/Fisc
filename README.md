@@ -77,6 +77,16 @@ Five bills were listed: a routine hosting bill, a large bill over the cap, a bil
 - Recalled 1,000 from savings to the vault: [`b4615d89…`](https://stellar.expert/explorer/testnet/tx/b4615d895358b9d3cea73818aa5f2b15095026bc7004a75a0e413c666dc20fe3)
 - Set the agent's key to expire now [`6380a624…`](https://stellar.expert/explorer/testnet/tx/6380a6246d74f459cb256b638d65f75e56f353404377500710fa146aba5e1815); the agent's next eleven attempts all came back `AgentExpired`. Renewed it for 90 days: [`29d2a41a…`](https://stellar.expert/explorer/testnet/tx/29d2a41a655cbfb71a819af35d1b10ba7c8402e4a347b505e306a218278f7b39)
 
+### With real Circle testnet USDC
+
+A second vault holds **Circle's testnet USDC** (issuer `GBBD47…LLFLA5`) instead of CUSD: [`CDWWEHQK…RZJYJPET`](https://stellar.expert/explorer/testnet/contract/CDWWEHQKODPXPVUELPZRS5SE3UNN3DSDHG7QUOXFRJYZ5LK7RZJYJPET), funded with 15 USDC from Circle's faucet, limits 5 per payment, 8 per day, 4 buffer ([deployments/testnet-usdc.json](deployments/testnet-usdc.json), deployed by `npm run deploy-usdc`). Same contract, same agent:
+
+| Bill | Agent did | Transaction |
+|---|---|---|
+| Northwind Hosting, 3 USDC | **paid alone**; Northwind's account received 3.0000000 USDC | [`d42e26d8…`](https://stellar.expert/explorer/testnet/tx/d42e26d8ea650b14abbb0927619c3dc5c679d23c2327e2481a72f753218c391e) |
+| Atlas Cloud, 6 USDC | proposed: over the per-payment cap | [`d67484d7…`](https://stellar.expert/explorer/testnet/tx/d67484d771745503b5abc195893bedc333a91763cd727add36bd2bba1ae3f96a) |
+| "Northw1nd Hosting new bank details", 3 USDC | proposed: lookalike | [`58e16843…`](https://stellar.expert/explorer/testnet/tx/58e1684336385ba6371fdf183da00fa8a885b5eb273d7a331952fc4698074749) |
+
 ## The dashboard
 
 `web/` is the owner's dashboard (React, Vite, the Stellar JavaScript SDK). It reads the vault straight from testnet with no wallet: balance, cash buffer, the agent's 24-hour spending, every bill with what the agent will do about it, and the proposals waiting for the owner, with fraud signals in red.
@@ -146,7 +156,7 @@ Environment variables (names only, see [agent/.env.example](agent/.env.example))
 | Telegram bot | Built and its command parser tested, but **not run against Telegram yet**. |
 | Owner dashboard | Read-only view tested in a browser against the live vault: balance, savings, bills due, agent key days left. With the owner now 2-of-3, one wallet signature cannot approve; owner actions go through `npm run owner`. |
 | Cross-chain deposits | Not done. |
-| Real USDC, mainnet | Not done. The demo uses CUSD, a test dollar issued for this deployment. |
+| Real USDC | Circle testnet USDC: done, a second vault paid a bill in it (above). Mainnet: not done. |
 
 ## Layout
 
