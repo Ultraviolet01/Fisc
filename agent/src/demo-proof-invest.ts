@@ -4,7 +4,8 @@
 //   1. create the vault, fund it, allow the Blend adapter, set the risk policy
 //   2. record fresh Reflector prices on chain (the risk gate is the recorder)
 //   3. refusals, simulated: no real proof, a value at risk over the limit
-//   4. prove (Groth16, a few minutes), invest with the proof, reuse it (refused)
+//   4. prove (Groth16, a few minutes), the agent proposes with the proof (nothing moves),
+//      the owner approves (the money moves), reusing the proof is refused
 //   5. recall the money from Blend
 // FISC_PROOF_VAULT=<C…> resumes with an existing vault; FISC_INVEST_PROOF=<file> reuses a proof.
 import { fileURLToPath } from "node:url";
@@ -80,7 +81,7 @@ if (!id) {
   const owner = await client(id);
   txs.allow_blend = await sent(await owner.set_target({ target: BLEND_ADAPTER, allowed: true }));
   // Before a policy exists the vault invests nothing at all.
-  await refused("investing before the owners set a risk policy", (await client(id, agentKp)).invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: 0n, seal: Buffer.alloc(260) }));
+  await refused("investing before the owners set a risk policy", (await client(id, agentKp)).propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: 0n, seal: Buffer.alloc(260) }));
   txs.set_risk = await sent(await owner.set_risk({ risk: { prices: GATE, verifier: VERIFIER, image_id: Buffer.from(IMAGE_ID, "hex"), limit_bps: LIMIT_BPS, lag: LAG } }));
   console.log(`vault ${id}, agent ${agentKp.publicKey()} (secret kept only for a resume: FISC_PROOF_AGENT)`);
   writeFileSync(`${root}../.proof-agent`, agentKp.secret());
@@ -94,8 +95,8 @@ console.log(`window ${w.length} prices, newest ${new Date(Number(w.at(-1)!.ts) *
 
 // 3. Refusals the agent key cannot get past.
 const agent = await client(id, agentKp);
-await refused("investing with a made-up proof", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: v, seal: Buffer.concat([Buffer.from("2f34b762", "hex"), randomBytes(256)]) }));
-await refused("claiming a value at risk over the limit", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: (AMOUNT * BigInt(LIMIT_BPS)) / 10_000n + 1n, seal: Buffer.alloc(260) }));
+await refused("investing with a made-up proof", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: v, seal: Buffer.concat([Buffer.from("2f34b762", "hex"), randomBytes(256)]) }));
+await refused("claiming a value at risk over the limit", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: (AMOUNT * BigInt(LIMIT_BPS)) / 10_000n + 1n, seal: Buffer.alloc(260) }));
 
 // 4. The real proof.
 const t0 = Date.now();
@@ -104,11 +105,21 @@ writeFileSync(`${root}../.proof-invest.json`, JSON.stringify(proof));
 console.log(`Groth16 proof in ${Math.round((Date.now() - t0) / 1000)} s, var ${proof.var}`);
 const seal = Buffer.from(proof.seal, "hex");
 const forged = Buffer.from(seal); forged[40] ^= 1;
-await refused("investing with the real proof altered by one bit", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal: forged }));
-await refused("investing twice the proven amount", agent.invest({ target: BLEND_ADAPTER, amount: 2n * AMOUNT, var: BigInt(proof.var), seal }));
-txs.invest = await sent(await agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
-console.log(`invested ${AMOUNT / D} in Blend with the proof: ${explorer(txs.invest)}`);
-await refused("reusing the same proof", agent.invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
+await refused("proposing twice the proven amount", agent.propose_invest({ target: BLEND_ADAPTER, amount: 2n * AMOUNT, var: BigInt(proof.var), seal }));
+// The agent only proposes; the proof is checked and spent now, and nothing moves.
+const proposed = await agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal });
+const investId = Number(proposed.result);
+txs.propose = await sent(proposed);
+const owner = await client(id);
+console.log(`proposed investment #${investId} with the proof: ${explorer(txs.propose)}; vault still holds ${Number((await owner.balance()).result) / 1e7}`);
+await refused("a second proposal while one waits", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
+// Simulation does not check signatures: approving needs the owner's, which the agent's key cannot give.
+const selfApprove = await agent.approve_invest({ id: investId });
+console.log(`the agent approving its own proposal needs a signature from ${selfApprove.needsNonInvokerSigningBy().join(", ") || "the owner (auth entry)"}, not the agent`);
+// The owner approves: now the money moves.
+txs.invest = await sent(await owner.approve_invest({ id: investId }));
+console.log(`owner approved: invested ${AMOUNT / D} in Blend: ${explorer(txs.invest)}`);
+await refused("reusing the same proof", agent.propose_invest({ target: BLEND_ADAPTER, amount: AMOUNT, var: BigInt(proof.var), seal }));
 
 // 5. Bring it home: no proof, since that only lowers risk.
 const vault = await Vault.connect(id);

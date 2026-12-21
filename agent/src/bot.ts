@@ -183,6 +183,10 @@ export async function handle(vault: Vault, text: string): Promise<Reply> {
         const { hash } = await vault.blockPayee(cmd.payee);
         return `Blocked ${short(cmd.payee)}${cmd.reason ? ` (${cmd.reason})` : ""}. Nobody can pay it now, the owner included, until the owner unblocks it.\n${explorer(hash)}`;
       }
+      case "rejectinv": {
+        const { hash } = await vault.rejectInvest(cmd.proposal);
+        return `Rejected investment #${cmd.proposal}. The cash stays in the vault.\n${explorer(hash)}`;
+      }
       case "reject": {
         const { hash } = await vault.reject(cmd.proposal);
         return `Rejected proposal #${cmd.proposal}.\n${explorer(hash)}`;

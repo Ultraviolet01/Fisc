@@ -190,18 +190,18 @@ fn a_proven_move_goes_through_the_vault_once() {
     let var = var_of(&s.gate.window(), amount);
     assert!(var * 10_000 <= amount * LIMIT as i128);
     s.gate.approve(&s.vault.address, &amount, &var, &proof(&s, amount, var));
-    s.vault.invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0));
+    { let id = s.vault.propose_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)); s.vault.approve_invest(&id); }
     assert_eq!(s.usdc.balance(&s.target.address), amount);
     assert_eq!(s.gate.balance(&s.vault.address), amount);
-    // The approval is spent: the same move again is refused.
-    assert!(s.vault.try_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)).is_err());
+    // The proof is spent: the same move again is refused.
+    assert!(s.vault.try_propose_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)).is_err());
     assert_eq!(s.gate.approval(&s.vault.address), None);
 }
 
 #[test]
 fn a_move_without_a_proof_is_refused() {
     let s = setup();
-    assert!(s.vault.try_invest(&s.gate.address, &1_000_0000000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 1_000_0000000, 0)).is_err());
+    refused_at_approval(&s, &s.gate.address, &1_000_0000000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 1_000_0000000, 0));
     assert_eq!(err(s.gate.try_deposit(&s.vault.address, &1)), Error::NoApproval);
 }
 
@@ -242,8 +242,8 @@ fn risk_over_the_limit_is_refused_and_the_amount_must_match() {
     let j = journal(&s.env, &s.gate.window_hash(), amount, 2_000, LAG, var);
     let d: BytesN<32> = s.env.crypto().sha256(&j).into();
     s.gate.approve(&s.vault.address, &amount, &var, &Bytes::from_array(&s.env, &d.to_array()));
-    assert!(s.vault.try_invest(&s.gate.address, &(amount - 1), &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount - 1, 0)).is_err());
-    s.vault.invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0));
+    refused_at_approval(&s, &s.gate.address, &(amount - 1), &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount - 1, 0));
+    { let id = s.vault.propose_invest(&s.gate.address, &amount, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0)); s.vault.approve_invest(&id); }
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn an_approval_expires() {
     s.gate.record();
     s.gate.approve(&s.vault.address, &1_000, &0, &proof(&s, 1_000, 0));
     s.env.ledger().with_mut(|l| l.sequence_number += APPROVAL_LEDGERS + 1);
-    assert!(s.vault.try_invest(&s.gate.address, &1_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 1_000, 0)).is_err());
+    refused_at_approval(&s, &s.gate.address, &1_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 1_000, 0));
 }
 
 #[test]
@@ -276,7 +276,7 @@ fn money_comes_back_without_a_proof_with_interest() {
     feed(&s, 48, T0, |_| ONE);
     s.gate.record();
     s.gate.approve(&s.vault.address, &4_000_0000000, &0, &proof(&s, 4_000_0000000, 0));
-    s.vault.invest(&s.gate.address, &4_000_0000000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 4_000_0000000, 0));
+    { let id = s.vault.propose_invest(&s.gate.address, &4_000_0000000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 4_000_0000000, 0)); s.vault.approve_invest(&id); }
     s.target.add_interest(&s.gate.address, &40_0000000);
     s.mint.mint(&s.target.address, &40_0000000);
     assert_eq!(s.gate.balance(&s.vault.address), 4_040_0000000);
@@ -296,12 +296,20 @@ fn invest_and_recall_work_with_real_contract_authorisation() {
     let agent = s.vault.agent();
     let seal = fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0);
     s.env.set_auths(&[]);
-    s.vault
+    let id = s.vault
         .mock_auths(&[MockAuth {
             address: &agent,
-            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "invest", args: (s.gate.address.clone(), amount, 0i128, seal.clone()).into_val(&s.env), sub_invokes: &[] },
+            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "propose_invest", args: (s.gate.address.clone(), amount, 0i128, seal.clone()).into_val(&s.env), sub_invokes: &[] },
         }])
-        .invest(&s.gate.address, &amount, &0, &seal);
+        .propose_invest(&s.gate.address, &amount, &0, &seal);
+    // Nothing moves until the owner approves; that call's authorisation is real too.
+    let owner = s.vault.owner();
+    s.vault
+        .mock_auths(&[MockAuth {
+            address: &owner,
+            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "approve_invest", args: (id,).into_val(&s.env), sub_invokes: &[] },
+        }])
+        .approve_invest(&id);
     assert_eq!(s.usdc.balance(&s.target.address), amount);
     s.vault
         .mock_auths(&[MockAuth {
@@ -323,4 +331,11 @@ fn the_window_hash_matches_the_prover() {
     raw[23] = 2;
     let want: BytesN<32> = env.crypto().sha256(&Bytes::from_array(&env, &raw)).into();
     assert_eq!(window_hash(&env, &w), want);
+}
+
+/// The agent may propose; the gate refuses the money when the owners approve.
+fn refused_at_approval(s: &S, target: &Address, amount: &i128, var: &i128, seal: &Bytes) {
+    let id = s.vault.propose_invest(target, amount, var, seal);
+    assert!(s.vault.try_approve_invest(&id).is_err());
+    s.vault.reject_invest(&s.vault.owner(), &id);
 }

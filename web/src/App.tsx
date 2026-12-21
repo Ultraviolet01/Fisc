@@ -135,7 +135,7 @@ export function App() {
   };
 
   const status: FiscState | null = snap ? (snap.paused ? "paused" : Number(snap.agentExpires) * 1000 < Date.now() ? "off" : "running") : null;
-  const pending = snap ? snap.proposals.filter((x) => proposalStatus(x) === "Open").length : 0;
+  const pending = snap ? snap.proposals.filter((x) => proposalStatus(x) === "Open").length + (snap.investment ? 1 : 0) : 0;
   const togglePause = () => (snap?.paused ? send("Resume payments", "unpause") : send("Pause all payments", "pause", { caller: role === "guardian" ? snap?.guardian : snap?.owner }));
   const signOut = () => {
     setSigner(undefined);

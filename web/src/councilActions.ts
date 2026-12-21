@@ -99,6 +99,10 @@ export function vaultCallArgs(method: string, a: Record<string, unknown>, counci
       return [addr(council)];
     case "reject":
       return [addr(council), u32(a.proposal_id)];
+    case "approve_invest":
+      return [u32(a.id)];
+    case "reject_invest":
+      return [addr(council), u32(a.id)];
     case "block_payee":
       return [addr(council), s(a.payee)];
     case "recall":

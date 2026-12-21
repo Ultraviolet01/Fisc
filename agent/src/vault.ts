@@ -27,6 +27,9 @@ export interface Proposal {
   reason: string;
   status: { tag: string } | number;
 }
+/** Spare cash the agent proposed to lend, waiting for the owners. */
+export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; status: unknown }
+
 /** The owners' policy for investing: every investment needs a RISC Zero proof against it. */
 export interface VaultRisk { prices: string; verifier: string; image_id: Buffer; limit_bps: number; lag: number }
 export interface Policy {
@@ -50,7 +53,11 @@ interface VaultMethods {
   block_payee(a: { caller: string; payee: string }): Tx<null>;
   reject(a: { caller: string; proposal_id: number }): Tx<null>;
   approve(a: { proposal_id: number }): Tx<null>;
-  invest(a: { target: string; amount: bigint; var?: bigint; seal?: Buffer }): Tx<null>;
+  invest(a: { target: string; amount: bigint }): Tx<null>;
+  propose_invest(a: { target: string; amount: bigint; var: bigint; seal: Buffer }): Tx<number>;
+  open_investment(): Tx<InvestProposal | undefined>;
+  reject_invest(a: { caller: string; id: number }): Tx<null>;
+  last_investment(): Tx<InvestProposal | undefined>;
   risk(): Tx<VaultRisk | undefined>;
   recall(a: { caller: string; target: string; amount: bigint }): Tx<null>;
   spare(): Tx<bigint>;
@@ -178,6 +185,7 @@ export class Vault {
   async propose(bill_id: number, reason: string) { return this.send(await this.c.propose({ bill_id, reason })); }
   async pause() { return this.send(await this.c.pause({ caller: this.address })); }
   async blockPayee(payee: string) { return this.send(await this.c.block_payee({ caller: this.address, payee })); }
+  async rejectInvest(id: number) { return this.send(await this.c.reject_invest({ caller: this.address, id })); }
   async reject(proposal_id: number) { return this.send(await this.c.reject({ caller: this.address, proposal_id })); }
 
   // Owner-only: these need the owner's key and fail with any other.
@@ -189,9 +197,23 @@ export class Vault {
   async addBill(payee: string, amount: bigint, period: bigint, first_due: bigint, memo: string) {
     return this.send(await this.c.add_bill({ payee, amount, period, first_due, memo }));
   }
-  /** With `proof` on vaults that require it (a risk policy is set); older vaults take none. */
-  async invest(target: string, amount: bigint, proof?: { var: bigint; seal: Buffer }) {
-    return this.send(await this.c.invest(proof ? { target, amount, var: proof.var, seal: proof.seal } : { target, amount }));
+  /** Vaults from before proof gating: the agent invests alone. */
+  async invest(target: string, amount: bigint) {
+    return this.send(await this.c.invest({ target, amount }));
+  }
+  /** Proof-gated vaults: the agent proposes with a proof, and the owners approve. */
+  async proposeInvest(target: string, amount: bigint, proof: { var: bigint; seal: Buffer }) {
+    const tx = await this.c.propose_invest({ target, amount, var: proof.var, seal: proof.seal });
+    const { hash } = await this.send(tx);
+    return { hash, id: Number(tx.result) };
+  }
+  /** The latest investment proposal, whatever became of it. */
+  async lastInvestment(): Promise<InvestProposal | undefined> {
+    return (await this.c.last_investment()).result ?? undefined;
+  }
+  /** The investment waiting for the owners, if any. */
+  async openInvestment(): Promise<InvestProposal | undefined> {
+    return (await this.c.open_investment()).result ?? undefined;
   }
   /** The risk policy, or undefined on a vault without one (or code from before proofs). */
   async risk(): Promise<VaultRisk | undefined> {

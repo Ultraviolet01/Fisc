@@ -152,6 +152,8 @@ export async function handle(env: Env, text: string): Promise<{ text: string; bu
         return { text: `Paused. No payment leaves the vault until the owners unpause.\n${explorer(await guardianSend(env, "pause", {}))}` };
       case "block":
         return { text: `Blocked ${short(cmd.payee)}${cmd.reason ? ` (${cmd.reason})` : ""}. Nobody can pay it now, until the owners unblock it.\n${explorer(await guardianSend(env, "block_payee", { payee: cmd.payee }))}` };
+      case "rejectinv":
+        return { text: `Rejected investment #${cmd.proposal}. The cash stays in the vault.\n${explorer(await guardianSend(env, "reject_invest", { id: cmd.proposal }))}` };
       case "reject":
         return { text: `Rejected proposal #${cmd.proposal}.\n${explorer(await guardianSend(env, "reject", { proposal_id: cmd.proposal }))}` };
     }

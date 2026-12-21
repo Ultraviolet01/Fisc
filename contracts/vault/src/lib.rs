@@ -72,6 +72,10 @@ pub enum Error {
     OverRiskLimit = 25,
     /// That proof was already used.
     ProofUsed = 26,
+    /// An investment proposal is already waiting for the owners.
+    InvestPending = 27,
+    /// The owners waited too long; the proof's prices are out of date.
+    InvestExpired = 28,
 }
 
 /// What the vault would do with a bill right now if the agent asked it to pay.
@@ -151,6 +155,23 @@ pub struct Proposal {
     pub status: ProposalStatus,
 }
 
+/// Spare cash the agent proposes to lend, with the proof already checked.
+/// Nothing moves until the owners approve.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvestProposal {
+    pub id: u32,
+    pub target: Address,
+    pub amount: i128,
+    /// The proven value at risk.
+    pub var: i128,
+    pub at: u64,
+    pub status: ProposalStatus,
+}
+
+/// How long the owners have to approve an investment before its proof goes stale.
+pub const INVEST_TTL_SECS: u64 = 24 * 3600;
+
 #[contracttype]
 #[derive(Clone)]
 enum Key {
@@ -173,6 +194,10 @@ enum Key {
     Risk,
     /// A proof's journal digest, once it has been used to invest.
     UsedProof(BytesN<32>),
+    NextInvest,
+    Invest(u32),
+    /// The investment proposal waiting for the owners, if any.
+    OpenInvest,
 }
 
 // ------------------------------------------------------------------ risk
@@ -318,6 +343,33 @@ fn due_soon(env: &Env) -> i128 {
 fn spare(env: &Env) -> i128 {
     let s = balance(env) - policy(env).cash_buffer - due_soon(env);
     if s > 0 { s } else { 0 }
+}
+
+fn invest_checks(env: &Env, target: &Address, amount: i128) {
+    if inst(env).get::<_, bool>(&Key::Paused).unwrap_or(false) {
+        panic_with_error!(env, Error::Paused);
+    }
+    if amount <= 0 {
+        panic_with_error!(env, Error::BadAmount);
+    }
+    if !targets(env).get(target.clone()).unwrap_or(false) {
+        panic_with_error!(env, Error::TargetNotAllowed);
+    }
+    if amount > spare(env) {
+        panic_with_error!(env, Error::OverSpareCash);
+    }
+}
+
+fn open_invest(env: &Env, id: u32) -> InvestProposal {
+    let p: InvestProposal = env
+        .storage()
+        .persistent()
+        .get(&Key::Invest(id))
+        .unwrap_or_else(|| panic_with_error!(env, Error::NoSuchProposal));
+    if p.status != ProposalStatus::Open {
+        panic_with_error!(env, Error::ProposalClosed);
+    }
+    p
 }
 
 fn owner(env: &Env) -> Address {
@@ -610,26 +662,44 @@ impl Fisc {
 
     // --------------------------------------------------------- idle cash
 
-    /// The agent moves spare cash (above the buffer and the next 14 days of
-    /// bills) into a destination the owner allowed. Nothing else is possible.
-    /// Lend spare cash to an allowed target. Only with a RISC Zero proof that the
-    /// amount's value at risk is inside the owners' limit (see `check_risk`).
-    pub fn invest(env: Env, target: Address, amount: i128, var: i128, seal: Bytes) {
+    /// The agent proposes lending spare cash (above the buffer and the next 14
+    /// days of bills) to a destination the owners allowed. It must carry a RISC
+    /// Zero proof that the amount's value at risk is inside the owners' limit
+    /// (see `check_risk`); the proof is checked and spent here. Nothing moves
+    /// until the owners approve with `approve_invest`. One proposal at a time.
+    pub fn propose_invest(env: Env, target: Address, amount: i128, var: i128, seal: Bytes) -> u32 {
         require_agent(&env);
         bump(&env);
-        if inst(&env).get::<_, bool>(&Key::Paused).unwrap_or(false) {
-            panic_with_error!(&env, Error::Paused);
+        if let Some(open) = inst(&env).get::<_, u32>(&Key::OpenInvest) {
+            let p: InvestProposal = env.storage().persistent().get(&Key::Invest(open)).unwrap();
+            if env.ledger().timestamp() < p.at + INVEST_TTL_SECS {
+                panic_with_error!(&env, Error::InvestPending);
+            }
         }
-        if amount <= 0 {
-            panic_with_error!(&env, Error::BadAmount);
-        }
-        if !targets(&env).get(target.clone()).unwrap_or(false) {
-            panic_with_error!(&env, Error::TargetNotAllowed);
-        }
-        if amount > spare(&env) {
-            panic_with_error!(&env, Error::OverSpareCash);
-        }
+        invest_checks(&env, &target, amount);
         check_risk(&env, amount, var, &seal);
+        let id: u32 = inst(&env).get(&Key::NextInvest).unwrap_or(1);
+        inst(&env).set(&Key::NextInvest, &(id + 1));
+        inst(&env).set(&Key::OpenInvest, &id);
+        let p = InvestProposal { id, target: target.clone(), amount, var, at: env.ledger().timestamp(), status: ProposalStatus::Open };
+        put(&env, &Key::Invest(id), &p);
+        env.events().publish((symbol_short!("investp"), id), (target, amount, var));
+        id
+    }
+
+    /// The owners lend the proposed amount. Within 24 hours of the proposal,
+    /// and only if it is still spare cash going to an allowed destination.
+    pub fn approve_invest(env: Env, id: u32) {
+        require_owner(&env);
+        bump(&env);
+        let mut p = open_invest(&env, id);
+        if env.ledger().timestamp() >= p.at + INVEST_TTL_SECS {
+            panic_with_error!(&env, Error::InvestExpired);
+        }
+        invest_checks(&env, &p.target, p.amount);
+        p.status = ProposalStatus::Approved;
+        put(&env, &Key::Invest(id), &p);
+        inst(&env).remove(&Key::OpenInvest);
         let me = env.current_contract_address();
         let tok: Address = inst(&env).get(&Key::Token).unwrap();
         // Authorise exactly one token transfer, from the vault to the target, for this amount.
@@ -639,13 +709,38 @@ impl Fisc {
                 context: ContractContext {
                     contract: tok,
                     fn_name: Symbol::new(&env, "transfer"),
-                    args: (me.clone(), target.clone(), amount).into_val(&env),
+                    args: (me.clone(), p.target.clone(), p.amount).into_val(&env),
                 },
                 sub_invocations: Vec::new(&env),
             }),
         ]);
-        YieldClient::new(&env, &target).deposit(&me, &amount);
-        env.events().publish((symbol_short!("invest"), target), (amount, var));
+        YieldClient::new(&env, &p.target).deposit(&me, &p.amount);
+        env.events().publish((symbol_short!("invest"), p.target), (p.amount, p.var));
+    }
+
+    /// The owners or the guardian turn an investment down.
+    pub fn reject_invest(env: Env, caller: Address, id: u32) {
+        require_owner_or_guardian(&env, &caller);
+        let mut p = open_invest(&env, id);
+        p.status = ProposalStatus::Rejected;
+        put(&env, &Key::Invest(id), &p);
+        inst(&env).remove(&Key::OpenInvest);
+        env.events().publish((symbol_short!("investr"), id), caller);
+    }
+
+    pub fn invest_proposal(env: Env, id: u32) -> Option<InvestProposal> {
+        env.storage().persistent().get(&Key::Invest(id))
+    }
+
+    /// The latest investment proposal, whatever became of it.
+    pub fn last_investment(env: Env) -> Option<InvestProposal> {
+        let next: u32 = inst(&env).get(&Key::NextInvest).unwrap_or(1);
+        if next <= 1 { None } else { env.storage().persistent().get(&Key::Invest(next - 1)) }
+    }
+
+    /// The investment waiting for the owners, if any.
+    pub fn open_investment(env: Env) -> Option<InvestProposal> {
+        inst(&env).get::<_, u32>(&Key::OpenInvest).and_then(|id| env.storage().persistent().get(&Key::Invest(id)))
     }
 
     /// Bring cash back from a destination: the agent before bills fall due,

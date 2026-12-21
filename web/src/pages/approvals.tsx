@@ -34,6 +34,7 @@ export function Approvals(p: PageProps) {
   const s = p.snap;
   const [tab, setTab] = useState<"waiting" | "decided">("waiting");
   const pending = s.proposals.filter((x) => proposalStatus(x) === "Open");
+  const inv = s.investment && Number(BigInt(Math.floor(Date.now() / 1000))) < Number(s.investment.at) + 86400 ? s.investment : undefined;
   const decided = s.proposals.filter((x) => proposalStatus(x) !== "Open");
   const list = [...(tab === "waiting" ? pending : decided)].sort((a, b) => b.id - a.id);
   const [segRef, segInd] = useSlider<HTMLDivElement>(tab);
@@ -55,7 +56,32 @@ export function Approvals(p: PageProps) {
 
   return (
     <>
-      <Head title="Approvals" sub={pending.length ? `${pending.length} waiting for you` : "Nothing waiting for you"} />
+      <Head title="Approvals" sub={pending.length + (inv ? 1 : 0) ? `${pending.length + (inv ? 1 : 0)} waiting for you` : "Nothing waiting for you"} />
+      {inv ? (
+        <section className="card card-pad" style={{ marginBottom: 16 }}>
+          <div className="ad-top">
+            <span className="pill warn">Needs your approval</span>
+            <span className="muted small">Investment #{inv.id}, proposed by Fisc's agent</span>
+          </div>
+          <h2 className="ad-title wrap-any">
+            Lend spare cash to <span className="mono">{inv.target}</span>
+          </h2>
+          <Amount raw={inv.amount} />
+          <p className="muted small">
+            A RISC Zero proof, checked on chain when the agent proposed this, puts its 95% value at risk at {amt(inv.var)}, inside your limit. Only spare cash above the buffer and the next 14 days of bills can go. Nothing moves until you approve; the proposal lapses 24 hours after {dateOf(inv.at)}.
+          </p>
+          <div className="row" style={{ gap: 8 }}>
+            {p.role !== "guardian" ? (
+              <button className="btn dark" disabled={!!p.busy} onClick={() => p.send(`Approve investment #${inv.id}`, "approve_invest", { id: inv.id })}>
+                Approve and lend
+              </button>
+            ) : null}
+            <button className="btn danger" disabled={!!p.busy} onClick={() => p.send(`Reject investment #${inv.id}`, "reject_invest", { caller: p.role === "guardian" ? s.guardian : s.owner, id: inv.id })}>
+              Reject
+            </button>
+          </div>
+        </section>
+      ) : null}
       <div className="appr">
         <section className="card appr-list">
           <div className="seg" ref={segRef}>

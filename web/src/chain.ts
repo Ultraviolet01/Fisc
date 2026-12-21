@@ -63,7 +63,11 @@ export interface Snapshot {
   checks: Record<number, number>;
   proposals: Proposal[];
   payees: Record<string, number>;
+  /** Spare cash the agent proposed to lend, with its risk proof checked; waits for the owners. */
+  investment?: InvestProposal;
 }
+
+export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; status: unknown }
 
 type AnyClient = contract.Client & Record<string, (args?: any) => Promise<contract.AssembledTransaction<any>>>;
 const server = new rpc.Server(NETWORK.rpcUrl);
@@ -102,6 +106,8 @@ export async function snapshot(vault: string): Promise<Snapshot> {
     view<[string, bigint][] | Map<string, bigint>>(c, "positions"),
     view<bigint>(c, "agent_expires"),
   ]);
+  // Vaults from before proof gating have no investment proposals.
+  const investment = await view<InvestProposal | undefined>(c, "open_investment").catch(() => undefined);
   const positions = positionMap instanceof Map ? [...positionMap.entries()] : (positionMap ?? []);
   const active = bills.filter((b) => b.active);
   const checks: Record<number, number> = {};
@@ -119,7 +125,7 @@ export async function snapshot(vault: string): Promise<Snapshot> {
       payees[a] = typeof v === "number" ? v : ["Unknown", "Approved", "Blocked"].indexOf((v as { tag: string }).tag);
     }),
   );
-  return { spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees };
+  return { spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees, investment };
 }
 
 /** Sign and send one vault call; returns the transaction hash. */

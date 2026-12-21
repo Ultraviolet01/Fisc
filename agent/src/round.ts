@@ -125,15 +125,41 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
   const line: RoundLine = { bill: 0, memo: "idle cash", action: move.kind, reason: move.kind === "none" ? move.why : `${fmt(move.amount)} ${move.kind === "invest" ? "to" : "from"} ${short(move.target)}` };
   try {
     if (move.kind === "invest") {
+      // Proof-gated vaults: the agent only proposes, and only one at a time.
+      if (await vault.risk()) {
+        const open = await vault.openInvestment();
+        if (open) {
+          line.action = "none";
+          line.reason = `investment #${open.id} (${fmt(open.amount)}) is waiting for the owners`;
+          return [line];
+        }
+        // A rejection holds for a day: the agent does not ask again every round.
+        const last = await vault.lastInvestment();
+        if (last && investRejected(last.status) && Date.now() / 1000 < Number(last.at) + 86_400) {
+          line.action = "none";
+          line.reason = `the owners rejected investment #${last.id}; asking again after a day`;
+          return [line];
+        }
+      }
       const gated = await proveInvestment(vault, move.amount);
       if (gated.skip) {
         line.action = "none";
         line.reason = gated.skip;
         return [line];
       }
-      line.hash = (await vault.invest(move.target, move.amount, gated.proof)).hash;
-      if (gated.proof) line.reason += `, value at risk ${fmt(gated.proof.var)} proven`;
-      await notify(`Moved ${fmt(move.amount)} of spare cash to savings ${short(move.target)}.\n${explorer(line.hash)}`);
+      if (gated.proof) {
+        const p = await vault.proposeInvest(move.target, move.amount, gated.proof);
+        line.hash = p.hash;
+        line.action = "propose";
+        line.reason += `, value at risk ${fmt(gated.proof.var)} proven; investment #${p.id} waits for the owners`;
+        await notify(
+          `Proposed investment #${p.id}: ${fmt(move.amount)} of spare cash to ${short(move.target)}. A RISC Zero proof puts its value at risk at ${fmt(gated.proof.var)}, inside your limit. Nothing moves until the owners approve (approve_invest ${p.id}); it lapses after 24 hours.\n${explorer(p.hash)}`,
+          [{ text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` }],
+        );
+      } else {
+        line.hash = (await vault.invest(move.target, move.amount)).hash;
+        await notify(`Moved ${fmt(move.amount)} of spare cash to savings ${short(move.target)}.\n${explorer(line.hash)}`);
+      }
     } else if (move.kind === "recall") {
       line.hash = (await vault.recall(move.target, move.amount)).hash;
       await notify(`Brought ${fmt(move.amount)} back from savings for upcoming bills.\n${explorer(line.hash)}`);
@@ -144,6 +170,8 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
   }
   return [line];
 }
+
+export const investRejected = (s: unknown) => (typeof s === "object" && s && "tag" in s ? (s as { tag: string }).tag : s) === "Rejected" || s === 2;
 
 /** "bill:due" for every proposal the owners or the guardian rejected. */
 export function rejectedDues(proposals: { bill_id: number; due: bigint | number; status: unknown }[]): Set<string> {

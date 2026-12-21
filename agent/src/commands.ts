@@ -10,6 +10,7 @@ export type GuardianAction =
   | { kind: "bills" }
   | { kind: "vaults" }
   | { kind: "reject"; proposal: number }
+  | { kind: "rejectinv"; proposal: number }
   | { kind: "status" }
   | { kind: "help" };
 
@@ -28,6 +29,11 @@ export function parseCommand(text: string): GuardianAction | { kind: "error"; me
       const n = Number(arg);
       if (!Number.isInteger(n) || n <= 0) return { kind: "error", message: "usage: /reject <proposal number>" };
       return { kind: "reject", proposal: n };
+    }
+    case "rejectinv": {
+      const n = Number(arg);
+      if (!Number.isInteger(n) || n <= 0) return { kind: "error", message: "usage: /rejectinv <investment number>" };
+      return { kind: "rejectinv", proposal: n };
     }
     case "status":
       return { kind: "status" };
@@ -65,6 +71,7 @@ export const COMMANDS = [
   ["pause", "stop every agent payment at once"],
   ["block", "G… reason: block a payee for good"],
   ["reject", "<n>: reject a waiting payment"],
+  ["rejectinv", "<n>: reject a proposed investment"],
   ["vaults", "the companies linked to this chat"],
   ["status", "balance, today's spending, open proposals"],
 ] as const;

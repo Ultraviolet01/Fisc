@@ -87,7 +87,7 @@ fn setup() -> S<'static> {
 #[test]
 fn the_vault_lends_spare_cash_to_blend_and_earns() {
     let s = setup();
-    s.vault.invest(&s.adapter.address, &8_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 8_000, 0));
+    { let id = s.vault.propose_invest(&s.adapter.address, &8_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 8_000, 0)); s.vault.approve_invest(&id); }
     assert_eq!(s.usdc.balance(&s.vault.address), 2_000);
     assert_eq!(s.usdc.balance(&s.pool.address), 8_000); // the money is in Blend, not the adapter
     assert_eq!(s.usdc.balance(&s.adapter.address), 0);
@@ -105,7 +105,7 @@ fn the_vault_lends_spare_cash_to_blend_and_earns() {
 #[test]
 fn one_depositor_cannot_take_anothers_shares() {
     let s = setup();
-    s.vault.invest(&s.adapter.address, &5_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 5_000, 0));
+    { let id = s.vault.propose_invest(&s.adapter.address, &5_000, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 5_000, 0)); s.vault.approve_invest(&id); }
     let other = Address::generate(&s.env);
     s.mint.mint(&other, &1_000);
     s.adapter.deposit(&other, &1_000);
@@ -120,7 +120,7 @@ fn one_depositor_cannot_take_anothers_shares() {
 fn rounding_never_overpays() {
     let s = setup();
     s.pool.set_rate(&(SCALAR_12 * 3)); // awkward share price
-    s.vault.invest(&s.adapter.address, &7_999, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 7_999, 0));
+    { let id = s.vault.propose_invest(&s.adapter.address, &7_999, &0, &fisc_vault::testutils::proof(&s.env, &s.vault, 7_999, 0)); s.vault.approve_invest(&id); }
     let b = s.adapter.balance(&s.vault.address);
     assert!(b <= 7_999 && b >= 7_996, "balance {b}");
     s.vault.recall(&s.vault.owner(), &s.adapter.address, &b);
@@ -137,12 +137,20 @@ fn invest_and_recall_work_with_real_contract_authorisation() {
     s.env.set_auths(&[]);
     let amount: i128 = 6_000;
     let seal = fisc_vault::testutils::proof(&s.env, &s.vault, amount, 0);
-    s.vault
+    let id = s.vault
         .mock_auths(&[MockAuth {
             address: &agent,
-            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "invest", args: (s.adapter.address.clone(), amount, 0i128, seal.clone()).into_val(&s.env), sub_invokes: &[] },
+            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "propose_invest", args: (s.adapter.address.clone(), amount, 0i128, seal.clone()).into_val(&s.env), sub_invokes: &[] },
         }])
-        .invest(&s.adapter.address, &amount, &0, &seal);
+        .propose_invest(&s.adapter.address, &amount, &0, &seal);
+    // Nothing moves until the owner approves; that call's authorisation is real too.
+    let owner = s.vault.owner();
+    s.vault
+        .mock_auths(&[MockAuth {
+            address: &owner,
+            invoke: &MockAuthInvoke { contract: &s.vault.address, fn_name: "approve_invest", args: (id,).into_val(&s.env), sub_invokes: &[] },
+        }])
+        .approve_invest(&id);
     assert_eq!(s.usdc.balance(&s.pool.address), 6_000);
     assert_eq!(s.adapter.balance(&s.vault.address), 6_000);
     s.vault

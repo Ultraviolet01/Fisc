@@ -80,6 +80,8 @@ export function vaultAction(kind: string, a: string[]): [Action, string] {
       );
       return [call("set_risk", [risk]), `Invest only with a RISC Zero proof that value at risk stays within ${limit / 100}% (lag ${lag})`];
     }
+    case "approve-invest": return [call("approve_invest", [xdr.ScVal.scvU32(Number(a[0]))]), `Approve investment #${a[0]}: lend the proposed spare cash`];
+    case "reject-invest": return [call("reject_invest", [addr(councilId), xdr.ScVal.scvU32(Number(a[0]))]), `Reject investment #${a[0]}`];
     case "set-owner": return [call("set_owner", [addr(a[0])]), `Hand the vault to ${a[0]}`];
     default: throw new Error(`unknown action ${kind}`);
   }
