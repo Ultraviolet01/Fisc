@@ -25,11 +25,13 @@ jobs:
           bash rzup-install.sh
           export PATH="$HOME/.risc0/bin:$PATH"
           rzup install cargo-risczero 3.2.0
-          cd prover && cargo risczero build --manifest-path guest/Cargo.toml | tee build.txt
+          cd prover && cargo risczero build --manifest-path guest/Cargo.toml 2>&1 | tee build.txt
       - id: out
         run: |
-          elf=$(find prover/guest/target -path '*docker*' -name 'fisc-risk-guest.bin' | head -1)
+          find prover -path '*riscv32im-risc0-zkvm-elf*' \( -name 'fisc-risk-guest' -o -name 'fisc-risk-guest.bin' \) -type f | xargs -r ls -la
+          elf=$(find prover -path '*docker*' -name 'fisc-risk-guest.bin' -type f | head -1)
           test -n "$elf"
+          echo "built $elf"
           cp "$elf" guest.bin
           echo "sha256 $(sha256sum guest.bin)"
           grep -i "image" prover/build.txt || true
