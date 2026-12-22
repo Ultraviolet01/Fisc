@@ -2,6 +2,8 @@
 
 **An AI treasury agent for small companies on Stellar. It pays the bills the owners listed, puts spare cash to work on Blend only with a zero-knowledge risk proof and the owners' approval, and hands everything else to the owners. A Soroban vault enforces the rules, so the agent's key cannot pay anyone else, even if it is stolen.**
 
+![The owners' dashboard, showing the live demo company on Stellar testnet](docs/images/dashboard.png)
+
 Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows.
 
 Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). All code here was written during the hackathon.
@@ -21,6 +23,8 @@ Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). All code here was 
 ```bash
 git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 ```
+
+![npm run tour checking the live vaults and every transaction, ending TOUR PASSED](docs/images/tour.gif)
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
@@ -48,6 +52,50 @@ every 15 minutes, the same agent key, on every vault in the on-chain register:
 **Again on 22 Dec 2026, under the stricter risk check** (the guest that refuses uneven price windows, and the evenly spaced recorder): the scheduled agent run [recorded prices on the new recorder](https://stellar.expert/explorer/testnet/tx/1ed88262c5e2e3d3598b092449ec6403fd0766c316d3f17d96c52729290e936e). The keyless proving job made the proof with the new guest (image `1105add3…`), and the agent [proposed investing 100 spare USDC](https://stellar.expert/explorer/testnet/tx/41a772876e6bd5c753d2d8ae09276572e536163d69037e6d31b11127dfba203b), with a proven value at risk of 0.0147 (0.015%). The owner [approved](https://stellar.expert/explorer/testnet/tx/c76131053a51bc898201a6d6de7e5c7ad2aaf7897dc6ffcdc4ef3ed4bb9ded1a), and the 100 went into Blend (position 201.04 → 301.04).
 
 **The bills loop, run live:** the owners used the Telegram bot to [reject a lookalike payment](https://stellar.expert/explorer/testnet/tx/0a4092a0da2834ec948639cced3f32a7524fdf6bf9409fd07f6eba99493f88d8) and [block that payee](https://stellar.expert/explorer/testnet/tx/16859be81716ca20d46d9f4967650163a50fa10383b351d78a63a52899f9b708) on the vault. Claude held a phishing invoice while the agent paid a routine bill ([details](docs/DETAILS.md#deferral-and-claude-run-live)).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph People
+    O["Owners<br/>dashboard · 2-of-3 council"]
+    G["Guardian<br/>Telegram"]
+  end
+  subgraph GH["GitHub Actions, every 15 minutes"]
+    P["Prove job<br/>no keys · RISC Zero prover"]
+    A["Agent job<br/>agent key · checks · Claude Haiku review"]
+    P -- "proofs file" --> A
+  end
+  W["Cloudflare Worker<br/>Telegram bot"]
+  subgraph Stellar["Stellar testnet (Soroban)"]
+    R["Register<br/>vaults the agent serves"]
+    VB["Bills vault<br/>Circle USDC · caps · buffer"]
+    VS["Savings vault<br/>Blend test USDC"]
+    RG["Risk gate<br/>evenly spaced price window"]
+    RF["Reflector<br/>price oracle"]
+    VF["RISC Zero verifier<br/>Groth16"]
+    BA["Blend adapter"] --> BP["Blend pool"]
+    CC["Circle CCTP V2"]
+  end
+  EVM["Ethereum, Arbitrum, Base Sepolia"]
+
+  A -- "reads" --> R
+  A -- "pay · propose" --> VB
+  A -- "record prices" --> RG
+  RF --> RG
+  P -- "reads window" --> RG
+  A -- "propose_invest + proof" --> VS
+  VS -- "rebuilds journal from" --> RG
+  VS -- "checks proof" --> VF
+  VS -- "lends only after approval" --> BA
+  O -- "approve · reject · set rules" --> VB
+  O -- "approve_invest" --> VS
+  G --> W -- "pause · block · reject" --> VB
+  A -- "alerts" --> W
+  VB <--> CC <--> EVM
+```
+
+The agent's key can only make the calls the vaults allow; the owners hold every other power. Proving runs in a separate job that never sees a key, and the vault checks each proof against prices it recorded itself, so the agent cannot choose the data a proof covers.
 
 ## Which deployed vault shows each capability
 
@@ -126,6 +174,8 @@ Passing tests and CI shows the code does what the tests check. It does not show 
 cd web && npm ci && npm run dev    # http://localhost:5173, "Look around the demo company": read-only, no wallet
 cd agent && npm ci && FISC_VAULT=CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ npm run status
 ```
+
+![A walk through the dashboard: the bills vault's overview, approvals, activity, payees and rules, then the savings vault and its proof-backed investments](docs/images/dashboard.gif)
 
 To deploy your own copy and run every step yourself (testnet, no keys of your own), see [docs/DETAILS.md → How to run](docs/DETAILS.md#how-to-run).
 

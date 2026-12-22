@@ -46,6 +46,8 @@ export const NAMES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries((deployment as { council_members?: Record<string, string> }).council_members ?? {}).map(([k, v]) => [v, k === "ceo" ? "CEO" : `${k[0].toUpperCase()}${k.slice(1)}`]),
   ),
+  // The savings vault's Blend adapter (deployments/showcase.json), where proof-backed investments go.
+  CCQGJYJC5Y2OJJBBKXYRBD4DHZTDEWZTO3SE7UWHDUVPPA4VVOSSVGC4: "Blend pool",
   [deployment.agent]: "Fisc agent",
   [deployment.guardian]: "Telegram guardian",
   ...((deployment as { savings?: string }).savings ? { [(deployment as { savings?: string }).savings!]: "Blend savings" } : {}),

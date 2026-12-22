@@ -68,7 +68,8 @@ export function movementOf(f: Flow, byTx: Map<string, VaultEvent[]>, owner: stri
   }
   const paid = evs.find((e) => e.kind === "paid");
   if (paid) return { movement: "Bill payment", by: paidByAgent(paid.topic) ? "Fisc alone, inside the caps" : `Approved by the owner (${name(owner)})` };
-  if (kinds.includes("invest")) return { movement: "To lending (invest)", by: "Fisc, spare cash only" };
+  const inv = evs.find((e) => e.kind === "invest");
+  if (inv) return { movement: "To lending (invest)", by: Array.isArray(inv.value) ? `The owners (${name(owner)}), on Fisc's proposal with a risk proof` : "Fisc, spare cash only" };
   if (kinds.includes("withdraw")) return { movement: "Owner withdrawal", by: name(owner) };
   return { movement: "Out", by: "Unknown" };
 }
@@ -117,7 +118,14 @@ export function buildReport(r: ReportInput): Sheet[] {
         break;
       }
       case "rejected": rejected++; what = `Rejected proposal #${e.topic[1]}`; type = "Decision"; decided = "The owner or guardian"; break;
-      case "invest": what = `Lent spare cash to ${name(String(e.topic[1]))}`; type = "Lending"; amount = units(BigInt(v as bigint)); decided = "Fisc alone"; rule = "Only spare cash, only to a target the owner allowed"; why = "Balance above the buffer and the next 14 days of bills"; break;
+      case "invest": {
+        // Proof-gated vaults publish (amount, proven value at risk) and lend only on the owners' approval.
+        const proven = Array.isArray(v);
+        what = `Lent spare cash to ${name(String(e.topic[1]))}`; type = "Lending"; amount = units(BigInt(proven ? (v as bigint[])[0] : (v as bigint)));
+        decided = proven ? "The owners, on Fisc's proposal" : "Fisc alone";
+        rule = proven ? "Only spare cash, to an allowed target, with a risk proof inside the owners' limit" : "Only spare cash, only to a target the owner allowed";
+        why = "Balance above the buffer and the next 14 days of bills"; break;
+      }
       case "recall": what = `Brought cash back from ${name(String(e.topic[1]))}`; type = "Lending"; amount = units(BigInt(v as bigint)); decided = "Fisc or the owner"; rule = "The vault's balance must rise by exactly this"; break;
       case "withdraw": what = `Withdrew to ${name(String(e.topic[1]))}`; type = "Withdrawal"; amount = units(BigInt(v as bigint)); decided = "The owner"; break;
       case "bill": { const [payee, a] = v as [string, bigint]; what = `Listed bill #${e.topic[1]} to ${name(payee)}`; type = "Rule change"; amount = units(BigInt(a)); decided = "The owner"; break; }

@@ -140,8 +140,21 @@ export function describeEvent(e: VaultEvent, s: Snapshot): { what: string; amoun
     }
     case "policy":
       return { what: "Changed the limits", pill: { label: "Rules", cls: "muted" } };
-    case "invest":
-      return { what: `Lent spare cash to ${who(String(e.topic[1]))}`, amount: BigInt(v as bigint), pill: { label: "Earning yield", cls: "ok" } };
+    case "invest": {
+      // Proof-gated vaults publish (amount, proven value at risk); older ones the amount alone.
+      const amount = Array.isArray(v) ? (v as bigint[])[0] : (v as bigint);
+      return { what: `Lent spare cash to ${who(String(e.topic[1]))}`, amount: BigInt(amount), pill: { label: "Earning yield", cls: "ok" } };
+    }
+    case "investp": {
+      const [target, amount] = v as [string, bigint, bigint];
+      return { what: `Proposed lending to ${who(String(target))}, with a risk proof (investment #${e.topic[1]})`, amount: BigInt(amount), pill: { label: "Waited for you", cls: "warn" } };
+    }
+    case "risk": {
+      const [bps, lag] = Array.isArray(v) ? (v as number[]) : [NaN, NaN];
+      return { what: `Risk check set: value at risk at most ${Number(bps) / 100}% of each investment, over ${lag}-step price moves`, pill: { label: "Rules", cls: "muted" } };
+    }
+    case "investr":
+      return { what: `Rejected investment #${e.topic[1]}`, pill: { label: "Rejected", cls: "bad" } };
     case "recall":
       return { what: `Brought cash back from ${who(String(e.topic[1]))}`, amount: BigInt(v as bigint), pill: { label: "Back in vault", cls: "ok" } };
     case "withdraw":
