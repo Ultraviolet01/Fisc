@@ -58,8 +58,20 @@
     {
       "what": "Cross-chain USDC round trip with Ethereum Sepolia (Circle CCTP, fast mode)",
       "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
-      "txs": {},
-      "note": "hashes are on Ethereum Sepolia and Stellar; listed in docs/DETAILS.md and checked by npm run verify"
+      "txs": {
+        "council withdraws 5 USDC from the bills vault (proposal #7)": "843de8c9328a42e7b141785d0f7afb8c0a772262ae92286dd504e66f6127d913",
+        "withdrawal approved": "116aaf94fe418fae9ad6437a3484b8797b73d8bed5d689aff5ad29d28ffe129e",
+        "withdrawal executed": "bc1169a7d74d972b1de641b093476d5ed108d40c32287dae6cb19d2415263572",
+        "approve Circle's contract on Stellar": "e054c806aef04ce382356372dcdfe511e3ce33e5760fdb69a3fd752f2faeebd8",
+        "burn 2 USDC on Stellar for Sepolia": "7c2d80a9b9be387e73e045c5fbe6123f06e5ea0f23fa89d212fcf2395197f4b9",
+        "minted and forwarded into the bills vault on Stellar": "2f493a6f7faaa89224ed2f2a20d67e3143091f6b6c34cdec2dc267b7a3381c85"
+      },
+      "note": "the round trip's Stellar steps are checked on Horizon and its Sepolia steps on a public Sepolia node; the Arbitrum and Base runs are in docs/DETAILS.md and checked by npm run verify",
+      "evm_txs": {
+        "received on Ethereum Sepolia": "0x798573f2ed9052675c7c061db7ad286452bf72846e6e0ae72b5ad4b588ef9558",
+        "approve on Ethereum Sepolia": "0x2880be35dc593879d8d859842315f2178ca4fe3c84c95cf8a4987e96e83b876a",
+        "burn 1.99 on Ethereum Sepolia, recipient the bills vault": "0x25036798b61924e64f12734d6c40a0525ea11df8334cbb33159140f4a1c8ccf3"
+      }
     },
     {
       "what": "Deferral: a bill waits when paying would break the cash buffer",

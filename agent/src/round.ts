@@ -5,7 +5,7 @@ import { decide, short, type KnownPayee } from "./guard.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
 import { historyOf, loadState, recordPayment, saveState } from "./config.ts";
-import { prove, proverAvailable, readWindow, recordPrices, valueAtRisk, withinLimit } from "./risk.ts";
+import { preparedFor, prove, proverAvailable, readWindow, recordPrices, valueAtRisk, withinLimit } from "./risk.ts";
 import { notify } from "./telegram.ts";
 import { explorer, investDeadline, PRICE_TTL, refusal, type Vault } from "./vault.ts";
 
@@ -31,7 +31,12 @@ export interface RoundOptions {
   savings?: string;
   /** Smallest amount worth moving, in base units. */
   minMove?: bigint;
+  /** The prover job: no key, so only read, check and prove; propose and move nothing. */
+  prepareOnly?: boolean;
 }
+
+/** For the keyless prover job: the treasury step's checks and proof, with nothing sent. */
+export const prepareProof = (vault: Vault, opts: RoundOptions) => treasuryStep(vault, { ...opts, prepareOnly: true });
 
 export async function round(vault: Vault, known: KnownPayee[], opts: RoundOptions = {}): Promise<RoundLine[]> {
   const state = loadState();
@@ -110,7 +115,10 @@ export async function proveInvestment(
   // only on fresh prices: record Reflector's latest if ours are 10 minutes old,
   // and give up if they are still 30 minutes old (that leaves the owners 90 minutes).
   const newest = () => Number(w.at(-1)?.ts ?? 0);
-  if (now - newest() > 600 && deps.record) {
+  // A proof the prover job already made for this very window is used as it is: recording
+  // a newer price first would change the window and void it.
+  const ready = deps.prove === prove && preparedFor(w, amount, Number(r.limit_bps), Number(r.lag)) !== undefined;
+  if (now - newest() > 600 && deps.record && !ready) {
     try {
       await deps.record(r.prices);
       w = await deps.readWindow(r.prices);
@@ -124,6 +132,8 @@ export async function proveInvestment(
   const v = valueAtRisk(w, amount, lag);
   if (!withinLimit(v, amount, Number(r.limit_bps))) return { skip: `value at risk ${fmt(v)} is over the owners' limit of ${Number(r.limit_bps) / 100}%` };
   if (!deps.proverAvailable()) return { skip: "investing needs a RISC Zero proof, and this run has no prover" };
+  if (deps.prove === prove && process.env.FISC_PROOFS && !preparedFor(w, amount, Number(r.limit_bps), lag))
+    return { skip: "the prover job made no proof for this price window and amount; the next round's prover job makes one" };
   const p = deps.prove(w, amount, Number(r.limit_bps), lag);
   return { proof: { var: BigInt(p.var), seal: Buffer.from(p.seal, "hex") }, pricesAt: newest() };
 }
@@ -131,13 +141,17 @@ export async function proveInvestment(
 /** Park spare cash, or bring it home before bills fall due. */
 async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine[]> {
   if (await vault.paused()) return [];
-  const [balance, policy, dueSoon, spare, positions] = await Promise.all([
-    vault.balance(),
-    vault.policy(),
-    vault.dueSoon(),
-    vault.spare(),
-    vault.positions().catch(() => []),
-  ]);
+  // Every figure or none: a savings position that cannot be read is not an empty one. Treating it
+  // as empty would skip a recall the bills need, so the step stops, says so, and the next round retries.
+  let figures;
+  try {
+    figures = await Promise.all([vault.balance(), vault.policy(), vault.dueSoon(), vault.spare(), vault.positions()]);
+  } catch (e) {
+    const why = (e as Error).message.split("\n")[0].slice(0, 120);
+    if (!opts.prepareOnly) await notify(`Treasury check stopped: could not read the vault's cash or savings (${why}). Nothing moved; the next round tries again.`);
+    return [{ bill: 0, memo: "idle cash", action: "error", reason: `treasury not checked, could not read cash or savings: ${why}; nothing moved, retried next round` }];
+  }
+  const [balance, policy, dueSoon, spare, positions] = figures;
   const move = planTreasury({ balance, buffer: policy.cash_buffer, dueSoon, spare, positions }, opts.savings, opts.minMove ?? 1_000n * 10_000_000n);
   const line: RoundLine = { bill: 0, memo: "idle cash", action: move.kind, reason: move.kind === "none" ? move.why : `${fmt(move.amount)} ${move.kind === "invest" ? "to" : "from"} ${short(move.target)}` };
   try {
@@ -165,6 +179,11 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
         line.reason = gated.skip;
         return [line];
       }
+      if (gated.proof && opts.prepareOnly) {
+        line.action = "prepared";
+        line.reason += `, value at risk ${fmt(gated.proof.var)} proven; the agent's job proposes it`;
+        return [line];
+      }
       if (gated.proof) {
         const p = await vault.proposeInvest(move.target, move.amount, gated.proof);
         line.hash = p.hash;
@@ -179,6 +198,8 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
         line.action = "none";
         line.reason = "no risk policy on this vault, so spare cash stays put (the owners set one to allow investing)";
       }
+    } else if (move.kind === "recall" && opts.prepareOnly) {
+      line.reason += " (the agent's job brings it back)";
     } else if (move.kind === "recall") {
       line.hash = (await vault.recall(move.target, move.amount)).hash;
       await notify(`Brought ${fmt(move.amount)} back from savings for upcoming bills.\n${explorer(line.hash)}`);

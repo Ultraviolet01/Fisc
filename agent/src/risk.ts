@@ -49,12 +49,34 @@ const proverBin = fileURLToPath(new URL("../../prover/target/release/fisc-prove"
 
 export interface Proof { image_id: string; journal: string; journal_digest: string; var: string; seal: string; kind: string }
 
+// Proving and signing run in separate CI jobs (.github/workflows/agent.yml): the prover job
+// holds no secrets and writes each proof it makes to FISC_PROOFS_OUT; the agent's job,
+// which holds the key and has no prover toolchain, reads them from FISC_PROOFS. A proof
+// is found by the exact input it proves, so it is only ever used for that window and amount.
+const proverInput = (points: Point[], amount: bigint, limitBps: number, lag: number) =>
+  JSON.stringify({ points: points.map((p) => ({ ts: Number(p.ts), price: p.price.toString() })), amount: amount.toString(), limit_bps: limitBps, lag });
+const inputKey = (input: string) => createHash("sha256").update(input).digest("hex");
+function prepared(): Record<string, Proof> {
+  const f = process.env.FISC_PROOFS;
+  return f && existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {};
+}
+/** A proof the prover job already made for exactly this window and amount, if any. */
+export function preparedFor(points: Point[], amount: bigint, limitBps: number, lag: number): Proof | undefined {
+  return prepared()[inputKey(proverInput(points, amount, limitBps, lag))];
+}
+
 /** Runs fisc-prove (Groth16 needs x86_64 and Docker, or RISC Zero's groth16 component). */
 export function prove(points: Point[], amount: bigint, limitBps: number, lag: number, groth16 = true): Proof {
+  const text = proverInput(points, amount, limitBps, lag);
+  if (process.env.FISC_PROOFS) {
+    const p = prepared()[inputKey(text)];
+    if (!p) throw new Error("the prover job made no proof for this price window and amount");
+    return p;
+  }
   if (!existsSync(proverBin)) throw new Error("build the prover first: cd prover && cargo build --release");
   const dir = mkdtempSync(join(tmpdir(), "fisc-prove-"));
   const input = join(dir, "input.json"), out = join(dir, "proof.json");
-  writeFileSync(input, JSON.stringify({ points: points.map((p) => ({ ts: Number(p.ts), price: p.price.toString() })), amount: amount.toString(), limit_bps: limitBps, lag }));
+  writeFileSync(input, text);
   // The last Groth16 step runs in Docker (RISC Zero's risc0-groth16-prover image, x86_64).
   const PATH = [join(homedir(), ".risc0", "bin"), process.env.PATH].filter(Boolean).join(":");
   // Only what the prover needs: never the agent's key or any other secret in this process's environment.
@@ -63,10 +85,17 @@ export function prove(points: Point[], amount: bigint, limitBps: number, lag: nu
   for (const k of keep) if (process.env[k]) env[k] = process.env[k];
   for (const [k, v] of Object.entries(process.env)) if (k.startsWith("RISC0_") && k !== "RISC0_DEV_MODE") env[k] = v;
   execFileSync(proverBin, ["prove", input, out, ...(groth16 ? ["--groth16"] : [])], { stdio: "inherit", env });
-  return JSON.parse(readFileSync(out, "utf8"));
+  const proof: Proof = JSON.parse(readFileSync(out, "utf8"));
+  const keep2 = process.env.FISC_PROOFS_OUT;
+  if (keep2) {
+    const all = existsSync(keep2) ? JSON.parse(readFileSync(keep2, "utf8")) : {};
+    all[inputKey(text)] = proof;
+    writeFileSync(keep2, JSON.stringify(all));
+  }
+  return proof;
 }
 
-export const proverAvailable = () => existsSync(proverBin);
+export const proverAvailable = () => (process.env.FISC_PROOFS ? Object.keys(prepared()).length > 0 : existsSync(proverBin));
 
 /** The price window a recorder contract (contracts/risk-gate) holds on chain. */
 export async function readWindow(prices: string): Promise<Point[]> {

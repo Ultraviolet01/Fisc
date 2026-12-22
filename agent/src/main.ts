@@ -5,7 +5,7 @@
 import { BLEND_ADAPTER } from "./risk-config.ts";
 import { knownPayees, need } from "./config.ts";
 import { review, readInvoice } from "./invoice.ts";
-import { round } from "./round.ts";
+import { prepareProof, round } from "./round.ts";
 import { defaultReviewer } from "./review.ts";
 import { handle, replyText, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
@@ -52,6 +52,30 @@ switch (cmd) {
         alertsFor(id);
         // The payee directory is the main company's; other vaults rely on the vault's own payee list.
         console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault), minMove: minMove() }));
+      } catch (e) {
+        console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
+      }
+    }
+    break;
+  }
+  case "prepare-proofs": {
+    // The prover job (no secrets): for every vault the agent serves, run the treasury step's
+    // checks read-only and prove any investment it would propose. Proofs go to FISC_PROOFS_OUT.
+    const me = need("FISC_AGENT_ADDRESS");
+    const main = process.env.FISC_VAULT;
+    const { serve, skipped } = await vaultsToServe(me, main, await registeredVaults(), async (id) => {
+      const code = await codeHash(id);
+      if (!KNOWN_VAULT_CODE.has(code)) return { agent: "", expires: 0n, code };
+      const v = await Vault.connect(id);
+      return { agent: await v.agent(), expires: await v.agentExpires(), code };
+    });
+    for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
+    for (const id of serve.slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
+      try {
+        const vault = await Vault.connect(id);
+        const savings = id === main ? process.env.FISC_SAVINGS : await savingsFor(vault);
+        console.log(`== vault ${id}`);
+        console.table(await prepareProof(vault, { savings, minMove: minMove() }));
       } catch (e) {
         console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
       }

@@ -47,9 +47,30 @@ async function succeeded(hash: string): Promise<boolean> {
   }
   return false;
 }
-for (const c of show.capabilities as { what: string; vault: string; txs: Record<string, string> }[]) {
+/** An Ethereum Sepolia transaction that went through (receipt status 1), read from a public node. */
+async function evmSucceeded(hash: string): Promise<boolean> {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch("https://ethereum-sepolia-rpc.publicnode.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [hash] }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        if (j.result === null) return false;
+        if (j.result) return j.result.status === "0x1";
+      }
+    } catch {}
+    await new Promise((d) => setTimeout(d, 1500 * (i + 1)));
+  }
+  return false;
+}
+for (const c of show.capabilities as { what: string; vault: string; txs: Record<string, string>; evm_txs?: Record<string, string> }[]) {
   console.log(`\n  ${c.what}\n  vault ${c.vault}`);
   for (const [step, h] of Object.entries(c.txs)) check(await succeeded(h), `${step}: ${explorer(h)}`);
+  for (const [step, h] of Object.entries(c.evm_txs ?? {})) check(await evmSucceeded(h), `${step}: https://sepolia.etherscan.io/tx/${h}`);
   if ((c as any).note) console.log(`       ${(c as any).note}`);
 }
 
