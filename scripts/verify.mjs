@@ -47,7 +47,9 @@ const links = [...new Set([...readme.matchAll(/https:\/\/(stellar\.expert\/explo
 const rpc = { "sepolia.etherscan.io/tx": "https://ethereum-sepolia-rpc.publicnode.com", "sepolia.arbiscan.io/tx": "https://arbitrum-sepolia-rpc.publicnode.com", "base-sepolia.blockscout.com/tx": "https://base-sepolia-rpc.publicnode.com" };
 async function ok(link) {
   const [site, hash] = link.split(" ");
-  for (let i = 0; i < 4; i++) {
+  let empty = 0; // a load-balanced public node can briefly lack an old receipt: missing only if every try says so
+  const tries = site.startsWith("stellar") ? 4 : 12;
+  for (let i = 0; i < tries; i++) {
     try {
       if (site.startsWith("stellar")) {
         const r = await fetch(`https://horizon-testnet.stellar.org/transactions/${hash}`, { signal: AbortSignal.timeout(20_000) });
@@ -55,12 +57,12 @@ async function ok(link) {
         if (r.ok) return (await r.json()).successful === true;
       } else {
         const r = await fetch(rpc[site], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [hash] }), signal: AbortSignal.timeout(20_000) });
-        if (r.ok) { const j = await r.json(); if (j.result) return j.result.status === "0x1"; if (j.result === null) return false; }
+        if (r.ok) { const j = await r.json(); if (j.result) return j.result.status === "0x1"; if (j.result === null) empty++; }
       }
     } catch {}
-    await new Promise((d) => setTimeout(d, 1500 * (i + 1)));
+    await new Promise((d) => setTimeout(d, site.startsWith("stellar") ? 1500 * (i + 1) : 1000));
   }
-  return null;
+  return empty === tries ? false : null;
 }
 const bad = [], unknown = [];
 for (let i = 0; i < links.length; i += 8) {
