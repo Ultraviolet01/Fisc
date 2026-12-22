@@ -11,6 +11,10 @@ on:
       amount:
         description: amount in stroops (7 decimals)
         default: "1000000000"
+# Read-only: the token these jobs get (also handed to RISC Zero's installer) can change nothing.
+permissions:
+  contents: read
+
 jobs:
   prove:
     runs-on: ubuntu-latest
@@ -30,6 +34,10 @@ jobs:
             ~/.risc0
           key: fisc-prover-${{ hashFiles('prover/Cargo.lock', 'prover/guest.bin', 'prover/core/**', 'prover/host/**') }}
       - if: steps.prover-cache.outputs.cache-hit != 'true'
+        env:
+          # rzup asks GitHub's API for RISC Zero's releases: with the job's read-only token, the shared runner IP's
+          # anonymous rate limit does not apply.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # RISC Zero's installer, run only if it is the script reviewed (same check as agent.yml).
           curl -sSfL https://risczero.com/install -o rzup-install.sh

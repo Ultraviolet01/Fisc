@@ -52,6 +52,10 @@ jobs:
       - if: steps.prover-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 40
+        env:
+          # rzup asks GitHub's API for RISC Zero's releases: with the job's read-only token, the shared runner IP's
+          # anonymous rate limit does not apply.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # RISC Zero's installer, run only if it is the script reviewed (sha256 below).
           curl -sSfL https://risczero.com/install -o rzup-install.sh

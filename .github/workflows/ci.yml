@@ -4,6 +4,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+# Read-only: the token these jobs get (also handed to RISC Zero's installer) can change nothing.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -33,7 +37,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: prover
-      - run: |
+      - env:
+          # rzup asks GitHub's API for RISC Zero's releases: with the job's read-only token, the shared runner IP's
+          # anonymous rate limit does not apply.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
           # RISC Zero's installer, run only if it is the script reviewed (same check as agent.yml).
           curl -sSfL https://risczero.com/install -o rzup-install.sh
           echo "e0a0c1ab3a86ce33efc566a0c9a24ac5eba688769d124d3a510337853b051a3c  rzup-install.sh" | sha256sum -c -
