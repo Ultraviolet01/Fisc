@@ -4,8 +4,6 @@
 
 ![The owners' dashboard, showing the live demo company on Stellar testnet](docs/images/dashboard.png)
 
-**[Watch the demo (2:55, narrated)](docs/fisc-demo.mp4)**: recorded live on Stellar testnet. A founder onboards a new company in the browser; the scheduled agent finds it and holds a lookalike "new bank details" bill; the owner approves the real bill and blocks the scam; a stolen agent key is refused; then the zero-knowledge proof, Circle CCTP and the checks anyone can run.
-
 Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows.
 
 Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) (November 2026, MIT); about 40% of the dashboard's lines match it. **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic. Under 5% of the contract and agent code matches Keel, all of it boilerplate.
@@ -15,7 +13,6 @@ Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). **What existed bef
 | | Where to look |
 |---|---|
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
-| **What is new** | An AI agent whose investing is gated by a **zero-knowledge proof checked on chain**. RISC Zero proves the move keeps value at risk inside the owners' limit, over Reflector prices the vault recorded itself. The Soroban vault verifies the proof, uses each proof once, and still waits for the owners. The proof's guest refuses uneven price windows, and a real proof was checked against the live verifier. |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
 | **Code quality** | 203 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
