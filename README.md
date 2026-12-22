@@ -6,7 +6,7 @@
 
 Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows.
 
-Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) (November 2026, MIT); about 40% of the dashboard's lines match it. **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic. Under 5% of the contract and agent code matches Keel, all of it boilerplate.
+Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) ; **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic.
 
 ## For judges: the two-minute version
 
