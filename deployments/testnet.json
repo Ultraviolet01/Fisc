@@ -2,7 +2,7 @@
   "network": "testnet",
   "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
   "vault_wasm_hash": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
-  "new_vault_wasm_hash": "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
+  "new_vault_wasm_hash": "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae",
   "wasm_note": "vault_wasm_hash: the code the live vault above runs, read from the chain. new_vault_wasm_hash: the uploaded code new vaults are created from. A deployed vault keeps its code.",
   "start_ledger": 6366935,
   "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
@@ -88,5 +88,13 @@
     "propose": "f917fc91ef25403716a52e2ad8c4af7ef4723aef757193f71d053528029fbfb8",
     "reject": "929a16cb537caf69ac9733d888fe61bd1c1da4897e5d826ecb8ce6d871f45d79",
     "second_proposal": "Error(Contract, #4)"
-  }
+  },
+  "known_vault_wasm": [
+    "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
+    "061d36ddacaf36484aad1ff1fa2672cf7e76e9a5a7ea1a20b3272f37e9c9f8b1",
+    "4bb417aab5a453779e17b49a0edf84f53577d5948aff556231f02960874b54fe",
+    "f0255857e51e24a8eea5f5a721e865a281d9ecd86a8bbdd5b1bf6cb149d0573f",
+    "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
+    "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae"
+  ]
 }

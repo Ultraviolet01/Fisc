@@ -57,7 +57,11 @@ export function prove(points: Point[], amount: bigint, limitBps: number, lag: nu
   writeFileSync(input, JSON.stringify({ points: points.map((p) => ({ ts: Number(p.ts), price: p.price.toString() })), amount: amount.toString(), limit_bps: limitBps, lag }));
   // The last Groth16 step runs in Docker (RISC Zero's risc0-groth16-prover image, x86_64).
   const PATH = [join(homedir(), ".risc0", "bin"), process.env.PATH].filter(Boolean).join(":");
-  const env = { ...process.env, PATH, RISC0_DEV_MODE: "0" };
+  // Only what the prover needs: never the agent's key or any other secret in this process's environment.
+  const keep = ["HOME", "TMPDIR", "DOCKER_HOST", "RUST_LOG"];
+  const env: NodeJS.ProcessEnv = { PATH, RISC0_DEV_MODE: "0" };
+  for (const k of keep) if (process.env[k]) env[k] = process.env[k];
+  for (const [k, v] of Object.entries(process.env)) if (k.startsWith("RISC0_") && k !== "RISC0_DEV_MODE") env[k] = v;
   execFileSync(proverBin, ["prove", input, out, ...(groth16 ? ["--groth16"] : [])], { stdio: "inherit", env });
   return JSON.parse(readFileSync(out, "utf8"));
 }
@@ -78,7 +82,11 @@ export async function recordPrices(prices: string, signer: import("@stellar/stel
   const { TESTNET } = await import("./vault.ts");
   const s = contract.basicNodeSigner(signer, TESTNET.networkPassphrase);
   const c = (await contract.Client.from({ contractId: prices, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, publicKey: signer.publicKey(), signTransaction: s.signTransaction })) as any;
-  const sent = await (await c.record()).signAndSend();
+  const tx = await c.record();
+  // record() needs no one's authority: sign nothing the recorder might ask for besides.
+  const { guardAuth } = await import("./authguard.ts");
+  guardAuth(tx.simulationData.result.auth, prices, ["record"]);
+  const sent = await tx.signAndSend();
   return sent.sendTransactionResponse?.hash ?? "";
 }
 

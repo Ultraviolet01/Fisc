@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmt, hookSecret, sha256hex } from "./index.ts";
+import { fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
 
 test("amounts and the derived webhook secret", async () => {
   assert.equal(fmt(24_000_000n), "2.4");
@@ -71,4 +71,11 @@ test("a used link cannot be replayed by another member of the same group", () =>
   assert.match(linkRefusal({ ...base, chat: "-200", from: "42" })!, /another chat/);
   assert.equal(linkRefusal({ ...base, code: "NEW", from: "43" }), null); // a fresh code the owners signed
   assert.equal(linkRefusal({ used: null, code: "H", linkedChat: null, chat: "1", who: null, from: "1" }), null);
+});
+
+test("secrets compare whole, and a missing or shorter one never matches", () => {
+  assert.equal(sameSecret("abc123", "abc123"), true);
+  assert.equal(sameSecret("abc124", "abc123"), false);
+  assert.equal(sameSecret("abc12", "abc123"), false);
+  assert.equal(sameSecret(null, "abc123"), false);
 });

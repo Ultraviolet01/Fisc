@@ -83,10 +83,11 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests:** 65 contract tests (vault 37, council 8, risk gate 10, Blend adapter 4, alert link 2, profile 4), 56 agent, 24 dashboard, 6 Worker, and 7 for the proof's maths.
+- **Tests:** 66 contract tests (vault 38, council 8, risk gate 10, Blend adapter 4, alert link 2, profile 4), 61 agent, 24 dashboard, 7 Worker, and 7 for the proof's maths.
 - **CI on every push:** runs all of these, builds the real prover, checks its image ID against the one the vaults trust, and proves a real price window.
 - **Live negative tests:** a stolen agent key is refused on every attempt. A forged, reused, mismatched or over-limit proof is refused, each with one exact expected error.
 - **Five strict source reviews**, all findings fixed or answered: [docs/REVIEWS.md](docs/REVIEWS.md).
+- **An internal security review** (22 Dec 2026, not independent): one high-severity finding, fixed. The 15-minute agent could have been made to sign into attacker code registered as a vault; it now refuses any signature beyond the one vault call it means to make, and serves only known vault code. Report: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 
 Passing tests and CI shows the code does what the tests check. It does not show the tests cover everything. Before real money: an external audit of the vault, council and risk-gate contracts, and of the RISC Zero guest.
 
@@ -107,6 +108,7 @@ To deploy your own copy and run every step yourself (testnet, no keys of your ow
 ## More
 
 - [docs/DETAILS.md](docs/DETAILS.md): architecture, every rule, every live run with its transactions, the dashboard, the full run guide, layout.
+- [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md): the internal security review, its findings and their status.
 - [docs/REVIEWS.md](docs/REVIEWS.md): the five reviews, each finding's verdict and fix, and which code each live vault runs.
 - [deployments/](deployments): every address and deploy transaction.
 

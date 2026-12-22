@@ -785,6 +785,12 @@ impl Fisc {
         if amount <= 0 {
             panic_with_error!(&env, Error::BadAmount);
         }
+        // Only a destination the owners allowed at some point (allowed now, or since
+        // forbidden, so money can always come home): the vault never calls a contract
+        // the owners never named.
+        if !targets(&env).contains_key(target.clone()) {
+            panic_with_error!(&env, Error::TargetNotAllowed);
+        }
         let me = env.current_contract_address();
         let before = balance(&env);
         YieldClient::new(&env, &target).withdraw(&me, &amount);

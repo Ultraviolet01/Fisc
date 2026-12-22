@@ -1,5 +1,6 @@
 // A thin client for the Fisc vault on Stellar, signed with one key.
 
+import { guardAuth } from "./authguard.ts";
 import { Keypair, contract, rpc } from "@stellar/stellar-sdk";
 import type { AssembledTransaction } from "@stellar/stellar-sdk/contract";
 import { multiAuthorizer } from "./multisig.ts";
@@ -133,6 +134,17 @@ export function checkCode(v: number | { tag: string }): number {
   return order.indexOf(v.tag);
 }
 
+/** The hash of the code a contract runs, read from its instance on chain. */
+export async function codeHash(contractId: string): Promise<string> {
+  const { xdr, Address } = await import("@stellar/stellar-sdk");
+  const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(contractId).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent }));
+  const [e] = (await new rpc.Server(TESTNET.rpcUrl).getLedgerEntries(key)).entries;
+  if (!e) throw new Error("no such contract");
+  const exe = (e.val as any).contractData.val.instance.executable;
+  if (!/Wasm/i.test(String(exe.type ?? exe.switch?.().name))) throw new Error("not a Wasm contract");
+  return exe.wasmHash.toXDR("hex");
+}
+
 export class Vault {
   private constructor(
     readonly id: string,
@@ -196,6 +208,8 @@ export class Vault {
       // checking every signature against the account's signers.
       await tx.simulate();
     }
+    // Sign only what this vault call itself needs: see authguard.ts.
+    guardAuth(tx.simulationData.result.auth, this.id);
     const sent = await tx.signAndSend();
     const hash = sent.sendTransactionResponse?.hash ?? sent.getTransactionResponse?.txHash ?? "";
     return { hash, result: sent.result };

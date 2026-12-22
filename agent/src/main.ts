@@ -9,10 +9,10 @@ import { round } from "./round.ts";
 import { defaultReviewer } from "./review.ts";
 import { handle, replyText, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
-import { TESTNET, Vault, explorer, refusal } from "./vault.ts";
+import { TESTNET, Vault, codeHash, explorer, refusal } from "./vault.ts";
 import { Keypair } from "@stellar/stellar-sdk";
 import { alertsFor } from "./telegram.ts";
-import { profileId, registeredVaults, vaultsToServe } from "./registry.ts";
+import { KNOWN_VAULT_CODE, profileId, registeredVaults, vaultsToServe } from "./registry.ts";
 
 const [cmd, arg, ...rest] = process.argv.slice(2);
 
@@ -38,8 +38,10 @@ switch (cmd) {
     const me = Keypair.fromSecret(secret).publicKey();
     const main = process.env.FISC_VAULT;
     const { serve, skipped } = await vaultsToServe(me, main, await registeredVaults(), async (id) => {
+      const code = await codeHash(id);
+      if (!KNOWN_VAULT_CODE.has(code)) return { agent: "", expires: 0n, code }; // never call unknown code, not even to read it
       const v = await Vault.connect(id);
-      return { agent: await v.agent(), expires: await v.agentExpires() };
+      return { agent: await v.agent(), expires: await v.agentExpires(), code };
     });
     for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
     await dailyKeepAlive(secret, serve, main).catch((e) => console.log(`keep-alive failed: ${(e as Error).message.split("\n")[0]}`));
@@ -183,6 +185,8 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
     // The price recorder and the proof verifier its risk policy names.
     const risk = await v.risk();
     if (risk) keys.push(instanceKey(risk.prices), instanceKey(risk.verifier));
+    // Where its savings sit: the target contract and the vault's record there (the Blend adapter's Shares).
+    for (const p of await v.positions()) keys.push(instanceKey(p.target), dataKey(p.target, enumKey("Shares", new Address(id).toScVal())));
     if (d.alert_link) keys.push(dataKey(d.alert_link, enumKey("Link", new Address(id).toScVal())));
   }
   const profile = profileId();

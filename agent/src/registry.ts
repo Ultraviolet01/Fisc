@@ -34,11 +34,16 @@ export async function registeredVaults(profile = profileId()): Promise<string[]>
  * vault whose agent is this key and whose key has not expired. Others are skipped:
  * the vault itself would refuse the key anyway.
  */
+/** Every vault build Fisc ever offered for new vaults (deployments/testnet.json, known_vault_wasm). */
+export const KNOWN_VAULT_CODE: Set<string> = new Set(
+  (JSON.parse(readFileSync(new URL("../../deployments/testnet.json", import.meta.url), "utf8")).known_vault_wasm as string[]) ?? [],
+);
+
 export async function vaultsToServe(
   me: string,
   main: string | undefined,
   registered: string[],
-  read: (id: string) => Promise<{ agent: string; expires: bigint }>,
+  read: (id: string) => Promise<{ agent: string; expires: bigint; code?: string }>,
   now = BigInt(Math.floor(Date.now() / 1000)),
 ): Promise<{ serve: string[]; skipped: { id: string; why: string }[] }> {
   const ids = [...new Set([...(main ? [main] : []), ...registered])];
@@ -47,7 +52,10 @@ export async function vaultsToServe(
   for (const id of ids) {
     try {
       const v = await read(id);
-      if (v.agent !== me) skipped.push({ id, why: "another agent key" });
+      // Anyone can register a contract that names this key as its agent. Serve only
+      // contracts running Fisc vault code, so the agent never signs into code it does not know.
+      if (v.code !== undefined && !KNOWN_VAULT_CODE.has(v.code)) skipped.push({ id, why: `unknown code ${v.code.slice(0, 8)}…, not a Fisc vault` });
+      else if (v.agent !== me) skipped.push({ id, why: "another agent key" });
       else if (v.expires <= now) skipped.push({ id, why: "agent key expired" });
       else serve.push(id);
     } catch (e) {

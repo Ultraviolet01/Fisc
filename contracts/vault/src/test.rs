@@ -629,3 +629,18 @@ fn an_expired_investment_proposal_stops_waiting() {
     crate::testutils::gate(&s.env, &s.vault);
     s.vault.propose_invest(&sv.address, &500, &0, &crate::testutils::proof(&s.env, &s.vault, 500, 0));
 }
+
+#[test]
+fn recall_only_calls_a_destination_the_owners_named() {
+    let s = setup();
+    let sv = savings(&s, 1_000);
+    // Never allowed: refused before the vault calls it.
+    assert_eq!(err(s.vault.try_recall(&s.agent, &sv.address, &1)), Error::TargetNotAllowed);
+    // Allowed, invested, then forbidden: the money can still come home.
+    s.vault.set_target(&sv.address, &true);
+    let id = s.vault.propose_invest(&sv.address, &1_000, &0, &crate::testutils::proof(&s.env, &s.vault, 1_000, 0));
+    s.vault.approve_invest(&id);
+    s.vault.set_target(&sv.address, &false);
+    s.vault.recall(&s.agent, &sv.address, &1_000);
+    assert_eq!(s.vault.balance(), 10_000);
+}

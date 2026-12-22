@@ -6,7 +6,9 @@
 // Secrets (set in Cloudflare, never in the repo): TELEGRAM_BOT_TOKEN, GUARDIAN_SECRET.
 // KV binding FISC: chat:<chat> -> vault, vault:<vault> -> chat, link:<vault> -> used code hash.
 // Vars: FISC_VAULT (the main vault), ALERT_LINK, PROFILE (names and the vault register), LENDING_VAULT, RPC_URL.
-// Visit GET /setup once to point the bot at this Worker.
+// To point the bot at this Worker (already done; only needed for a new bot token), visit
+// GET /setup?key=<key>, where key = the first 48 hex characters of
+// sha256("fisc-webhook:" + TELEGRAM_BOT_TOKEN). Without the key /setup is refused.
 
 import { Keypair, contract } from "@stellar/stellar-sdk";
 import { COMMANDS, helpLine, parseCommand } from "../../agent/src/commands.ts";
@@ -43,6 +45,14 @@ export async function sha256hex(s: string): Promise<string> {
   return Array.from(d, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 /** Telegram's webhook secret and the agent's /alert key, both derived from the bot token. */
+/** Compare two secrets without stopping at the first differing character. */
+export function sameSecret(a: string | null, b: string): boolean {
+  if (a === null || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
 export const hookSecret = async (token: string) => (await sha256hex(`fisc-webhook:${token}`)).slice(0, 48);
 
 async function tg(env: Env, method: string, body: unknown) {
@@ -295,14 +305,14 @@ export default {
     const url = new URL(req.url);
     const secret = await hookSecret(env.TELEGRAM_BOT_TOKEN);
     if (req.method === "POST" && url.pathname === "/tg") {
-      if (req.headers.get("x-telegram-bot-api-secret-token") !== secret) return new Response("forbidden", { status: 403 });
+      if (!sameSecret(req.headers.get("x-telegram-bot-api-secret-token"), secret)) return new Response("forbidden", { status: 403 });
       const u = await req.json();
       ctx.waitUntil(onUpdate(env, u).catch((e) => console.error(e)));
       return new Response("ok");
     }
     if (req.method === "POST" && url.pathname === "/alert") {
       // From the agent's run: the same derived key, so no extra secret is needed.
-      if (req.headers.get("x-fisc-auth") !== secret) return new Response("forbidden", { status: 403 });
+      if (!sameSecret(req.headers.get("x-fisc-auth"), secret)) return new Response("forbidden", { status: 403 });
       const { text, buttons, vault } = (await req.json()) as { text: string; buttons?: Button[]; vault?: string };
       // Each vault's alerts go to the chat its owners linked.
       const chat = await vaultChat(env, vault);
@@ -311,6 +321,8 @@ export default {
       return new Response("sent");
     }
     if (url.pathname === "/setup") {
+      // Only whoever holds the bot token can re-register the webhook: /setup?key=<the derived secret>.
+      if (!sameSecret(url.searchParams.get("key"), secret)) return new Response("forbidden", { status: 403 });
       await tg(env, "setWebhook", { url: `${url.origin}/tg`, secret_token: secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: false });
       await tg(env, "setMyCommands", { commands: COMMANDS.map(([command, description]) => ({ command, description })) });
       return new Response(`Telegram now sends @${((await tg(env, "getMe", {})) as { username: string }).username}'s messages to ${url.origin}/tg`);
