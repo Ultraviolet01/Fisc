@@ -23,5 +23,13 @@
     "gate_create": "f8bcf06428176af2248c52b753b05d4cfcc88b530f1effcee80e2c424f810008",
     "record": "90b675a0ae3aae477970cbeb54029710360eae7b8b9b9648b23fb702e77babdc",
     "set_risk": "4d5c8fa7a70fe5a12dac71d76ba1be1be66bf82cc13dfe0edee90a0088c99e8e"
+  },
+  "proof_check": {
+    "what": "a real Groth16 proof from the new guest (prove-demo run 50990960748, over this gate's window), simulated against the verifier on 22 Dec 2026",
+    "accepted": "the proof with image 1105add3\u20262630",
+    "refused": {
+      "the same seal claiming the old image be9b76be\u2026": "Error(Contract, #0)",
+      "the same seal with another journal": "Error(Contract, #0)"
+    }
   }
 }
