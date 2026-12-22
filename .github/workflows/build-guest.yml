@@ -25,6 +25,8 @@ jobs:
           bash rzup-install.sh
           export PATH="$HOME/.risc0/bin:$PATH"
           rzup install cargo-risczero 3.2.0
+          rzup install rust
+          set -o pipefail
           cd prover && cargo risczero build --manifest-path guest/Cargo.toml 2>&1 | tee build.txt
       - id: out
         run: |
