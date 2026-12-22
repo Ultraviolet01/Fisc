@@ -119,3 +119,7 @@ To deploy your own copy and run every step yourself (testnet, no keys of your ow
 | `prover/` | The RISC Zero guest (value at risk) and its prover |
 | `worker/` | The Telegram guardian (Cloudflare Worker) |
 | `web/` | The owners' dashboard |
+
+## License
+
+MIT. See [LICENSE](LICENSE).

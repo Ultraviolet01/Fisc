@@ -5,5 +5,6 @@
   "scripts": {
     "verify": "node scripts/verify.mjs",
     "tour": "cd agent && npm ci --silent --no-audit --no-fund && npm run -s tour"
-  }
+  },
+  "license": "MIT"
 }
