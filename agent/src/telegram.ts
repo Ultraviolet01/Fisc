@@ -49,7 +49,8 @@ export function alertsFor(vault: string | undefined) {
 export async function notify(text: string, buttons: Button[] = []): Promise<void> {
   console.log(`[alert] ${text}`);
   // With the Worker, it knows the linked chat: hand it the alert.
-  const url = process.env.FISC_ALERT_URL, token = process.env.TELEGRAM_BOT_TOKEN;
+  // Trimmed: a token pasted into a secret store with a trailing newline would derive another key.
+  const url = process.env.FISC_ALERT_URL, token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (url && token) {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-fisc-auth": await alertKey(token) }, body: JSON.stringify({ text, buttons, vault: alertVault }) });
     if (!r.ok) console.log(`[alert] the Telegram worker answered ${r.status}: ${await r.text()}`);
