@@ -62,7 +62,7 @@ Each one-off demo ran on its own fresh vault, so one demo's state could not hide
 
 | Key | Can | Cannot |
 |---|---|---|
-| **Agent** | Pay a listed bill by its number, when due, to an approved payee, inside the per-payment cap, the 24-hour budget and the cash buffer. Propose to the owners. Propose an investment, only with a valid, unused proof over fresh prices. Recall savings. | Choose a payee or an amount, pay twice, change a rule, approve anything, withdraw. Its key also expires after 90 days. |
+| **Agent** | Pay a listed bill by its number, when due, to an approved payee, inside the per-payment cap, the 24-hour budget and the cash buffer. Propose to the owners. Propose an investment, only with a valid, unused proof over fresh prices. Recall savings from a destination the owners allowed. | Choose a payee or an amount, pay twice, change a rule, approve anything, withdraw. Its key also expires after 90 days. The agent software also refuses to sign anything beyond the one vault call it means to make, and serves only contracts running known Fisc vault code. |
 | **Guardian** (Telegram) | Pause, block a payee, reject a proposal. | Anything that loosens a rule. |
 | **Owners** (council, 2 of 3) | Everything: list bills, approve payees and proposals, set limits, approve investments. | Pay a blocked payee, or approve an investment on prices over 2 hours old. |
 
@@ -75,7 +75,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 | Bills: pay, defer, check, Claude review, propose, Telegram alerts | **The live system.** The scheduled agent, every 15 minutes, on every registered vault. |
 | Savings: record prices, prove, propose; then the owner approves | **The live system.** Same agent, same run: proving is a step of the normal round ([`round.ts`](agent/src/round.ts)), not a separate tool. On GitHub the round builds the RISC Zero prover once (cached) and runs the final Groth16 step in Docker. The owner approves from the dashboard's Approvals page or with the council; the guardian can reject from Telegram. `demo-proof-invest` and its proving workflow exist only to show the attacks being refused. |
 | Storage renewal (keeps every vault's data from expiring) | **The live system**, once a day in the same run. |
-| Telegram guardian | **Live.** A Cloudflare Worker answers commands at once. |
+| Telegram guardian | **Live.** A Cloudflare Worker answers commands at once. Only the person who linked a chat can command it; its webhook, alert and setup routes each need a secret derived from the bot token. |
 | Cross-chain USDC (Circle CCTP) with Ethereum, Arbitrum and Base Sepolia | **Run on its own**, both directions, with `npm run cctp`. The agent does not start transfers. |
 | Council handover, multisig to council, invoice reader, CSV import, stolen-key attack suite | **Run on their own** on testnet ([details](docs/DETAILS.md)). |
 
@@ -87,13 +87,17 @@ Fisc has **not had a security audit**. What exists:
 - **CI on every push:** runs all of these, builds the real prover, checks its image ID against the one the vaults trust, and proves a real price window.
 - **Live negative tests:** a stolen agent key is refused on every attempt. A forged, reused, mismatched or over-limit proof is refused, each with one exact expected error.
 - **Five strict source reviews**, all findings fixed or answered: [docs/REVIEWS.md](docs/REVIEWS.md).
-- **An internal security review** (22 Dec 2026, not independent): one high-severity finding, fixed. The 15-minute agent could have been made to sign into attacker code registered as a vault; it now refuses any signature beyond the one vault call it means to make, and serves only known vault code. Report: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+- **An internal security review** (22 Dec 2026, not independent). Report: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
+  - **High, fixed:** the 15-minute agent could have been made to sign into attacker code registered as a vault. It now refuses any signature beyond the one vault call it means to make, and serves only known vault code.
+  - **Low, fixed:** `recall` limited to allowed destinations (new vault code); keep-alive renews savings positions; the Worker's setup route needs a key and secrets compare in full (deployed); CI actions pinned to exact commits, and the prover runs without secrets in its environment.
+  - **Still open:** the prover's toolchain is installed in the same CI job as the agent's key. Next step: prove in a job with no secrets.
 
 Passing tests and CI shows the code does what the tests check. It does not show the tests cover everything. Before real money: an external audit of the vault, council and risk-gate contracts, and of the RISC Zero guest.
 
 **Known limits:**
 - If the owners approve a fraudster's account and list their bill, the agent can pay it inside the caps.
 - Soroban contracts are not upgraded by changing the source, so each live vault keeps the code it was deployed with ([which vault runs which code](docs/REVIEWS.md#which-code-each-live-vault-runs)).
+- A proof is not tied to one vault: another vault with the same settings could use the same proof once.
 - Mainnet is not done.
 
 ## Look around
