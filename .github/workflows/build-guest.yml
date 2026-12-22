@@ -1,0 +1,39 @@
+# Builds the zkVM guest (prover/guest) in RISC Zero's Docker builder, so the bytes, and the
+# image ID the vaults trust, are the same on every machine. Run by hand after changing the
+# guest or prover/core. It prints the image ID and puts the program in a draft release
+# (guest-<run>), from which it is copied to prover/guest.bin; the draft is then deleted.
+name: build guest
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - run: |
+          # RISC Zero's installer, run only if it is the script reviewed (same check as agent.yml).
+          curl -sSfL https://risczero.com/install -o rzup-install.sh
+          echo "e0a0c1ab3a86ce33efc566a0c9a24ac5eba688769d124d3a510337853b051a3c  rzup-install.sh" | sha256sum -c -
+          bash rzup-install.sh
+          export PATH="$HOME/.risc0/bin:$PATH"
+          rzup install cargo-risczero 3.2.0
+          cd prover && cargo risczero build --manifest-path guest/Cargo.toml | tee build.txt
+      - id: out
+        run: |
+          elf=$(find prover/guest/target -path '*docker*' -name 'fisc-risk-guest.bin' | head -1)
+          test -n "$elf"
+          cp "$elf" guest.bin
+          echo "sha256 $(sha256sum guest.bin)"
+          grep -i "image" prover/build.txt || true
+          echo "::notice title=guest::$(grep -io 'imageid: *[0-9a-f]\{64\}' prover/build.txt | head -1) sha256 $(sha256sum guest.bin | cut -c1-64)"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "guest-${{ github.run_id }}" guest.bin --draft --title "guest build ${{ github.run_id }}" --notes "Built by build-guest.yml from ${{ github.sha }}. Copied to prover/guest.bin, then deleted." --repo "${{ github.repository }}"

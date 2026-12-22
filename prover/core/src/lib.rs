@@ -50,14 +50,14 @@ pub enum RiskError {
     BadPrice,
     BadAmount,
     OverLimit { var: i128, limit: i128 },
+    /// The window is not one period per point: a missing, repeated or out-of-order price at this index.
+    UnevenWindow { at: usize },
 }
 
 /// Where a price window stops being evenly spaced: `lag` counts points, so a
 /// `lag`-step return only spans `lag` periods if every point is one period after
 /// the last. `Err(i)` names the first point that breaks that (a gap, a repeat or
-/// an out-of-order timestamp). Checked by the prover before it proves; the zkVM
-/// guest the vaults trust predates it, so on chain the price recorder keeps its
-/// window evenly spaced (contracts/risk-gate) for vaults deployed from now on.
+/// an out-of-order timestamp). Part of `check`, so it runs inside the zkVM guest.
 pub fn evenly_spaced(points: &[Point]) -> Result<(), usize> {
     if points.len() < 2 {
         return Ok(());
@@ -110,6 +110,9 @@ pub fn journal(window: &[u8; 32], amount: i128, limit_bps: u32, lag: u32, var: i
 
 /// The whole check: fails unless the VaR is within the limit.
 pub fn check(input: &Input) -> Result<([u8; JOURNAL_LEN], i128), RiskError> {
+    // `lag` counts points as periods, so the proof only means what it says over an
+    // evenly spaced window. This runs inside the zkVM: no proof exists for an uneven one.
+    evenly_spaced(&input.points).map_err(|at| RiskError::UnevenWindow { at })?;
     let var = value_at_risk(&input.points, input.amount, input.lag)?;
     let limit = input.amount * input.limit_bps as i128 / 10_000;
     if var > limit {
@@ -198,5 +201,32 @@ mod tests {
         assert_eq!(evenly_spaced(&at(&[300, 0, 300])), Err(1)); // going backwards from the start
         assert_eq!(evenly_spaced(&at(&[5, 5])), Err(1));
         assert_eq!(evenly_spaced(&at(&[7])), Ok(()));
+    }
+
+    #[test]
+    fn no_proof_over_an_uneven_window() {
+        let base = series(|_| 100_000_000_000_000);
+        let ok = Input { points: base.clone(), amount: 1_000_0000000, limit_bps: 500, lag: 12 };
+        assert!(check(&ok).is_ok());
+        let with = |p: Vec<Point>| check(&Input { points: p, amount: 1_000_0000000, limit_bps: 500, lag: 12 });
+        // A missing period: 47 points, one 10-minute step.
+        let mut missing = base.clone();
+        missing.remove(20);
+        assert_eq!(with(missing).unwrap_err(), RiskError::UnevenWindow { at: 20 });
+        // A repeated timestamp.
+        let mut repeated = base.clone();
+        repeated[30].ts = repeated[29].ts;
+        assert_eq!(with(repeated).unwrap_err(), RiskError::UnevenWindow { at: 30 });
+        // Out of order.
+        let mut swapped = base.clone();
+        swapped.swap(10, 11);
+        assert_eq!(with(swapped).unwrap_err(), RiskError::UnevenWindow { at: 10 });
+        // Irregular but increasing.
+        let mut irregular = base.clone();
+        irregular[40].ts += 7;
+        assert_eq!(with(irregular).unwrap_err(), RiskError::UnevenWindow { at: 40 });
+        // Evenly spaced at another period is fine: the period is the price feed's.
+        let hourly: Vec<Point> = base.iter().enumerate().map(|(i, p)| Point { ts: 1_000 + i as u64 * 3_600, price: p.price }).collect();
+        assert!(with(hourly).is_ok());
     }
 }
