@@ -83,7 +83,12 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests:** 68 contract tests (vault 38, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 70 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 9 for the proof's maths.
+- **Tests:** 69 contract tests (vault 39, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 83 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 12 for the proof's maths.
+- **Fuzz and mutation tests** (seeded, so any failure replays):
+  - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
+  - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.
+  - *Proof:* the Rust code the zkVM guest runs gives the agent's answers on 400 generated windows (value at risk, spacing, window hash). 20,000 damaged windows (a gap, a repeat, a swap, a shifted time) never pass the guest's check, and any change to a proof's input changes its journal.
+  - *Mutation:* thousands of one-field changes to the real CCTP receipts (token, amount, depositor, recipient, nonce, sender, domain, issuer, duplicated or missing events), and to a prepared proof's input. None is accepted as the original. This found one weakness, now fixed: the decoder read an address without checking the 12 zero bytes in front of it.
 - **CI on every push:** runs all of these, builds the real prover, checks its image ID against the one the vaults trust, and proves a real price window.
 - **Live negative tests:** a stolen agent key is refused on every attempt. A forged, reused, mismatched or over-limit proof is refused, each with one exact expected error.
 - **Five strict source reviews**, all findings fixed or answered: [docs/REVIEWS.md](docs/REVIEWS.md).

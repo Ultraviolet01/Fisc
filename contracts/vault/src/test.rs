@@ -644,3 +644,94 @@ fn recall_only_calls_a_destination_the_owners_named() {
     s.vault.recall(&s.agent, &sv.address, &1_000);
     assert_eq!(s.vault.balance(), 10_000);
 }
+
+// ------------------------------------------------------------ randomised sequences
+
+/// xorshift64*: a fixed seed, so a failing sequence replays exactly.
+struct Rng(u64);
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545F4914F6CDD1D) % n
+    }
+}
+
+/// Random sequences of bills (approved, new and blocked payees; one-off and repeating),
+/// agent payments, time jumps, owner withdrawals, deposits and guardian pauses. After
+/// every step: an agent payment that went through kept every limit (per payment, the
+/// rolling 24 hours, the cash buffer, an approved payee, not paused, paid once), and a
+/// refused one moved nothing. 300 sequences of 40 steps.
+#[test]
+fn fuzz_no_sequence_of_calls_lets_the_agent_break_a_limit() {
+    let mut r = Rng(0x5641_554C_5446_5A5A);
+    let (mut paid, mut refused) = (0u32, 0u32);
+    for seq in 0..300 {
+        let s = setup();
+        let sac = s.usdc.address.clone();
+        let stranger = Address::generate(&s.env);
+        let blocked = Address::generate(&s.env);
+        s.vault.set_payee(&blocked, &PayeeStatus::Blocked);
+        let payees = [s.vendor.clone(), stranger.clone(), blocked.clone()];
+        let mut bills: std::vec::Vec<(u32, usize, i128, bool)> = std::vec::Vec::new(); // id, payee, amount, one-off
+        let mut paid_once: std::vec::Vec<u32> = std::vec::Vec::new();
+        let mut spends: std::vec::Vec<(u64, i128)> = std::vec::Vec::new();
+        let mut paused = false;
+        for step in 0..40 {
+            let now = s.env.ledger().timestamp();
+            let at = || std::format!("sequence {seq}, step {step}");
+            match r.below(10) {
+                0 | 1 => {
+                    let p = [0, 0, 0, 1, 2][r.below(5) as usize];
+                    let amount = 1 + r.below(1_400) as i128;
+                    let one_off = r.below(2) == 0;
+                    let period = if one_off { 0 } else { DAY * (1 + r.below(30)) };
+                    let id = s.vault.add_bill(&payees[p], &amount, &period, &(now + r.below(5 * DAY)), &memo(&s.env));
+                    bills.push((id, p, amount, one_off));
+                }
+                2..=5 if !bills.is_empty() => {
+                    let (id, p, amount, one_off) = bills[r.below(bills.len() as u64) as usize];
+                    let (vault0, payee0) = (s.vault.balance(), s.usdc.balance(&payees[p]));
+                    let window: i128 = spends.iter().filter(|(t, _)| t + DAY > now).map(|(_, a)| a).sum();
+                    match s.vault.try_pay(&id) {
+                        Ok(_) => {
+                            assert!(amount <= 1_000, "{}: over the per-payment cap", at());
+                            assert!(window + amount <= 1_500, "{}: over the 24-hour cap ({window} + {amount})", at());
+                            assert!(s.vault.balance() >= 2_000, "{}: below the cash buffer", at());
+                            assert_eq!(p, 0, "{}: paid a payee the owners did not approve", at());
+                            assert!(!paused, "{}: paid while paused", at());
+                            assert!(!(one_off && paid_once.contains(&id)), "{}: a one-off bill paid twice", at());
+                            assert_eq!(s.vault.balance(), vault0 - amount, "{}", at());
+                            assert_eq!(s.usdc.balance(&payees[p]), payee0 + amount, "{}", at());
+                            spends.push((now, amount));
+                            paid_once.push(id);
+                            paid += 1;
+                        }
+                        Err(_) => {
+                            assert_eq!(s.vault.balance(), vault0, "{}: a refused payment moved money", at());
+                            assert_eq!(s.usdc.balance(&payees[p]), payee0, "{}", at());
+                            refused += 1;
+                        }
+                    }
+                }
+                6 => s.env.ledger().set_timestamp(now + r.below(30 * 60 * 60)),
+                7 => {
+                    let _ = s.vault.try_withdraw(&s.owner, &(r.below(3_000) as i128 + 1));
+                }
+                8 => StellarAssetClient::new(&s.env, &sac).mint(&s.vault.address, &(r.below(3_000) as i128 + 1)),
+                _ => {
+                    if paused {
+                        s.vault.unpause();
+                    } else {
+                        s.vault.pause(&s.guardian);
+                    }
+                    paused = !paused;
+                }
+            }
+        }
+    }
+    // Both outcomes are exercised many times over, so the checks above are not vacuous.
+    std::println!("fuzz: {paid} payments went through, {refused} were refused");
+    assert!(paid > 300 && refused > 300, "paid {paid}, refused {refused}");
+}

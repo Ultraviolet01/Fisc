@@ -31,7 +31,9 @@ const word = (data: string, i: number) => {
   return w.length === 64 ? "0x" + w : undefined;
 };
 const num = (w: string | undefined) => (w === undefined ? undefined : BigInt(w));
-const addr = (topic: string | undefined) => (topic && topic.length === 66 ? "0x" + topic.slice(-40).toLowerCase() : undefined);
+// An indexed address is 32 bytes: 12 zero bytes, then the address. Anything else in those
+// 12 bytes is not an address this ABI wrote, so it is not read as one (found by mutation testing).
+const addr = (topic: string | undefined) => (topic && /^0x0{24}[0-9a-fA-F]{40}$/.test(topic) ? "0x" + topic.slice(-40).toLowerCase() : undefined);
 const one = (r: Receipt, from: string, sig: string) => {
   const found = r.logs.filter((l) => l.address.toLowerCase() === from && l.topics[0] === sig);
   return found.length === 1 ? found[0] : undefined; // none, or an ambiguous receipt: no answer
@@ -44,7 +46,9 @@ export function decodeBurn(r: Receipt) {
   if (!l || l.topics.length !== 4) return undefined;
   const amount = num(word(l.data, 0)), domain = num(word(l.data, 2));
   if (amount === undefined || domain === undefined) return undefined;
-  return { token: addr(l.topics[1])!, depositor: addr(l.topics[2])!, amount, destinationDomain: Number(domain) };
+  const token = addr(l.topics[1]), depositor = addr(l.topics[2]);
+  if (!token || !depositor) return undefined;
+  return { token, depositor, amount, destinationDomain: Number(domain) };
 }
 
 /** The USDC a Sepolia receive minted, and the message it received. */
@@ -54,10 +58,11 @@ export function decodeReceive(r: Receipt) {
   const g = one(r, MESSAGE_TRANSMITTER, MESSAGE_RECEIVED);
   if (!m || !g || m.topics.length !== 3 || g.topics.length !== 4) return undefined;
   const amount = num(word(m.data, 0)), source = num(word(g.data, 0)), sender = word(g.data, 1);
-  if (amount === undefined || source === undefined || sender === undefined) return undefined;
+  const recipient = addr(m.topics[1]), token = addr(m.topics[2]);
+  if (amount === undefined || source === undefined || sender === undefined || !recipient || !token) return undefined;
   return {
-    recipient: addr(m.topics[1])!,
-    token: addr(m.topics[2])!,
+    recipient,
+    token,
     amount,
     nonce: g.topics[2],
     sourceDomain: Number(source),
