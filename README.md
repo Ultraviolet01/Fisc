@@ -4,7 +4,7 @@
 
 ![The owners' dashboard, showing the live demo company on Stellar testnet](docs/images/dashboard.png)
 
-**[Watch the demo (2:50)](docs/fisc-demo.mp4)**: the live dashboard, the agent's real rounds, a stolen-key attack refused, the zero-knowledge risk proof, the Telegram guardian and council, Circle CCTP, and the checks anyone can run.
+**[Watch the demo (2:55)](docs/fisc-demo.mp4)**: recorded live on Stellar testnet. A founder onboards a new company in the browser; the scheduled agent finds it and holds a lookalike "new bank details" bill; the owner approves the real bill and blocks the scam; a stolen agent key is refused; then the zero-knowledge proof, Circle CCTP and the checks anyone can run.
 
 Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows.
 
