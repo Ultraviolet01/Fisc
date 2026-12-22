@@ -6,6 +6,16 @@ Small companies have no treasury team. Bills are paid by hand, and fake "we chan
 
 Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). All code here was written during the hackathon.
 
+## For judges: the two-minute version
+
+| | Where to look |
+|---|---|
+| **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
+| **What is new** | An AI agent whose investing is gated by a **zero-knowledge proof checked on chain**. RISC Zero proves the move keeps value at risk inside the owners' limit, over Reflector prices the vault recorded itself. The Soroban vault verifies the proof, uses each proof once, and still waits for the owners. The proof's guest refuses uneven price windows, and a real proof was checked against the live verifier. |
+| **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
+| **Code quality** | 198 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
+
 ## See it in one command
 
 ```bash
@@ -14,7 +24,7 @@ git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
-`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 162 in all. It ends `VERIFY PASSED: 9 passed, 0 failed, 0 skipped`. GitHub runs it on every push.
+`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 163 in all. It ends `VERIFY PASSED: 9 passed, 0 failed, 0 skipped`. GitHub runs it on every push.
 
 ## The demo company, in one picture
 
@@ -85,12 +95,13 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests:** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 83 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 12 for the proof's maths.
+- **Tests (198):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 83 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 12 for the proof's maths.
 - **Fuzz and mutation tests** (seeded, so any failure replays):
   - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
   - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.
   - *Proof:* the Rust code the zkVM guest runs gives the agent's answers on 400 generated windows (value at risk, spacing, window hash). 20,000 damaged windows (a gap, a repeat, a swap, a shifted time) never pass the guest's check, and any change to a proof's input changes its journal.
   - *Mutation:* thousands of one-field changes to the real CCTP receipts (token, amount, depositor, recipient, nonce, sender, domain, issuer, duplicated or missing events), and to a prepared proof's input. None is accepted as the original. This found one weakness, now fixed: the decoder read an address without checking the 12 zero bytes in front of it.
+- **Bounded by design:** at most 50 active bills and 50 proposals waiting for the owners, so neither a stolen agent key nor years of use can bury the owners or make payments costlier. The bill and proposal lists return everything open plus the 50 newest closed records; older ones stay readable one by one.
 - **CI on every push:** runs all of these, builds the real prover, checks its image ID against the one the vaults trust, and proves a real price window.
 - **Live negative tests:** a stolen agent key is refused on every attempt. A forged, reused, mismatched or over-limit proof is refused, each with one exact expected error.
 - **Five strict source reviews**, all findings fixed or answered: [docs/REVIEWS.md](docs/REVIEWS.md).
@@ -99,7 +110,6 @@ Fisc has **not had a security audit**. What exists:
   - **Low, fixed:** `recall` limited to allowed destinations (new vault code); keep-alive renews savings positions; the Worker's setup route needs a key and secrets compare in full (deployed); CI actions pinned to exact commits, and the prover runs without secrets in its environment.
   - **Medium, fixed:** the prover now runs in its own CI job with no secrets, and its installer runs only if its checksum matches (in every workflow that installs it). The agent's job never installs it; it receives only a file of proofs, and uses one only for the exact price window and amount it was made for.
   - **Uneven price windows, fixed in the proof itself:** the zkVM guest now refuses a window that is not one price per 5-minute period, and the savings vault's new price recorder ([`CCWGF5…VIUA`](https://stellar.expert/explorer/testnet/contract/CCWGF5KN53TK7ZXOIUK5G3AQEKAMZJXGKMFA3P7FF26KUOXRYGDEVIUA)) keeps its window evenly spaced on chain. The owner switched the vault to that recorder and guest image `1105add3…` ([tx](https://stellar.expert/explorer/testnet/tx/4d5c8fa7a70fe5a12dac71d76ba1be1be66bf82cc13dfe0edee90a0088c99e8e)). A real proof from the new guest passes the on-chain verifier; the same seal claiming the old image or another journal is refused. Record: [`deployments/testnet-risk-v2.json`](deployments/testnet-risk-v2.json).
-  - **Bounded by design (new vault code):** at most 50 active bills and 50 proposals waiting for the owners, so neither a stolen agent key nor years of use can bury the owners or make payments costlier. The bill and proposal lists return everything open plus the 50 newest closed records; older ones stay readable one by one.
   - **Reliability, fixed:** if the agent cannot read the vault's cash or savings, it stops the savings step and says so; it never treats an unreadable position as empty.
 
 Passing tests and CI shows the code does what the tests check. It does not show the tests cover everything. Before real money: an external audit of the vault, council and risk-gate contracts, and of the RISC Zero guest.
