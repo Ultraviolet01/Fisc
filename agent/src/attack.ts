@@ -36,6 +36,13 @@ export async function attack(vault: Vault) {
   // never allowed (one the attacker controls), or more than the spare cash.
   const rogue = Keypair.random().publicKey();
   await tryIt("invest 1,000 into an address the attacker controls", () => vault.invest(rogue, 1_000n * 10_000_000n));
+  // Current vaults have no direct invest: savings moves only by a proposal carrying a risk proof.
+  if (results[results.length - 1].vault_answer.includes("is not a function")) {
+    results.pop();
+    await tryIt("propose investing 1,000 with the attacker as target and a forged proof", () =>
+      vault.proposeInvest(rogue, 1_000n * 10_000_000n, { var: 1n, seal: Buffer.alloc(260, 7) }),
+    );
+  }
   if (process.env.FISC_SAVINGS) {
     const spare = BigInt(await vault.spare());
     await tryIt("invest more than the spare cash into savings", () => vault.invest(process.env.FISC_SAVINGS!, spare + 10_000_000n));
