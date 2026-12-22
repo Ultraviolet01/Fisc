@@ -1,0 +1,27 @@
+{
+  "network": "testnet",
+  "note": "The savings vault's current risk check. Even spacing is enforced twice: the gate keeps its window one Reflector period per point, and the guest refuses to prove an uneven window. Replaces gate CAEIVZ4O32XUGMDMCOHT3UAWRMTKZPHP6JPBOPEHDRXHDXL6XCD2LIYS (deployments/testnet-risk.json).",
+  "vault": "CBFK7QNK7THF3NNY5C4IBV6ISIDTLYW5KVXFFW3ZJKHINTE3GQMP5BQN",
+  "gate": "CCWGF5KN53TK7ZXOIUK5G3AQEKAMZJXGKMFA3P7FF26KUOXRYGDEVIUA",
+  "gate_wasm_hash": "051a041e9c1e013abdc21eb70f9ee2fe1e08bb95ab53db7ee6b64926f835d666",
+  "image_id": "1105add3177b560d96e40ac66f05a63409b702c9dbaa0997bef817db40992630",
+  "previous": {
+    "gate": "CAEIVZ4O32XUGMDMCOHT3UAWRMTKZPHP6JPBOPEHDRXHDXL6XCD2LIYS",
+    "image_id": "be9b76be8b2124b39391a3112a7d940d130c21cc6067a7d4141ee42cdbd0920f"
+  },
+  "oracle": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "verifier": "CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX",
+  "target": "CCQGJYJC5Y2OJJBBKXYRBD4DHZTDEWZTO3SE7UWHDUVPPA4VVOSSVGC4",
+  "limit_bps": 50,
+  "lag": 12,
+  "window": {
+    "points": 48,
+    "first": 1797906600,
+    "last": 1797920700
+  },
+  "transactions": {
+    "gate_create": "f8bcf06428176af2248c52b753b05d4cfcc88b530f1effcee80e2c424f810008",
+    "record": "90b675a0ae3aae477970cbeb54029710360eae7b8b9b9648b23fb702e77babdc",
+    "set_risk": "4d5c8fa7a70fe5a12dac71d76ba1be1be66bf82cc13dfe0edee90a0088c99e8e"
+  }
+}

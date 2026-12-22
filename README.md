@@ -83,7 +83,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests:** 68 contract tests (vault 38, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 70 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 8 for the proof's maths.
+- **Tests:** 68 contract tests (vault 38, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 70 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 9 for the proof's maths.
 - **CI on every push:** runs all of these, builds the real prover, checks its image ID against the one the vaults trust, and proves a real price window.
 - **Live negative tests:** a stolen agent key is refused on every attempt. A forged, reused, mismatched or over-limit proof is refused, each with one exact expected error.
 - **Five strict source reviews**, all findings fixed or answered: [docs/REVIEWS.md](docs/REVIEWS.md).
@@ -91,6 +91,7 @@ Fisc has **not had a security audit**. What exists:
   - **High, fixed:** the 15-minute agent could have been made to sign into attacker code registered as a vault. It now refuses any signature beyond the one vault call it means to make, and serves only known vault code.
   - **Low, fixed:** `recall` limited to allowed destinations (new vault code); keep-alive renews savings positions; the Worker's setup route needs a key and secrets compare in full (deployed); CI actions pinned to exact commits, and the prover runs without secrets in its environment.
   - **Medium, fixed:** the prover now runs in its own CI job with no secrets, and its installer runs only if its checksum matches (in every workflow that installs it). The agent's job never installs it; it receives only a file of proofs, and uses one only for the exact price window and amount it was made for.
+  - **Uneven price windows, fixed in the proof itself:** the zkVM guest now refuses a window that is not one price per 5-minute period, and the savings vault's price recorder keeps its window evenly spaced on chain. The vault trusts only that guest image and recorder (`deployments/testnet-risk-v2.json`), and the tour checks both.
   - **Reliability, fixed:** if the agent cannot read the vault's cash or savings, it stops the savings step and says so; it never treats an unreadable position as empty.
 
 Passing tests and CI shows the code does what the tests check. It does not show the tests cover everything. Before real money: an external audit of the vault, council and risk-gate contracts, and of the RISC Zero guest.
@@ -98,7 +99,6 @@ Passing tests and CI shows the code does what the tests check. It does not show 
 **Known limits:**
 - If the owners approve a fraudster's account and list their bill, the agent can pay it inside the caps.
 - Soroban contracts are not upgraded by changing the source, so each live vault keeps the code it was deployed with ([which vault runs which code](docs/REVIEWS.md#which-code-each-live-vault-runs)).
-- Price windows must be evenly spaced: the agent and the prover refuse gaps, and new gate code prevents them on chain; the live gate and the trusted guest predate that check.
 - A proof is not tied to one vault: another vault with the same settings could use the same proof once.
 - Mainnet is not done.
 

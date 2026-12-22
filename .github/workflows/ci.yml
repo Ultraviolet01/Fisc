@@ -44,7 +44,7 @@ jobs:
         run: RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
       - working-directory: prover
         run: |
-          want=$(node -p "require('../deployments/testnet-risk.json').image_id")
+          want=$(node -p "require('../deployments/testnet-risk-v2.json').image_id")
           got=$(target/release/fisc-prove image-id)
           echo "image ID $got"; test "$got" = "$want"
           expected=$(target/release/fisc-prove check fixtures/input.json | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).var")

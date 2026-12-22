@@ -7,7 +7,7 @@ import { prove, readWindow, recordPrices, valueAtRisk } from "./risk.ts";
 
 const [amountArg, out] = process.argv.slice(2);
 const amount = BigInt(amountArg);
-const risk = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk.json", import.meta.url), "utf8"));
+const risk = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk-v2.json", import.meta.url), "utf8")); // the savings vault's current gate
 const GATE: string = risk.gate;
 const LIMIT_BPS = 50, LAG = 12;
 const kp = Keypair.random();

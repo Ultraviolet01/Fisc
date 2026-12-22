@@ -40,7 +40,7 @@ jobs:
           cd prover && RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
       - name: Check the image ID is the one the vaults trust
         run: |
-          want=$(node -p "require('./deployments/testnet-risk.json').image_id")
+          want=$(node -p "require('./deployments/testnet-risk-v2.json').image_id")
           got=$(prover/target/release/fisc-prove image-id)
           echo "image ID $got"; test "$got" = "$want"
       - name: Record fresh prices and prove

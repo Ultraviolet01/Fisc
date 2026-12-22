@@ -44,6 +44,10 @@ const oldCfg: any = (await (await client(old.prices)).config()).result;
 console.log(`old gate ${old.prices}, image ${Buffer.from(old.image_id).toString("hex")}`);
 
 const wasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_risk_gate.wasm`);
+// FISC_RISK_GATE resumes with a gate an earlier run created (its transactions in FISC_TXS).
+let gate = process.env.FISC_RISK_GATE ?? "";
+if (gate) Object.assign(txs, JSON.parse(process.env.FISC_TXS ?? "{}"));
+else {
 await submit(Operation.uploadContractWasm({ wasm })).catch(() => {}); // already uploaded is fine
 const created = await submit(Operation.createCustomContract({
   address: new Address(payer.publicKey()),
@@ -61,20 +65,21 @@ const created = await submit(Operation.createCustomContract({
     xdr.ScVal.scvU32(oldCfg.lag),
   ],
 }));
-const gate = scValToNative(created.result!) as string;
+gate = scValToNative(created.result!) as string;
 txs.gate_create = created.hash;
 console.log(`new gate ${gate}\n${link(created.hash)}`);
-
 const rec = await (await (await client(gate)).record()).signAndSend();
 txs.record = rec.sendTransactionResponse?.hash ?? "";
+}
 const w = await readWindow(gate);
 console.log(`recorded ${w.length} prices, evenly spaced: ${unevenAt(w) < 0}\n${link(txs.record)}`);
 if (unevenAt(w) >= 0) throw new Error("the new gate's window is uneven: stop before switching the vault");
 
-const v = await Vault.connect(SAVINGS, process.env.FEE_PAYER_SECRET!);
-const set = await v.setRisk({ prices: gate, verifier: old.verifier, image_id: Buffer.from(image, "hex"), limit_bps: old.limit_bps, lag: old.lag });
-txs.set_risk = set.hash;
-console.log(`savings vault now uses gate ${gate} and image ${image}\n${link(set.hash)}`);
+const set = await (await (await client(SAVINGS)).set_risk({ risk: { prices: gate, verifier: old.verifier, image_id: Buffer.from(image, "hex"), limit_bps: old.limit_bps, lag: old.lag } })).signAndSend();
+txs.set_risk = set.sendTransactionResponse?.hash ?? "";
+const now: any = await vault.risk();
+if (now.prices !== gate || Buffer.from(now.image_id).toString("hex") !== image) throw new Error("the vault's risk policy did not change");
+console.log(`savings vault now uses gate ${gate} and image ${image}\n${link(txs.set_risk)}`);
 
 writeFileSync(`${root}deployments/testnet-risk-v2.json`, JSON.stringify({
   network: "testnet",

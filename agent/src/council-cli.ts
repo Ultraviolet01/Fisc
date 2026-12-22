@@ -72,7 +72,8 @@ export function vaultAction(kind: string, a: string[]): [Action, string] {
     }
     case "set-risk": {
       // a = [limit_bps] [lag]: prices from the risk gate, RISC Zero's verifier, Fisc's VaR guest.
-      const r = JSON.parse(readFileSync(`${root}deployments/testnet-risk.json`, "utf8"));
+      // The current risk check (gate and guest image): deployments/testnet-risk-v2.json.
+      const r = JSON.parse(readFileSync(`${root}deployments/testnet-risk-v2.json`, "utf8"));
       const limit = Number(a[0] ?? r.limit_bps), lag = Number(a[1] ?? r.lag);
       const risk = nativeToScVal(
         { prices: r.gate, verifier: r.verifier, image_id: Buffer.from(r.image_id, "hex"), limit_bps: limit, lag },

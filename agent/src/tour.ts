@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { Vault, explorer } from "./vault.ts";
 import { registeredVaults } from "./registry.ts";
+import { readWindow, unevenAt } from "./risk.ts";
 import { creditedTo, decodeBurn, decodeReceive, hookNames, SEPOLIA_USDC, STELLAR_DOMAIN, STELLAR_TOKEN_MESSENGER, type Receipt } from "./cctpcheck.ts";
 
 const show = JSON.parse(readFileSync(new URL("../../deployments/showcase.json", import.meta.url), "utf8"));
@@ -34,6 +35,14 @@ console.log(`  ${short(sav.id)}  in the vault ${usd(sbal)}, in Blend ${usd(inBle
 check(sagent === agentKey, `its agent is the same scheduled key ${short(agentKey)}`);
 check(registered.includes(sav.id), "it is in the same register");
 check(!!risk && Number(risk.limit_bps) > 0, `risk policy: value at risk at most ${risk ? Number(risk.limit_bps) / 100 : "?"}%, proofs checked by verifier ${risk ? short(risk.verifier) : "?"}`);
+{
+  // The risk check the vault trusts: the recorded gate and guest image, and a window evenly spaced on chain.
+  const want = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk-v2.json", import.meta.url), "utf8"));
+  const img = risk ? Buffer.from(risk.image_id as any).toString("hex") : "";
+  check(!!risk && risk.prices === want.gate && img === want.image_id, `it trusts guest image ${img.slice(0, 8)}… (refuses uneven price windows) and gate ${short(want.gate)} (keeps them even on chain)`);
+  const w = await readWindow(want.gate);
+  check(w.length > 0 && unevenAt(w) < 0, `that gate's window now: ${w.length} prices, every one ${w.length > 1 ? Number(w[1].ts - w[0].ts) / 60 : "?"} minutes after the last`);
+}
 if (last) console.log(`  latest investment #${last.id}: ${usd(last.amount)}, proven value at risk ${usd(last.var)}, status ${["waiting", "approved", "rejected"][Number(last.status)] ?? last.status}`);
 
 console.log("\n3. Every capability, the deployed vault that shows it, and its transactions (checked now)");

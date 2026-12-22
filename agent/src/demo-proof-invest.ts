@@ -21,10 +21,11 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = new rpc.Server(TESTNET.rpcUrl, { timeout: 60_000 });
 const payer = Keypair.fromSecret(process.env.FEE_PAYER_SECRET!);
 const d = JSON.parse(readFileSync(`${root}deployments/testnet.json`, "utf8"));
-const risk = JSON.parse(readFileSync(`${root}deployments/testnet-risk.json`, "utf8"));
+// The savings vault's current risk check: the evenly spaced gate and the guest that requires it.
+const risk = JSON.parse(readFileSync(`${root}deployments/testnet-risk-v2.json`, "utf8"));
 const GATE: string = risk.gate ?? risk.gate_id ?? risk.contracts?.gate;
 const VERIFIER = "CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX";
-const IMAGE_ID = "be9b76be8b2124b39391a3112a7d940d130c21cc6067a7d4141ee42cdbd0920f";
+const IMAGE_ID: string = risk.image_id;
 const TOKEN: string = d.lending_token;
 const D = 10_000_000n;
 const AMOUNT = 100n * D, LIMIT_BPS = 50, LAG = 12;

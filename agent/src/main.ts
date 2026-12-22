@@ -230,6 +230,9 @@ async function dailyKeepAlive(secret: string, serve: string[], main?: string) {
   if (d.alert_link) keys.push(instanceKey(d.alert_link));
   const riskDeploy = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk.json", import.meta.url), "utf8"));
   if (riskDeploy.gate) keys.push(instanceKey(riskDeploy.gate));
+  // The savings vault's current gate (deployments/testnet-risk-v2.json); served vaults add theirs too.
+  const riskNow = JSON.parse(readFileSync(new URL("../../deployments/testnet-risk-v2.json", import.meta.url), "utf8"));
+  if (riskNow.gate) keys.push(instanceKey(riskNow.gate));
   const r = await keepAlive(new rpc.Server(TESTNET.rpcUrl), Keypair.fromSecret(secret), TESTNET.networkPassphrase, keys);
   // Proof that it took: the shortest time to live left among the entries, after.
   const { rpc: R } = await import("@stellar/stellar-sdk");
