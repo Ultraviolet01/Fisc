@@ -66,11 +66,21 @@
         "burn 2 USDC on Stellar for Sepolia": "7c2d80a9b9be387e73e045c5fbe6123f06e5ea0f23fa89d212fcf2395197f4b9",
         "minted and forwarded into the bills vault on Stellar": "2f493a6f7faaa89224ed2f2a20d67e3143091f6b6c34cdec2dc267b7a3381c85"
       },
-      "note": "the round trip's Stellar steps are checked on Horizon and its Sepolia steps on a public Sepolia node; the Arbitrum and Base runs are in docs/DETAILS.md and checked by npm run verify",
-      "evm_txs": {
-        "received on Ethereum Sepolia": "0x798573f2ed9052675c7c061db7ad286452bf72846e6e0ae72b5ad4b588ef9558",
-        "approve on Ethereum Sepolia": "0x2880be35dc593879d8d859842315f2178ca4fe3c84c95cf8a4987e96e83b876a",
-        "burn 1.99 on Ethereum Sepolia, recipient the bills vault": "0x25036798b61924e64f12734d6c40a0525ea11df8334cbb33159140f4a1c8ccf3"
+      "note": "checked end to end: Circle's attestation service decodes each burn (amount, recipient, nonce), the Sepolia receipts' CCTP events must match it, and the vault must be credited the amount less Circle's fee. The Arbitrum and Base runs are in docs/DETAILS.md and checked by npm run verify",
+      "cctp_checks": {
+        "stellar_to_sepolia": {
+          "stellar_burn": "7c2d80a9b9be387e73e045c5fbe6123f06e5ea0f23fa89d212fcf2395197f4b9",
+          "sepolia_mint": "0x798573f2ed9052675c7c061db7ad286452bf72846e6e0ae72b5ad4b588ef9558",
+          "recipient": "0x2351a4720cac0773cf21ce7b189963fa201c92af",
+          "amount_6dp": "2000000"
+        },
+        "sepolia_to_stellar": {
+          "sepolia_approve": "0x2880be35dc593879d8d859842315f2178ca4fe3c84c95cf8a4987e96e83b876a",
+          "sepolia_burn": "0x25036798b61924e64f12734d6c40a0525ea11df8334cbb33159140f4a1c8ccf3",
+          "stellar_mint": "2f493a6f7faaa89224ed2f2a20d67e3143091f6b6c34cdec2dc267b7a3381c85",
+          "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
+          "amount_6dp": "1990000"
+        }
       }
     },
     {

@@ -12,7 +12,7 @@ Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). All code here was 
 git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 ```
 
-Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below: Stellar steps on Horizon, and the cross-chain round trip's Ethereum Sepolia steps on a public Sepolia node. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
+Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP events must match it (amount, recipient, message nonce), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
 `npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 162 in all. It ends `VERIFY PASSED: 9 passed, 0 failed, 0 skipped`. GitHub runs it on every push.
 
@@ -90,7 +90,7 @@ Fisc has **not had a security audit**. What exists:
 - **An internal security review** (22 Dec 2026, not independent). Report: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
   - **High, fixed:** the 15-minute agent could have been made to sign into attacker code registered as a vault. It now refuses any signature beyond the one vault call it means to make, and serves only known vault code.
   - **Low, fixed:** `recall` limited to allowed destinations (new vault code); keep-alive renews savings positions; the Worker's setup route needs a key and secrets compare in full (deployed); CI actions pinned to exact commits, and the prover runs without secrets in its environment.
-  - **Medium, fixed:** the prover now runs in its own CI job with no secrets, and its installer runs only if its checksum matches. The agent's job never installs it; it receives only a file of proofs, and uses one only for the exact price window and amount it was made for.
+  - **Medium, fixed:** the prover now runs in its own CI job with no secrets, and its installer runs only if its checksum matches (in every workflow that installs it). The agent's job never installs it; it receives only a file of proofs, and uses one only for the exact price window and amount it was made for.
   - **Reliability, fixed:** if the agent cannot read the vault's cash or savings, it stops the savings step and says so; it never treats an unreadable position as empty.
 
 Passing tests and CI shows the code does what the tests check. It does not show the tests cover everything. Before real money: an external audit of the vault, council and risk-gate contracts, and of the RISC Zero guest.
