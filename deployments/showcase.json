@@ -23,6 +23,16 @@
       }
     },
     {
+      "what": "The same, under the stricter risk check (new guest image 1105add3\u2026, evenly spaced recorder CCWGF5\u2026VIUA)",
+      "vault": "CBFK7QNK7THF3NNY5C4IBV6ISIDTLYW5KVXFFW3ZJKHINTE3GQMP5BQN",
+      "txs": {
+        "top up 100": "23041bfcc0514ce85afe0084fcfb25c167d90f2252414912ffa9332e4d39d15e",
+        "record prices": "1ed88262c5e2e3d3598b092449ec6403fd0766c316d3f17d96c52729290e936e",
+        "propose with proof": "41a772876e6bd5c753d2d8ae09276572e536163d69037e6d31b11127dfba203b",
+        "owner approves": "c76131053a51bc898201a6d6de7e5c7ad2aaf7897dc6ffcdc4ef3ed4bb9ded1a"
+      }
+    },
+    {
       "what": "Forged, reused, mismatched and over-limit proofs refused (exact errors)",
       "vault": "CBFK7QNK7THF3NNY5C4IBV6ISIDTLYW5KVXFFW3ZJKHINTE3GQMP5BQN",
       "txs": {
