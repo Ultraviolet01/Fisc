@@ -15,7 +15,7 @@ Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). All code here was 
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
 | **What is new** | An AI agent whose investing is gated by a **zero-knowledge proof checked on chain**. RISC Zero proves the move keeps value at risk inside the owners' limit, over Reflector prices the vault recorded itself. The Soroban vault verifies the proof, uses each proof once, and still waits for the owners. The proof's guest refuses uneven price windows, and a real proof was checked against the live verifier. |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
-| **Code quality** | 198 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Code quality** | 202 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
 
 ## See it in one command
@@ -28,7 +28,7 @@ git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
-`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 163 in all. It ends `VERIFY PASSED: 9 passed, 0 failed, 0 skipped`. GitHub runs it on every push.
+`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 166 in all. It ends `VERIFY PASSED: 9 passed, 0 failed, 0 skipped`. GitHub runs it on every push.
 
 ## The demo company, in one picture
 
@@ -143,7 +143,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests (198):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 83 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 12 for the proof's maths.
+- **Tests (202):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 83 agent (including the CCTP evidence decoders, on the real receipts), 28 dashboard, 7 Worker, and 12 for the proof's maths.
 - **Fuzz and mutation tests** (seeded, so any failure replays):
   - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
   - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.
