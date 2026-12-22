@@ -64,6 +64,9 @@ fn main() -> Result<()> {
             let out_path = args.get(3).context("output path")?;
             let groth16 = args.iter().any(|a| a == "--groth16");
             let selector = args.iter().position(|a| a == "--selector").and_then(|i| args.get(i + 1)).cloned();
+            if let Err(i) = fisc_risk_core::evenly_spaced(&input.points) {
+                anyhow::bail!("refused before proving: the price window is not evenly spaced at point {i} (a missing, repeated or out-of-order price)");
+            }
             let (_, var) = check(&input).map_err(|e| anyhow::anyhow!("refused before proving: {e:?}"))?;
             let env = ExecutorEnv::builder().write(&input)?.build()?;
             let opts = if groth16 { ProverOpts::groth16() } else { ProverOpts::succinct() };

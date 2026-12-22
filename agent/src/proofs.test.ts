@@ -47,3 +47,21 @@ test("with a proof ready for the current window, the agent does not record a new
   assert.match(r2.skip ?? "", /no proof|prover/i);
   delete process.env.FISC_PROOFS;
 });
+
+test("a window with a missing period is never proven", async () => {
+  const { unevenAt } = await import("./risk.ts");
+  assert.equal(unevenAt(flat), -1);
+  const gapped = flat.filter((_, i) => i !== 20);
+  assert.equal(unevenAt(gapped), 20);
+  assert.equal(unevenAt([flat[0], flat[1], flat[1], flat[2]]), 2);
+  let proved = 0;
+  const vault = { risk: async () => ({ prices: "P", limit_bps: 500, lag: 12 }) } as any;
+  const r = await proveInvestment(vault, 1_000n, {
+    readWindow: (async () => gapped) as typeof readWindow,
+    prove: (() => (proved++, { var: "0", seal: "ab" })) as any,
+    proverAvailable: () => true,
+    now: () => Number(gapped.at(-1)!.ts) + 60,
+  });
+  assert.match(r.skip ?? "", /not evenly spaced/);
+  assert.equal(proved, 0);
+});

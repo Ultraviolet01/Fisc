@@ -43,6 +43,15 @@ export function valueAtRisk(points: Point[], amount: bigint, lag: number): bigin
   return v > 0n ? v : 0n;
 }
 
+/** Index of the first point not one period after the one before (see prover/core evenly_spaced), or -1. */
+export function unevenAt(points: Point[]): number {
+  if (points.length < 2) return -1;
+  const step = points[1].ts - points[0].ts;
+  if (step <= 0n) return 1;
+  for (let i = 2; i < points.length; i++) if (points[i].ts - points[i - 1].ts !== step) return i;
+  return -1;
+}
+
 export const withinLimit = (varAmount: bigint, amount: bigint, limitBps: number) => varAmount * 10_000n <= amount * BigInt(limitBps);
 
 const proverBin = fileURLToPath(new URL("../../prover/target/release/fisc-prove", import.meta.url));

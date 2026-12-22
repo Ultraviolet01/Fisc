@@ -212,15 +212,16 @@ impl RiskGate {
         // Walk back from the newest price one period at a time; Reflector keeps a day of history.
         let mut fresh: Vec<Point> = Vec::new(&env);
         let mut ts = newest.timestamp;
-        // At most MAX_POINTS periods are looked at, whether or not each has a price.
+        // At most MAX_POINTS periods are looked at. The window must be evenly spaced, one
+        // period per point, because the proof's `lag` counts points as periods: so the walk
+        // stops at the first period with no price, rather than skipping over it.
         for _ in 0..MAX_POINTS {
             if ts <= last {
                 break;
             }
-            if let Some(d) = oracle.price(&c.asset, &ts) {
-                if d.price > 0 {
-                    fresh.push_front(Point { ts, price: d.price });
-                }
+            match oracle.price(&c.asset, &ts) {
+                Some(d) if d.price > 0 => fresh.push_front(Point { ts, price: d.price }),
+                _ => break,
             }
             if ts < step || step == 0 {
                 break;
@@ -229,6 +230,13 @@ impl RiskGate {
         }
         let mut head: BytesN<32> = env.storage().instance().get(&Key::Head).unwrap();
         let mut count: u64 = env.storage().instance().get(&Key::Count).unwrap_or(0);
+        // A gap since the last recording: the old points cannot sit next to the new ones,
+        // so the window starts again from the new run (the hash chain carries on).
+        if let Some(first) = fresh.first() {
+            if !w.is_empty() && first.ts != last + step {
+                w = Vec::new(&env);
+            }
+        }
         let mut added = 0u32;
         let mut prev = last;
         for p in fresh.iter() {

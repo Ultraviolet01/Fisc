@@ -12,7 +12,7 @@ Built for Stellar Hacks: Full Orbit (14 to 29 December 2026). All code here was 
 git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 ```
 
-Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP events must match it (amount, recipient, message nonce), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
+Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
 `npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 162 in all. It ends `VERIFY PASSED: 9 passed, 0 failed, 0 skipped`. GitHub runs it on every push.
 
@@ -83,7 +83,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests:** 66 contract tests (vault 38, council 8, risk gate 10, Blend adapter 4, alert link 2, profile 4), 64 agent, 24 dashboard, 7 Worker, and 7 for the proof's maths.
+- **Tests:** 68 contract tests (vault 38, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 70 agent (including the CCTP evidence decoders, on the real receipts), 24 dashboard, 7 Worker, and 8 for the proof's maths.
 - **CI on every push:** runs all of these, builds the real prover, checks its image ID against the one the vaults trust, and proves a real price window.
 - **Live negative tests:** a stolen agent key is refused on every attempt. A forged, reused, mismatched or over-limit proof is refused, each with one exact expected error.
 - **Five strict source reviews**, all findings fixed or answered: [docs/REVIEWS.md](docs/REVIEWS.md).
@@ -98,6 +98,7 @@ Passing tests and CI shows the code does what the tests check. It does not show 
 **Known limits:**
 - If the owners approve a fraudster's account and list their bill, the agent can pay it inside the caps.
 - Soroban contracts are not upgraded by changing the source, so each live vault keeps the code it was deployed with ([which vault runs which code](docs/REVIEWS.md#which-code-each-live-vault-runs)).
+- Price windows must be evenly spaced: the agent and the prover refuse gaps, and new gate code prevents them on chain; the live gate and the trusted guest predate that check.
 - A proof is not tied to one vault: another vault with the same settings could use the same proof once.
 - Mainnet is not done.
 

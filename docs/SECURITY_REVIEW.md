@@ -15,7 +15,7 @@
 | R1 | Medium (reliability) | Found by an outside review: the savings step read an unreadable savings position as "nothing invested", so it could skip a recall that upcoming bills needed. | **Fixed:** the step stops, reports, alerts, and retries next round (`round.test.ts`). |
 | L5 | Low | Anyone can fill the register with fake vaults, which makes each round longer. | **Mitigated:** the agent skips unknown code after one read. A contract cannot read another contract's code hash, so the register itself cannot filter them. |
 | I1 | Info | A proof's journal binds the price window, amount, limit, lag and value at risk, not the vault or the target. Each vault spends a proof once; another vault with the same settings could also use it. | Accepted: the proof is a statement about prices and an amount, true for anyone. |
-| I2 | Info | The price recorder skips a period Reflector has no price for, so the window can have gaps, and value at risk is then computed over uneven steps. | Open. Recommended: refuse windows with gaps in the guest. |
+| I2 | Low | The price recorder skipped a period Reflector had no price for, so the window could have gaps. `lag` counts points, so a 12-step return could then span more than an hour. | **Fixed in layers.** (1) The agent proves only evenly spaced windows and otherwise waits for the gap to leave the window (`unevenAt`, `proofs.test.ts`). (2) The prover refuses to prove an uneven window (`evenly_spaced` in `prover/core`, tested on gaps, repeats and out-of-order prices). (3) New gate code keeps the window evenly spaced on chain: `record` stops at the first missing period and restarts the window after a gap (2 tests, both failing on the old code). **Residual:** the zkVM guest the live vaults trust predates the check, and the live gate cannot be upgraded, so for the live savings vault the guarantee rests on the agent and the prover. Making it a proof obligation needs a new guest image, which the owners would adopt by updating the risk policy. The live window was checked on 22 Dec: 48 points, all 300 s apart. |
 | I3 | Info | If Blend's pool is fully lent out, a recall can fail. | By design the vault keeps 14 days of bills liquid; investing uses only spare cash above that. |
 | I4 | Info | The owners can override every limit (approve any proposal, withdraw). | By design. The 2-of-3 council is the mitigation for one stolen owner key. |
 
@@ -48,5 +48,9 @@
 
 ## Recommended before real money
 
-1. An external audit of the vault, council, risk gate and Blend adapter, and of the RISC Zero guest (finding I2 included).
+1. An external audit of the vault, council, risk gate and Blend adapter, and of the RISC Zero guest (including the guest-level spacing check of I2).
 2. Upgradeable or migratable vaults, so fixes like L1 reach existing ones.
+
+## Outside review claims checked and not adopted
+
+- **"The tour reads the wrong `DepositForBurn` topic; `topics[1]` is the nonce."** That holds for CCTP **V1**, whose event begins `uint64 indexed nonce`. Fisc uses CCTP **V2**, whose `DepositForBurn` begins `address indexed burnToken` and has a different signature hash (`0x0c8c1cbd…`, which the tour matches, against V1's `0x2fa9ca89…`). On the real burn receipt, `topics[1]` is Sepolia USDC (`0x1c7d…7238`). Moving to `topics[2]` would have broken the check. The decoder is now its own module (`agent/src/cctpcheck.ts`), tested in CI on the real receipts and on tampered copies (`cctpcheck.test.ts`).

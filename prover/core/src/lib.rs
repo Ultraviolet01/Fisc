@@ -52,6 +52,25 @@ pub enum RiskError {
     OverLimit { var: i128, limit: i128 },
 }
 
+/// Where a price window stops being evenly spaced: `lag` counts points, so a
+/// `lag`-step return only spans `lag` periods if every point is one period after
+/// the last. `Err(i)` names the first point that breaks that (a gap, a repeat or
+/// an out-of-order timestamp). Checked by the prover before it proves; the zkVM
+/// guest the vaults trust predates it, so on chain the price recorder keeps its
+/// window evenly spaced (contracts/risk-gate) for vaults deployed from now on.
+pub fn evenly_spaced(points: &[Point]) -> Result<(), usize> {
+    if points.len() < 2 {
+        return Ok(());
+    }
+    let step = points[1].ts.checked_sub(points[0].ts).filter(|s| *s > 0).ok_or(1usize)?;
+    for i in 2..points.len() {
+        if points[i].ts.checked_sub(points[i - 1].ts) != Some(step) {
+            return Err(i);
+        }
+    }
+    Ok(())
+}
+
 /// Historical-simulation VaR: every `lag`-step return in the window is applied
 /// to `amount`; the loss at the 5th-percentile worst return is the VaR.
 /// Returns the VaR in token units (0 if even the bad tail is a gain).
@@ -167,5 +186,17 @@ mod tests {
     fn an_absurd_limit_product_fails_closed() {
         let p = series(|_| 100);
         let _ = check(&Input { points: p, amount: i128::MAX, limit_bps: 10_000, lag: 12 });
+    }
+
+    #[test]
+    fn evenly_spaced_windows_only() {
+        let at = |ts: &[u64]| ts.iter().map(|&t| Point { ts: t, price: 1 }).collect::<alloc::vec::Vec<_>>();
+        assert_eq!(evenly_spaced(&at(&[0, 300, 600, 900])), Ok(()));
+        assert_eq!(evenly_spaced(&at(&[0, 300, 900, 1200])), Err(2)); // a missing period
+        assert_eq!(evenly_spaced(&at(&[0, 300, 300, 600])), Err(2)); // a repeated timestamp
+        assert_eq!(evenly_spaced(&at(&[0, 300, 600, 450])), Err(3)); // out of order
+        assert_eq!(evenly_spaced(&at(&[300, 0, 300])), Err(1)); // going backwards from the start
+        assert_eq!(evenly_spaced(&at(&[5, 5])), Err(1));
+        assert_eq!(evenly_spaced(&at(&[7])), Ok(()));
     }
 }

@@ -1,0 +1,47 @@
+[
+ {
+  "asset_balance_changes": [
+   {
+    "asset_type": "credit_alphanum12",
+    "asset_code": "USDCALLCCTP",
+    "asset_issuer": "GBKCGIEERYEW2XE3KWVI3AS2NZD3HWJWF5LI7HIYZ4KMCULPS4GXQLVZ",
+    "type": "burn",
+    "from": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+    "amount": "1.9898010"
+   },
+   {
+    "asset_type": "credit_alphanum4",
+    "asset_code": "USDC",
+    "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "type": "mint",
+    "to": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+    "amount": "1.9898010"
+   },
+   {
+    "asset_type": "credit_alphanum12",
+    "asset_code": "USDCALLCCTP",
+    "asset_issuer": "GBKCGIEERYEW2XE3KWVI3AS2NZD3HWJWF5LI7HIYZ4KMCULPS4GXQLVZ",
+    "type": "burn",
+    "from": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+    "amount": "0.0001990"
+   },
+   {
+    "asset_type": "credit_alphanum4",
+    "asset_code": "USDC",
+    "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "type": "mint",
+    "to": "GBRHLONDZBDTL2XCYHVXSE65HSM264RE6FCC5ZKDJ7B3EIPQHITT2M2Y",
+    "amount": "0.0001990"
+   },
+   {
+    "asset_type": "credit_alphanum4",
+    "asset_code": "USDC",
+    "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "type": "transfer",
+    "from": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+    "to": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
+    "amount": "1.9898010"
+   }
+  ]
+ }
+]

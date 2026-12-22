@@ -345,3 +345,57 @@ fn refused_at_approval(s: &S, target: &Address, amount: &i128, var: &i128, seal:
     assert!(s.vault.try_approve_invest(&id).is_err());
     s.vault.reject_invest(&s.vault.owner(), &id);
 }
+
+/// Every point one oracle period after the one before it.
+fn evenly_spaced(w: &Vec<Point>) -> bool {
+    (1..w.len()).all(|i| w.get(i).unwrap().ts == w.get(i - 1).unwrap().ts + STEP)
+}
+
+#[test]
+fn a_missing_price_never_leaves_an_uneven_window() {
+    let s = setup();
+    let end = s.env.ledger().timestamp();
+    // 40 periods, but Reflector has no price 10 periods back.
+    let mut v = Vec::new(&s.env);
+    for i in 0..40u64 {
+        if i != 10 {
+            v.push_back(PriceData { price: 1_000_000 + i as i128, timestamp: end - i * STEP });
+        }
+    }
+    s.oracle.set(&v);
+    // Only the unbroken run up to now is kept: 10 points, all one period apart.
+    assert_eq!(s.gate.record(), 10);
+    let w = s.gate.window();
+    assert_eq!(w.len(), 10);
+    assert!(evenly_spaced(&w));
+    assert_eq!(w.last().unwrap().ts, end);
+}
+
+#[test]
+fn a_gap_between_recordings_starts_the_window_again() {
+    let s = setup();
+    let t0 = s.env.ledger().timestamp();
+    feed(&s, 30, t0, |i| 1_000_000 + i as i128);
+    assert_eq!(s.gate.record(), 30);
+    let (_, count) = s.gate.head();
+    // Two periods later, with the period in between missing at Reflector.
+    let t1 = t0 + 2 * STEP;
+    s.env.ledger().set_timestamp(t1);
+    let mut v = Vec::new(&s.env);
+    v.push_back(PriceData { price: 2_000_000, timestamp: t1 });
+    s.oracle.set(&v);
+    assert_eq!(s.gate.record(), 1);
+    let w = s.gate.window();
+    assert_eq!(w.len(), 1); // the old 30 cannot sit next to it
+    assert_eq!(w.get(0).unwrap().ts, t1);
+    assert_eq!(s.gate.head().1, count + 1); // the hash chain carries on
+    // The next period follows on: the window grows again, still evenly spaced.
+    let t2 = t1 + STEP;
+    s.env.ledger().set_timestamp(t2);
+    let mut v = Vec::new(&s.env);
+    v.push_back(PriceData { price: 2_000_100, timestamp: t2 });
+    s.oracle.set(&v);
+    assert_eq!(s.gate.record(), 1);
+    assert_eq!(s.gate.window().len(), 2);
+    assert!(evenly_spaced(&s.gate.window()));
+}

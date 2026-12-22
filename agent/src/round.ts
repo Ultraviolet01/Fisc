@@ -5,7 +5,7 @@ import { decide, short, type KnownPayee } from "./guard.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
 import { historyOf, loadState, recordPayment, saveState } from "./config.ts";
-import { preparedFor, prove, proverAvailable, readWindow, recordPrices, valueAtRisk, withinLimit } from "./risk.ts";
+import { preparedFor, unevenAt, prove, proverAvailable, readWindow, recordPrices, valueAtRisk, withinLimit } from "./risk.ts";
 import { notify } from "./telegram.ts";
 import { explorer, investDeadline, PRICE_TTL, refusal, type Vault } from "./vault.ts";
 
@@ -128,6 +128,10 @@ export async function proveInvestment(
   }
   if (now - newest() > 1800) return { skip: "the newest recorded price is over 30 minutes old, too old to leave the owners time to approve; Reflector has nothing newer" };
   const lag = Number(r.lag);
+  // `lag` counts points as periods, so a window with a missing period would stretch the
+  // risk horizon. Wait until the gap has rolled out of the window (4 hours at most).
+  const gap = unevenAt(w);
+  if (gap >= 0) return { skip: `the recorded prices are not evenly spaced (a Reflector period has no price, at point ${gap}); no proof until the gap leaves the window` };
   if (w.length < lag + 20) return { skip: `investing needs a proof, and only ${w.length} prices are recorded` };
   const v = valueAtRisk(w, amount, lag);
   if (!withinLimit(v, amount, Number(r.limit_bps))) return { skip: `value at risk ${fmt(v)} is over the owners' limit of ${Number(r.limit_bps) / 100}%` };
