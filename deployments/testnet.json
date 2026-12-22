@@ -2,7 +2,7 @@
   "network": "testnet",
   "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
   "vault_wasm_hash": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
-  "new_vault_wasm_hash": "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae",
+  "new_vault_wasm_hash": "7d097a1c6f6c6e66135905f5add9cfb0cf503c4bfb5c66cc46a594b51e0a08ff",
   "wasm_note": "vault_wasm_hash: the code the live vault above runs, read from the chain. new_vault_wasm_hash: the uploaded code new vaults are created from. A deployed vault keeps its code.",
   "start_ledger": 6366935,
   "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
@@ -95,6 +95,7 @@
     "4bb417aab5a453779e17b49a0edf84f53577d5948aff556231f02960874b54fe",
     "f0255857e51e24a8eea5f5a721e865a281d9ecd86a8bbdd5b1bf6cb149d0573f",
     "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
-    "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae"
+    "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae",
+    "7d097a1c6f6c6e66135905f5add9cfb0cf503c4bfb5c66cc46a594b51e0a08ff"
   ]
 }

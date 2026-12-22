@@ -116,6 +116,8 @@ export const VAULT_ERRORS: Record<number, string> = {
   27: "InvestPending",
   28: "InvestExpired",
   29: "Arrears",
+  30: "TooManyBills",
+  31: "TooManyProposals",
 };
 
 /** "Error(Contract, #5)" anywhere in an error becomes "PayeeBlocked (#5)". */

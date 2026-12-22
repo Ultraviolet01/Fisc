@@ -735,3 +735,74 @@ fn fuzz_no_sequence_of_calls_lets_the_agent_break_a_limit() {
     std::println!("fuzz: {paid} payments went through, {refused} were refused");
     assert!(paid > 300 && refused > 300, "paid {paid}, refused {refused}");
 }
+
+// ------------------------------------------------------------ caps
+
+#[test]
+fn at_most_50_active_bills_and_closing_one_frees_a_place() {
+    let s = setup();
+    let ids: std::vec::Vec<u32> = (0..MAX_ACTIVE_BILLS).map(|i| s.vault.add_bill(&s.vendor, &(10 + i as i128), &(30 * DAY), &(T0 + 20 * DAY), &memo(&s.env))).collect();
+    assert_eq!(err(s.vault.try_add_bill(&s.vendor, &10, &0, &T0, &memo(&s.env))), Error::TooManyBills);
+    // Removing one frees a place, and bringing a closed bill back counts against the cap too.
+    s.vault.remove_bill(&ids[0]);
+    let extra = s.vault.add_bill(&s.vendor, &10, &0, &T0, &memo(&s.env));
+    assert_eq!(err(s.vault.try_update_bill(&ids[0], &s.vendor, &10, &0, &T0)), Error::TooManyBills);
+    // A one-off bill paid closes, and its place is free again.
+    s.vault.pay(&extra);
+    s.vault.update_bill(&ids[0], &s.vendor, &10, &0, &T0);
+    assert_eq!(err(s.vault.try_add_bill(&s.vendor, &10, &0, &T0, &memo(&s.env))), Error::TooManyBills);
+}
+
+#[test]
+fn at_most_50_proposals_wait_and_settling_one_frees_a_slot() {
+    let s = setup();
+    let stranger = Address::generate(&s.env); // not approved: every bill to it is proposed
+    let bills: std::vec::Vec<u32> = (0..MAX_ACTIVE_BILLS).map(|_| s.vault.add_bill(&stranger, &10, &(30 * DAY), &T0, &memo(&s.env))).collect();
+    let pids: std::vec::Vec<u32> = bills.iter().take(MAX_OPEN_PROPOSALS as usize).map(|b| s.vault.propose(b, &symbol_short!("new"))).collect();
+    // Removing bills and adding new ones does not make room: the waiting proposals still count.
+    s.vault.remove_bill(&bills[0]);
+    let more = s.vault.add_bill(&stranger, &10, &0, &T0, &memo(&s.env));
+    assert_eq!(err(s.vault.try_propose(&more, &symbol_short!("new"))), Error::TooManyProposals);
+    // Rejecting one frees a slot; so does approving one.
+    s.vault.reject(&s.guardian, &pids[1]);
+    s.vault.propose(&more, &symbol_short!("new"));
+    s.vault.set_payee(&stranger, &PayeeStatus::Approved);
+    s.vault.approve(&pids[2]);
+    s.vault.remove_bill(&bills[3]); // the bill cap is full too: make a place
+    let last = s.vault.add_bill(&stranger, &10, &0, &T0, &memo(&s.env));
+    s.vault.propose(&last, &symbol_short!("new"));
+    let open = s.vault.proposals().iter().filter(|p| p.status == ProposalStatus::Open).count();
+    assert_eq!(open, MAX_OPEN_PROPOSALS as usize);
+}
+
+#[test]
+fn the_lists_stay_bounded_however_long_the_vault_runs() {
+    let s = setup();
+    StellarAssetClient::new(&s.env, &s.usdc.address).mint(&s.vault.address, &1_000_000);
+    let stranger = Address::generate(&s.env);
+    let rent = s.vault.add_bill(&s.vendor, &5, &DAY, &T0, &memo(&s.env)); // stays active throughout
+    for day in 0..80u64 {
+        // (inside the test agent key's 90 days)
+        s.env.ledger().set_timestamp(T0 + day * DAY);
+        for _ in 0..3 {
+            let b = s.vault.add_bill(&s.vendor, &5, &0, &(T0 + day * DAY), &memo(&s.env));
+            s.vault.pay(&b);
+        }
+        for _ in 0..2 {
+            let q = s.vault.add_bill(&stranger, &5, &0, &(T0 + day * DAY), &memo(&s.env));
+            let p = s.vault.propose(&q, &symbol_short!("new"));
+            s.vault.reject(&s.guardian, &p);
+        }
+    }
+    assert!(s.vault.bill(&400).is_some() && s.vault.proposal(&160).is_some()); // 400 bills and 160 proposals made
+    let bills = s.vault.bills();
+    let props = s.vault.proposals();
+    assert!(bills.len() <= MAX_ACTIVE_BILLS + RECENT, "{} bills listed", bills.len());
+    assert!(props.len() <= MAX_OPEN_PROPOSALS + RECENT, "{} proposals listed", props.len());
+    // The oldest active bill is still listed, and old records stay readable one by one.
+    assert_eq!(bills.get(0).unwrap().id, rent);
+    assert!(s.vault.bill(&2).is_some() && s.vault.proposal(&1).is_some());
+    // Listed oldest first.
+    let ids: std::vec::Vec<u32> = bills.iter().map(|b| b.id).collect();
+    assert!(ids.windows(2).all(|w| w[0] < w[1]));
+}

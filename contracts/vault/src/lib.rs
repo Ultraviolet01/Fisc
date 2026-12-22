@@ -77,7 +77,19 @@ pub enum Error {
     /// The owners waited too long; the proof's prices are out of date.
     InvestExpired = 28,
     Arrears = 29,
+    /// The vault already has MAX_ACTIVE_BILLS active bills: close or remove one first.
+    TooManyBills = 30,
+    /// MAX_OPEN_PROPOSALS proposals already wait for the owners: approve or reject one first.
+    TooManyProposals = 31,
 }
+
+/// Active bills a vault can hold. Every payment walks them to reserve the next 14 days
+/// of bills, so the cap keeps that walk, and so each payment's cost, bounded.
+pub const MAX_ACTIVE_BILLS: u32 = 50;
+/// Proposals that can wait for the owners at once: even a stolen agent key cannot bury them.
+pub const MAX_OPEN_PROPOSALS: u32 = 50;
+/// Closed bills and settled proposals the list views still return, newest first.
+pub const RECENT: u32 = 50;
 
 /// What the vault would do with a bill right now if the agent asked it to pay.
 #[contracttype]
@@ -207,6 +219,48 @@ enum Key {
     Invest(u32),
     /// The investment proposal waiting for the owners, if any.
     OpenInvest,
+    /// Ids of the active bills (at most MAX_ACTIVE_BILLS).
+    ActiveBills,
+    /// Ids of the proposals waiting for the owners (at most MAX_OPEN_PROPOSALS).
+    OpenProposals,
+}
+
+fn ids(env: &Env, k: &Key) -> Vec<u32> {
+    inst(env).get(k).unwrap_or(Vec::new(env))
+}
+/// Adds `id` to an index of at most `max` ids, or refuses with `full`.
+fn index_add(env: &Env, k: &Key, id: u32, max: u32, full: Error) {
+    let mut v = ids(env, k);
+    if v.contains(id) {
+        return;
+    }
+    if v.len() >= max {
+        panic_with_error!(env, full);
+    }
+    v.push_back(id);
+    inst(env).set(k, &v);
+}
+fn index_remove(env: &Env, k: &Key, id: u32) {
+    let mut v = ids(env, k);
+    if let Some(i) = v.first_index_of(id) {
+        v.remove(i);
+        inst(env).set(k, &v);
+    }
+}
+/// The ids in `index`, then the newest RECENT ids below `next` not already listed.
+fn listed(env: &Env, index: Vec<u32>, next: u32) -> Vec<u32> {
+    // Oldest first, as before: active or open ids from before the recent range, then the range.
+    let from = if next > RECENT { next - RECENT } else { 1 };
+    let mut out = Vec::new(env);
+    for i in index.iter() {
+        if i < from {
+            out.push_back(i);
+        }
+    }
+    for i in from..next {
+        out.push_back(i);
+    }
+    out
 }
 
 // ------------------------------------------------------------------ risk
@@ -339,10 +393,9 @@ fn targets(env: &Env) -> soroban_sdk::Map<Address, bool> {
 
 /// Bills that fall due within the horizon, which must stay liquid.
 fn due_soon(env: &Env) -> i128 {
-    let n: u32 = inst(env).get(&Key::NextBill).unwrap();
     let limit = env.ledger().timestamp() + HORIZON_SECS;
     let mut sum = 0i128;
-    for i in 1..n {
+    for i in ids(env, &Key::ActiveBills).iter() {
         if let Some(b) = load_bill(env, i) {
             if b.active && b.next_due <= limit {
                 // Every installment inside the horizon, counted, not walked: a weekly
@@ -509,6 +562,7 @@ fn settle(env: &Env, mut b: Bill, by: Symbol) {
     let paid_due = b.next_due;
     if b.period == 0 {
         b.active = false;
+        index_remove(env, &Key::ActiveBills, b.id);
     } else {
         b.next_due += b.period;
     }
@@ -585,6 +639,7 @@ impl Fisc {
             }
         }
         let id: u32 = inst(&env).get(&Key::NextProposal).unwrap();
+        index_add(&env, &Key::OpenProposals, id, MAX_OPEN_PROPOSALS, Error::TooManyProposals);
         inst(&env).set(&Key::NextProposal, &(id + 1));
         let p = Proposal {
             id,
@@ -618,6 +673,7 @@ impl Fisc {
             panic_with_error!(&env, Error::BadAmount);
         }
         let id: u32 = inst(&env).get(&Key::NextBill).unwrap();
+        index_add(&env, &Key::ActiveBills, id, MAX_ACTIVE_BILLS, Error::TooManyBills);
         inst(&env).set(&Key::NextBill, &(id + 1));
         let b = Bill { id, payee: payee.clone(), amount, period, next_due: first_due, memo, active: true };
         put(&env, &Key::Bill(id), &b);
@@ -637,6 +693,7 @@ impl Fisc {
         b.period = period;
         b.next_due = next_due;
         b.active = true;
+        index_add(&env, &Key::ActiveBills, bill_id, MAX_ACTIVE_BILLS, Error::TooManyBills);
         put(&env, &Key::Bill(bill_id), &b);
         env.events().publish((symbol_short!("billupd"), bill_id), (b.payee, amount, next_due));
     }
@@ -645,6 +702,7 @@ impl Fisc {
         require_owner(&env);
         let mut b = load_bill(&env, bill_id).unwrap_or_else(|| panic_with_error!(&env, Error::NoSuchBill));
         b.active = false;
+        index_remove(&env, &Key::ActiveBills, bill_id);
         put(&env, &Key::Bill(bill_id), &b);
         env.events().publish((symbol_short!("billdel"), bill_id), ());
     }
@@ -871,6 +929,7 @@ impl Fisc {
         }
         p.status = ProposalStatus::Approved;
         put(&env, &Key::Proposal(proposal_id), &p);
+        index_remove(&env, &Key::OpenProposals, proposal_id);
         settle(&env, b, symbol_short!("owner"));
     }
 
@@ -900,6 +959,7 @@ impl Fisc {
         }
         p.status = ProposalStatus::Rejected;
         put(&env, &Key::Proposal(proposal_id), &p);
+        index_remove(&env, &Key::OpenProposals, proposal_id);
         // A rejection settles that due date, as a payment would: a recurring bill
         // moves to its next due date and a one-off bill closes. So the agent cannot
         // raise the same payment again, and a stolen key cannot nag the owners with it.
@@ -908,6 +968,7 @@ impl Fisc {
             if b.active && b.next_due == p.due && b.payee == p.payee && b.amount == p.amount {
                 if b.period == 0 {
                     b.active = false;
+                    index_remove(&env, &Key::ActiveBills, b.id);
                 } else {
                     b.next_due += b.period;
                 }
@@ -927,10 +988,12 @@ impl Fisc {
         load_bill(&env, bill_id)
     }
 
+    /// Every active bill, then the newest closed ones: at most MAX_ACTIVE_BILLS + RECENT,
+    /// however long the vault runs. Any bill stays readable with `bill`.
     pub fn bills(env: Env) -> Vec<Bill> {
         let n: u32 = inst(&env).get(&Key::NextBill).unwrap();
         let mut out = Vec::new(&env);
-        for i in 1..n {
+        for i in listed(&env, ids(&env, &Key::ActiveBills), n).iter() {
             if let Some(b) = load_bill(&env, i) {
                 out.push_back(b);
             }
@@ -942,10 +1005,12 @@ impl Fisc {
         env.storage().persistent().get(&Key::Proposal(proposal_id))
     }
 
+    /// Every open proposal, then the newest settled ones: at most MAX_OPEN_PROPOSALS + RECENT.
+    /// Any proposal stays readable with `proposal`.
     pub fn proposals(env: Env) -> Vec<Proposal> {
         let n: u32 = inst(&env).get(&Key::NextProposal).unwrap();
         let mut out = Vec::new(&env);
-        for i in 1..n {
+        for i in listed(&env, ids(&env, &Key::OpenProposals), n).iter() {
             if let Some(p) = env.storage().persistent().get(&Key::Proposal(i)) {
                 out.push_back(p);
             }
