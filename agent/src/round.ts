@@ -4,7 +4,7 @@
 import { decide, short, type KnownPayee } from "./guard.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
-import { historyOf, loadState, recordPayment, saveState } from "./config.ts";
+import { firstRefusal, historyOf, loadState, recordPayment, saveState } from "./config.ts";
 import { preparedFor, unevenAt, prove, proverAvailable, readWindow, recordPrices, valueAtRisk, withinLimit } from "./risk.ts";
 import { notify } from "./telegram.ts";
 import { explorer, investDeadline, PRICE_TTL, refusal, type Vault } from "./vault.ts";
@@ -81,7 +81,10 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
       } else if (d.action === "defer") {
         line.reason = d.detail;
       } else if (d.alert) {
-        await notify(`Refused bill #${b.id} "${b.memo}": ${d.reason}. Nothing was signed.`);
+        // Once per bill, payee and reason: a blocked payee stays blocked, so later rounds stay quiet.
+        if (firstRefusal(state, `${vault.id}/${b.id}/${b.payee}/${b.amount}/${d.reason}`)) {
+          await notify(`Refused bill #${b.id} "${b.memo}": ${d.reason}. Nothing was signed. (Told once; remove the bill to stop it being checked.)`);
+        }
       }
     } catch (e) {
       const why = refusal(e);

@@ -21,7 +21,7 @@ export function knownPayees(): KnownPayee[] {
 
 /** What the agent paid each payee before, for the spike check. Kept next to the agent. */
 const STATE = resolve(process.env.FISC_STATE ?? fileURLToPath(new URL("../.fisc-state.json", import.meta.url)));
-type State = { history: Record<string, string[]>; telegramOffset?: number; telegramChat?: string; telegramLink?: string };
+type State = { history: Record<string, string[]>; refused?: string[]; telegramOffset?: number; telegramChat?: string; telegramLink?: string };
 
 export function loadState(): State {
   if (!existsSync(STATE)) return { history: {} };
@@ -36,4 +36,13 @@ export function historyOf(s: State, payee: string): bigint[] {
 export function recordPayment(s: State, payee: string, amount: bigint) {
   (s.history[payee] ??= []).push(amount.toString());
   s.history[payee] = s.history[payee].slice(-12);
+}
+
+/** True the first time a refusal is seen; remembered with the run state (the last 500). */
+export function firstRefusal(s: State, key: string): boolean {
+  const seen = (s.refused ??= []);
+  if (seen.includes(key)) return false;
+  seen.push(key);
+  s.refused = seen.slice(-500);
+  return true;
 }
