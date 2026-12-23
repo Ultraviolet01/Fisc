@@ -143,36 +143,11 @@ export function App() {
     setPage("overview");
   };
 
-  // 1. Not connected and not just looking: the Connect panel on a plain backdrop.
-  if (!signer && !viewing) {
-    return (
-      <>
-        <div className="backdrop" aria-hidden="true" />
-        <ConnectPanel onSigner={setSigner} onLookAround={() => setViewing(true)} />
-      </>
-    );
-  }
-
-  // 2. Connected, no company of their own and no seat on the demo council: name the first one.
+  // Before the dashboard is usable, a panel sits over it, blurred: connect a wallet, or, once
+  // connected with no company of their own and no seat on the demo council, name the first one.
   const own = signer ? companies.filter((c) => c.vault !== DEMO.vault) : [];
   const demoMember = signer && Object.values((deployment as { council_members?: Record<string, string> }).council_members ?? {}).includes(signer.address);
-  if (signer && own.length === 0 && !viewing && !demoMember && !linked) {
-    return (
-      <>
-        <div className="backdrop" aria-hidden="true" />
-        <CreatePanel
-          signer={signer}
-          first
-          onDemo={() => setViewing(true)}
-          onCreated={(vault, name) => {
-            setCompanies(saveCompany(signer.address, { vault, name }));
-            setSelected(vault);
-            setPage("overview");
-          }}
-        />
-      </>
-    );
-  }
+  const gate = viewing ? null : !signer ? "connect" : own.length === 0 && !demoMember && !linked ? "first" : null;
 
   const name = companies.find((c) => c.vault === selected)?.name ?? "This company";
   const pageProps: PageProps | null =
@@ -203,7 +178,7 @@ export function App() {
 
   return (
     <>
-      <div className={`app ${panel ? "behind" : ""}`}>
+      <div className={`app ${gate ? "behind gated" : panel ? "behind" : ""}`} inert={!!gate}>
         <Sidebar
           companies={companies}
           selected={selected}
@@ -224,7 +199,7 @@ export function App() {
           onPauseToggle={togglePause}
         />
         <main className="main">
-          {!signer && (
+          {!signer && !gate && (
             <div className="banner">
               Viewing {name} read-only on Stellar testnet.{" "}
               <button className="link-btn" onClick={signOut}>
@@ -273,6 +248,19 @@ export function App() {
         </main>
       </div>
 
+      {gate === "connect" && <ConnectPanel onSigner={setSigner} onLookAround={() => setViewing(true)} />}
+      {gate === "first" && signer && (
+        <CreatePanel
+          signer={signer}
+          first
+          onDemo={() => setViewing(true)}
+          onCreated={(vault, name) => {
+            setCompanies(saveCompany(signer.address, { vault, name }));
+            setSelected(vault);
+            setPage("overview");
+          }}
+        />
+      )}
       {panel === "add" && signer && (
         <CreatePanel
           signer={signer}
