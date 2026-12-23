@@ -235,7 +235,7 @@ export function Security() {
       <ul>
         <li>If you approve a fraudster's account and list their bill, the agent can pay it inside your limits. The agent's lookalike check would still hold it, but a stolen key skips the agent's checks. Approve only accounts you have verified; the caps bound the damage.</li>
         <li>This runs on Stellar testnet. The contracts have not been audited.</li>
-        <li>Freighter signing in the app is built but untested; browser signing was tested with testnet keys.</li>
+        <li>Freighter signing was tested in the app with its desktop browser extension on testnet, not with its mobile app.</li>
       </ul>
     </GuidePage>
   );
@@ -265,7 +265,7 @@ export function Docs() {
 
       <h2 id="start">Get started</h2>
       <ol>
-        <li>Install <a href="https://www.freighter.app" target="_blank" rel="noreferrer">Freighter</a>, set it to Testnet, and fund the account from Stellar's friendbot. (Freighter signing is built but not yet tested; the browser flows were tested with testnet keys.)</li>
+        <li>Install <a href="https://www.freighter.app" target="_blank" rel="noreferrer">Freighter</a>, set it to Testnet, and fund the account from Stellar's friendbot. Use the desktop browser extension: signing has not been tested with the mobile app.</li>
         <li>Open the app and connect. If you don't own a company yet, name your first one and set its limits; Fisc creates your vault in one transaction you sign.</li>
         <li>Deposit USDC from your wallet, approve your payees, and list your bills.</li>
       </ol>

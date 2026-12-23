@@ -947,3 +947,30 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--t
 .tg-row input { min-width: 200px; flex: 0 1 240px; }
 .btn.disabled { opacity: 0.55; pointer-events: none; }
 .err { color: var(--bad, #b42318); }
+
+/* Checkboxes keep their own size, not a text input's. */
+.check-row input { flex: 0 0 auto; width: 18px; height: 18px; margin: 2px 0 0; padding: 0; }
+/* Council proposals name whole addresses: break them instead of widening the page. */
+.ms-prop > span:not(.pill), .ms-prop b { min-width: 0; overflow-wrap: anywhere; }
+.btn, .pill, .seg button { white-space: nowrap; }
+.btn, .pill { flex-shrink: 0; }
+.seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+input[type="file"] { height: auto; padding: 8px 12px; }
+
+/* Phones and small tablets: name and theme switch on one line, controls big enough to tap. */
+@media (max-width: 900px) {
+  .sidebar { position: relative; padding-bottom: 4px; }
+  .sidebar > .wordmark { display: block; align-self: flex-start; padding: 0; line-height: 36px; margin-bottom: 10px; }
+  .sidebar > .switch { margin-top: 0; }
+  .sidebar .theme-row { position: absolute; top: 12px; right: 16px; padding: 0; }
+  .sidebar .theme-row > span { display: none; }
+  .pchart-tabs button { min-height: 32px; padding: 4px 12px; }
+  .panel .link.new { min-height: 32px; line-height: 32px; margin-top: 6px; }
+  .panel .link.new.centered-block { margin-left: auto; margin-right: auto; }
+  /* iOS zooms into any field under 16px. */
+  input, textarea, select { font-size: 16px; }
+}
+@media (max-width: 640px) {
+  .wallet-row .add-wallet { grid-column: auto; }
+}
+.ms-prop > .pill { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
