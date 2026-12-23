@@ -76,7 +76,9 @@ export function Sidebar(props: {
 
   return (
     <aside className="sidebar">
-      <span className="wordmark">FISC</span>
+      <a className="wordmark" href="/" aria-label="Fisc home">
+        FISC
+      </a>
 
       <div className="switch" ref={ref}>
         <button className={`company-card ${open ? "open" : ""}`} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>

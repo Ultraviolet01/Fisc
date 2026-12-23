@@ -55,8 +55,10 @@ export function ConnectPanel({ onSigner, onLookAround }: { onSigner: (s: Signer)
   const [secret, setSecret] = useState("");
   return (
     <Overlay>
-      <section className="card panel center" role="dialog" aria-labelledby="connect-title">
-        <span className="wordmark">FISC</span>
+      <section className="card panel center connect" role="dialog" aria-labelledby="connect-title">
+        <a className="wordmark" href="/" aria-label="Fisc home">
+          FISC
+        </a>
         <h1 className="serif" id="connect-title">
           Connect your wallet to open your treasury
         </h1>
@@ -111,6 +113,9 @@ export function ConnectPanel({ onSigner, onLookAround }: { onSigner: (s: Signer)
             The vault refuses anything else
           </div>
         </div>
+        <a className="link new" href="/">
+          Back to home
+        </a>
       </section>
     </Overlay>
   );
@@ -156,7 +161,9 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
     <Overlay onClose={props.onClose}>
       <section className="card panel form" role="dialog" aria-labelledby="create-title">
         <div className="panel-top">
-          <span className="wordmark small">FISC</span>
+          <a className="wordmark small" href="/" aria-label="Fisc home">
+            FISC
+          </a>
           <span className="muted small">
             Signed in as <span className="mono ink">{short(props.signer.address)}</span>
           </span>
