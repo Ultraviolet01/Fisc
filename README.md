@@ -8,6 +8,8 @@ Small companies have no treasury team. Bills are paid by hand, and fake "we chan
 
 Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) ; **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic.
 
+**Live app (Stellar testnet):** [fisc-app.vercel.app](https://fisc-app.vercel.app/app)
+
 ## For judges: the two-minute version
 
 | | Where to look |
@@ -27,7 +29,7 @@ git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
-`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 206 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
+`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 208 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
 
 ## The demo company, in one picture
 
@@ -53,6 +55,8 @@ every 15 minutes, the same agent key, on every vault in the on-chain register:
 **The savings loop, run live by the scheduled agent on 21 Dec 2026:** a scheduled agent run on GitHub (started by hand) [recorded fresh Reflector prices](https://stellar.expert/explorer/testnet/tx/a6f2ba731503dee0fce8babb11cc31c6f1c390d69601e0f355274a3896911059), built the proof and [proposed investing 201 spare USDC](https://stellar.expert/explorer/testnet/tx/b6028b6485c059ffd7215f0b5239e05790d9fce8d27987df1c3317bc3aa0e183), with a proven value at risk of 0.055 (0.27%, limit 0.5%). The vault verified the proof on chain and moved nothing. The owner [approved](https://stellar.expert/explorer/testnet/tx/95e00a3cd6d9923fff67bf4aca8ed5fb0a3a1fcb8cd3ea873a017bf127c28024), and the 201 went into Blend's pool.
 
 **Again on 22 Dec 2026, under the stricter risk check** (the guest that refuses uneven price windows, and the evenly spaced recorder): the scheduled agent run [recorded prices on the new recorder](https://stellar.expert/explorer/testnet/tx/1ed88262c5e2e3d3598b092449ec6403fd0766c316d3f17d96c52729290e936e). The keyless proving job made the proof with the new guest (image `1105add3…`), and the agent [proposed investing 100 spare USDC](https://stellar.expert/explorer/testnet/tx/41a772876e6bd5c753d2d8ae09276572e536163d69037e6d31b11127dfba203b), with a proven value at risk of 0.0147 (0.015%). The owner [approved](https://stellar.expert/explorer/testnet/tx/c76131053a51bc898201a6d6de7e5c7ad2aaf7897dc6ffcdc4ef3ed4bb9ded1a), and the 100 went into Blend (position 201.04 → 301.04).
+
+**And for another company, on 24 Dec 2026:** Feliex, a company created in the app with its own owner wallet. The scheduled agent [proposed lending its 400 spare Blend USDC](https://stellar.expert/explorer/testnet/tx/a2e91cd5ea7098f311d8ef3d1ab1c6a1e3d393af9d169ad3677f9299287a0e1e) with a proven value at risk of 0.036, the owner [approved it in the dashboard](https://stellar.expert/explorer/testnet/tx/7f2a943a1522c39d12e7cc3a2895df3750a69fdaa772349843c0f12870262842), and the 400 went into Blend and started earning.
 
 **The bills loop, run live:** the owners used the Telegram bot to [reject a lookalike payment](https://stellar.expert/explorer/testnet/tx/0a4092a0da2834ec948639cced3f32a7524fdf6bf9409fd07f6eba99493f88d8) and [block that payee](https://stellar.expert/explorer/testnet/tx/16859be81716ca20d46d9f4967650163a50fa10383b351d78a63a52899f9b708) on the vault. Claude held a phishing invoice while the agent paid a routine bill ([details](docs/DETAILS.md#deferral-and-claude-run-live)).
 
@@ -109,6 +113,7 @@ The same list, with every transaction, is [`deployments/showcase.json`](deployme
 | Capability | Vault | How it ran |
 |---|---|---|
 | Agent proves value at risk, proposes an investment; owner approves; cash goes to Blend | **Savings** `CBFK7Q…5BQN` | By the scheduled agent |
+| The same for a second company created in the app ([`7f2a943a…`](https://stellar.expert/explorer/testnet/tx/7f2a943a1522c39d12e7cc3a2895df3750a69fdaa772349843c0f12870262842)) | Feliex Savings `CBJNEE…UQ6C` | By the scheduled agent; approved in the dashboard |
 | Forged, reused, mismatched and over-limit proofs refused, each with one exact error | **Savings** `CBFK7Q…5BQN` | `npm run demo-proof-invest` |
 | Pay listed bills alone, inside the limits | First bills vault `CCCOVM…4LCJ` | By the scheduled agent |
 | First payment approved by the council; then Claude reviews the payee's next bill and the agent pays it alone ([`d44b858c…`](https://stellar.expert/explorer/testnet/tx/d44b858c1dc526092383c19b19e94ba4508c0671f11f4b2844f2045ee4dbcff4)) | **Bills** `CAFGKB…W3RZ` | By the scheduled agent |
@@ -142,9 +147,9 @@ Before paying alone, the agent also runs off-chain checks: a payee never paid be
 | | How it ran |
 |---|---|
 | Bills: pay, defer, check, Claude review, propose, Telegram alerts | **The live system.** The scheduled agent, every 15 minutes, on every registered vault. |
-| Savings: record prices, prove, propose; then the owner approves | **The live system.** Same agent, same run: proving is a step of the normal round ([`round.ts`](agent/src/round.ts)), not a separate tool. On GitHub the round builds the RISC Zero prover once (cached) and runs the final Groth16 step in Docker. The owner approves from the dashboard's Approvals page or with the council; the guardian can reject from Telegram. `demo-proof-invest` and its proving workflow exist only to show the attacks being refused. The guest program is built reproducibly in RISC Zero's Docker builder ([`build-guest.yml`](.github/workflows/build-guest.yml)), so anyone can rebuild it and get the image ID the vault trusts. |
-| Storage renewal (keeps every vault's data from expiring) | **The live system**, once a day in the same run. |
-| Telegram guardian | **Live.** A Cloudflare Worker answers commands at once, for up to ten companies per chat. Only the person who linked a chat can command it; its webhook, alert and setup routes each need a secret derived from the bot token. |
+| Savings: record prices, prove, propose; then the owner approves | **The live system.** The same agent, in its own run after each bills round ([`invest.yml`](.github/workflows/invest.yml)), so bills never wait for a proof. On GitHub that run builds the RISC Zero prover once (cached) and runs the final Groth16 step in Docker. The owner approves from the dashboard's Approvals page or with the council; the guardian can reject from Telegram. `demo-proof-invest` and its proving workflow exist only to show the attacks being refused. The guest program is built reproducibly in RISC Zero's Docker builder ([`build-guest.yml`](.github/workflows/build-guest.yml)), so anyone can rebuild it and get the image ID the vault trusts. |
+| Storage renewal (keeps every vault's data from expiring) | **The live system**, once a day in a bills round. |
+| Telegram guardian | **Live.** A Cloudflare Worker answers commands at once, for up to ten companies per chat. `/pending` lists bills and investments waiting; Reject works there, while Approve only explains where the owners sign, and warns when a bill looks like a fake. Only the person who linked a chat can command it; its webhook, alert and setup routes each need a secret derived from the bot token. |
 | Cross-chain USDC (Circle CCTP) with Ethereum, Arbitrum and Base Sepolia | **Run on its own**, both directions, with `npm run cctp`. The agent does not start transfers. |
 | Council handover, multisig to council, invoice reader, CSV import, stolen-key attack suite | **Run on their own** on testnet ([details](docs/DETAILS.md)). |
 
