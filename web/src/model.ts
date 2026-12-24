@@ -65,6 +65,7 @@ const REASONS: Record<string, string> = {
   addrlook: "Account imitates one you already pay",
   duplicate: "Looks like an invoice you already listed",
   pressure: "Bill text reads like pressure or an instruction",
+  firstpay: "First payment to this payee: approve it once, then bills like it are paid without asking",
   spike: "Over 25% above this payee's usual amount",
   newpayee: "Payee not approved yet",
   overcap: "Over the per-payment cap",

@@ -111,3 +111,18 @@ export function duplicateOf<T extends Listed>(bill: Listed, listed: T[]): { of: 
   }
   return undefined;
 }
+
+/** Records numbered below the newest listed one that the list left out, a few at a time. Any failure throws. */
+export async function unlisted<T extends { id: number }>(listed: T[], read: (id: number) => Promise<T | undefined>, skip: (id: number) => boolean = () => false): Promise<T[]> {
+  const have = new Set(listed.map((x) => x.id));
+  const ids: number[] = [];
+  for (let id = 1; id < Math.max(0, ...have); id++) if (!have.has(id) && !skip(id)) ids.push(id);
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 10) {
+    for (const [j, x] of (await Promise.all(ids.slice(i, i + 10).map(read))).entries()) {
+      if (!x) throw new Error(`record #${ids[i + j]} could not be read`); // never a guess about the past
+      out.push(x);
+    }
+  }
+  return out;
+}

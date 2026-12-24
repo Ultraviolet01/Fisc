@@ -14,7 +14,7 @@ Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's lo
 |---|---|
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
-| **Code quality** | 266 tests, including property tests against a second model of the vault's rules and Blend's real contracts failing in every way we could cause, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). Every Fisc contract on testnet rebuilds byte for byte from this repository (`npm run verify-wasm`). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Code quality** | 276 tests, including property tests against a second model of the vault's rules and Blend's real contracts failing in every way we could cause, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). Every Fisc contract on testnet rebuilds byte for byte from this repository (`npm run verify-wasm`). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
 
 ## See it in one command
@@ -27,7 +27,7 @@ git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
-`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 197 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
+`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 201 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
 
 ## The demo company, in one picture
 
@@ -115,6 +115,7 @@ The same list, with every transaction, is [`deployments/showcase.json`](deployme
 | Council moves the company to a fresh vault on the newest code | **Bills** `CAFGKB…W3RZ` | `npm run new-bills-vault` |
 | A stolen agent key: 13 attacks refused | First bills vault `CCCOVM…4LCJ` | `npm run attack` (simulation) |
 | USDC round trip with Ethereum Sepolia (Circle CCTP) | First bills vault `CCCOVM…4LCJ` | `npm run cctp` |
+| A new payee's first payment goes to the owner; after approval the agent pays the next ones alone | `CD4RIR…4SIU` | `npm run demo-defer` |
 | Deferral: a bill waits for cash rather than break the buffer | `CAUGSQ…XC3N` | `npm run demo-defer` |
 | Claude reviews payments inside a round: one paid, two held | `CBURH4…A4KX` | `demo-review-round.ts` |
 | A rejected bill cannot be proposed again | `CBTDJD…GNK7` | `demo-reject.ts` |
@@ -131,7 +132,7 @@ Each one-off demo ran on its own fresh vault, so one demo's state could not hide
 | **Guardian** (Telegram) | Pause, block a payee, reject a proposal. | Anything that loosens a rule. |
 | **Owners** (council, 2 of 3) | Everything: list bills, approve payees and proposals, set limits, approve investments. | Pay a blocked payee, or approve an investment on prices over 2 hours old. |
 
-Before paying alone, the agent also runs off-chain checks: lookalike names, address poisoning, pressure words, and amounts more than 25% above usual. Claude Haiku 5.5 reviews each payment too. Both can only turn a payment into a proposal, never the reverse. Fisc uses Claude Haiku 5.5 only.
+Before paying alone, the agent also runs off-chain checks: a payee never paid before, lookalike names, address poisoning, pressure words, possible duplicates, and amounts more than 25% above usual. What a payee has been paid is read from the vault's own records. Claude Haiku 5.5 reviews each payment too. Both can only turn a payment into a proposal, never the reverse. Fisc uses Claude Haiku 5.5 only.
 
 ## What runs together, and what was run on its own
 
@@ -148,14 +149,14 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests (266):** 85 contract tests (vault 44, council 8, risk gate 12, Blend adapter 15, alert link 2, profile 4), 106 agent (including the CCTP evidence decoders, on the real receipts), 52 dashboard, 11 Worker, and 12 for the proof's maths.
+- **Tests (276):** 85 contract tests (vault 44, council 8, risk gate 12, Blend adapter 15, alert link 2, profile 4), 116 agent (including the CCTP evidence decoders, on the real receipts), 52 dashboard, 11 Worker, and 12 for the proof's maths.
 - **Property tests** ([`props.rs`](contracts/vault/src/props.rs)): 512 new random sequences on every run of deposits, bills, payments, proposals, loans, recalls and governance changes (new owner, agent, guardian, limits, payees, pause), called by the right person, the wrong one, or someone posing as the right one. After every call the vault must agree with a separately written model of the rules: what it accepts, every balance and role, and no money made or lost. Seven bugs planted in the vault were all caught.
 - **Blend failure tests** ([`blend_failures.rs`](contracts/blend-adapter/src/blend_failures.rs)): Blend's own contracts, the same pool code as on testnet, with too little cash to withdraw, a dead or stale price oracle, a frozen pool, a disabled asset, a full supply cap and changed rates. Money is never lost track of, and a refused call moves nothing.
 - **Deployed code check** (`npm run verify-wasm`, and on every push): rebuilds every contract from its commit and compares SHA-256 hashes with the chain, for Fisc's contracts and for every vault anyone has registered.
-- **Duplicate invoices** ([`duplicate.test.ts`](agent/src/duplicate.test.ts)): one invoice sent again with its number, amount, date, account or supplier changed, hidden characters, look-alike letters, and 5,000 random disguises. The dashboard warns before the bill is added; the agent hands a copy to the owners instead of paying it.
+- **Duplicate invoices** ([`duplicate.test.ts`](agent/src/duplicate.test.ts)): one invoice sent again with its number, amount, date, account or supplier changed, hidden characters, look-alike letters, and 5,000 random disguises. The dashboard warns before the bill is added; the agent hands a copy to the owners instead of paying it, comparing with every bill the vault has ever listed.
 - **Fuzz and mutation tests** (seeded, so any failure replays):
   - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
-  - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.
+  - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok, the payee has been paid before and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.
   - *Proof:* the Rust code the zkVM guest runs gives the agent's answers on 400 generated windows (value at risk, spacing, window hash). 20,000 damaged windows (a gap, a repeat, a swap, a shifted time) never pass the guest's check, and any change to a proof's input changes its journal.
   - *Mutation:* thousands of one-field changes to the real CCTP receipts (token, amount, depositor, recipient, nonce, sender, domain, issuer, duplicated or missing events), and to a prepared proof's input. None is accepted as the original. This found one weakness, now fixed: the decoder read an address without checking the 12 zero bytes in front of it.
 - **Bounded by design:** at most 50 active bills and 50 proposals waiting for the owners, so neither a stolen agent key nor years of use can bury the owners or make payments costlier. The bill and proposal lists return everything open plus the 50 newest closed records; older ones stay readable one by one.

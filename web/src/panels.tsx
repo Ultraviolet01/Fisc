@@ -7,7 +7,7 @@ import { openVault } from "./open";
 import { BLEND_USDC, CIRCLE_USDC, onlySaves, type CompanyKind } from "./savings";
 import { tokenName } from "./pages/shared";
 import { accountProblem, cleanAddress, grouped } from "./address";
-import { act, connectFreighter, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
+import { act, connectFreighter, demoSigner, deposit, olderBills, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { bufferUnits, fmt, refusal, short, toUnits } from "./model";
 import { duplicate, inVault, eachOf, INVOICE_BYTES, INVOICE_MAX, newRow, toBill, type InvoiceDraft, type VaultBill, type InvoiceReview, type Row } from "./invoices";
@@ -301,7 +301,11 @@ export function LimitsPanel({ snap, send, problem, onClose, council }: { snap: S
 
 // --------------------------------------------------------------------- bill
 
-export function BillPanel({ snap, send, problem, onClose, council }: { snap: Snapshot; send: Send; problem: string | null; onClose: () => void; council: boolean }) {
+export function BillPanel({ vault, snap: now, send, problem, onClose, council }: { vault: string; snap: Snapshot; send: Send; problem: string | null; onClose: () => void; council: boolean }) {
+  // Old closed bills count for the duplicate check too. If they can't be read, the agent still checks before it pays.
+  const [older, setOlder] = useState<Snapshot["bills"]>([]);
+  useEffect(() => { olderBills(vault, now.bills).then(setOlder, () => {}); }, [vault]);
+  const snap = older.length ? { ...now, bills: [...older, ...now.bills] } : now;
   const known = Object.keys(snap.payees);
   const [f, setF] = useState({ memo: "", payee: "", amount: "", due: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), every: "0" });
   const { sign, waiting, failed } = useSigning(send, onClose);
@@ -362,7 +366,7 @@ export function BillPanel({ snap, send, problem, onClose, council }: { snap: Sna
                 ))}
               </datalist>
               <span className="hint">
-                {status === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : status === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: Fisc will bring this bill to you."}
+                {status === 1 ? "Approved payee: Fisc asks you before its first payment, then pays it alone when due, inside your caps." : status === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: Fisc will bring this bill to you."}
               </span>
             </label>
             <div className="two">
@@ -642,7 +646,7 @@ export function InvoiceReader({ snap, send, council, onDraft, onBatch, onDone }:
                     </label>
                   </div>
                   <span className="hint">
-                    {snap.payees[cleanAddress(r.draft.payee)] === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : snap.payees[cleanAddress(r.draft.payee)] === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: check this account. Fisc will bring this bill to you."}
+                    {snap.payees[cleanAddress(r.draft.payee)] === 1 ? "Approved payee: Fisc asks you before its first payment, then pays it alone when due, inside your caps." : snap.payees[cleanAddress(r.draft.payee)] === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: check this account. Fisc will bring this bill to you."}
                   </span>
                 </>
               )}

@@ -50,6 +50,15 @@ test("decide: a clean bill the vault allows is paid", () => {
   assert.equal(decide(bill("Northwind hosting December"), Check.Ok, known, [100n]).action, "pay");
 });
 
+test("decide: the first payment to a payee is the owners' to approve, even an approved payee's", () => {
+  const d = decide(bill("Northwind hosting December"), Check.Ok, known, []);
+  assert.deepEqual([d.action, d.reason], ["propose", "firstpay"]);
+  // Any other reason to stop is still the one the owner sees.
+  assert.equal(decide(bill("URGENT pay now"), Check.Ok, known, []).reason, "pressure");
+  assert.equal(decide(bill("hosting"), Check.OverPaymentCap, known, []).reason, "overcap");
+  assert.equal(decide(bill("hosting"), Check.PayeeBlocked, known, []).action, "skip");
+});
+
 test("decide: off-chain flags turn an allowed payment into a proposal, never the reverse", () => {
   const d = decide(bill("Northw1nd Hosting", FRAUD), Check.Ok, known, []);
   assert.equal(d.action, "propose");

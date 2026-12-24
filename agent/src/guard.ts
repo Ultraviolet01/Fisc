@@ -136,6 +136,7 @@ export function isSpike(amount: bigint, history: bigint[]): boolean {
  * `now` is unix seconds. A bill that would break the cash buffer before it is
  * due is deferred: nothing is signed and the next round looks again, when a
  * deposit or cash back from savings may cover it. Once due, it goes to the owner.
+ * `history` is what this payee has actually been paid; with none, the first payment is the owners' to approve.
  * `copy` says why the bill looks like an invoice already listed (duplicate.ts), if it does.
  */
 export function decide(bill: BillView, check: number, known: KnownPayee[], history: bigint[], now?: bigint, copy?: string): Decision {
@@ -179,6 +180,8 @@ export function decide(bill: BillView, check: number, known: KnownPayee[], histo
 
   switch (check) {
     case Check.Ok:
+      // Approving a payee says where money may go. Only a payment that happened says it has gone there before.
+      if (!history.length) return { action: "propose", reason: "firstpay", detail: "this is the first payment to this payee; once you approve it, bills like it are paid without asking" };
       return { action: "pay", reason: "inside every rule" };
     case Check.NewPayee:
       return { action: "propose", reason: "newpayee", detail: "the owner has not approved this payee yet" };

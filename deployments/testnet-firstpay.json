@@ -1,0 +1,73 @@
+{
+  "owner": "GAXNRCEKWZGFSPTJR3XNBEI7LX4LQDW5CAHYERCLVWUSICG5MHGBN4K7",
+  "agent": "GCMXTLVTJCKNIDAZFZGMVK2WGCXZD6YWFP3GMRGT4M5DJNRR53H6HCQ2",
+  "payee": "GCFGWY7RQBGJFVCHFRLSV7V62YMB463JD2NOGS4ERR5VJSA5626KI7OO",
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "vault": "CD4RIR3FQXCXDY3KUA4FITSQ2N4LT4XNHDMMY56JGRVSGO5KPI7N4SIU",
+  "create": "e7bffc9a8e05245c065bcdeb3f653b9b337dd8a91732adf5af0c25a4522b2a12",
+  "fund": "9c706ecdb4e4fd95111f9cfcbf151e55ec6004c5508b585445cd2f08cbb59ec2",
+  "approve": "cc27ddd32f5e77b6aa28b74f8169185feb725b63d94afb912606086f32037f22",
+  "bill_first": "12adc2d0f018f83decdf4c38b60ef44f1d8ae15293771a58f604d3b1fe2643b1",
+  "round0": [
+    {
+      "bill": 0,
+      "memo": "idle cash",
+      "action": "none",
+      "reason": "no savings target configured"
+    },
+    {
+      "bill": 1,
+      "memo": "Northwind setup (first bill)",
+      "action": "propose",
+      "reason": "firstpay: this is the first payment to this payee; once you approve it, bills like it are paid without asking",
+      "hash": "7d6372538cd113c7b9004061d255b875b45d02f398bca31b81eb040af7c9878a"
+    }
+  ],
+  "first_approved": "6565e291aea9d99d7a80c0d7a966b60ed2130722daf0bb259f65d5bc07acab92",
+  "bill_early": "2b603b9497863c0a31eea994bb659d507566014c11ad35718a14c43e15b8360c",
+  "bill_due": "536bef5e96da6dbe42b04cb9fa7b35060e3d0f080d83bc8d72b67d112399b57c",
+  "round1": [
+    {
+      "bill": 0,
+      "memo": "idle cash",
+      "action": "none",
+      "reason": "short of cash for upcoming bills and nothing invested to bring back"
+    },
+    {
+      "bill": 2,
+      "memo": "Northwind Hosting (due in 2 days)",
+      "action": "defer",
+      "reason": "paying it now would take the vault below the cash buffer; waiting until it is due or more cash comes in"
+    },
+    {
+      "bill": 3,
+      "memo": "Northwind support (due today)",
+      "action": "propose",
+      "reason": "buffer: would leave less than the cash buffer",
+      "hash": "bb55d825ec96d1e5d873ff7f63dac696b389c49dad267d059070c462f458fcba"
+    }
+  ],
+  "deposit": "d0bfd3e74aa3c35580e026e600d9f1ca82a2aeb038dc8e488a1950e8c8df56cd",
+  "round2": [
+    {
+      "bill": 0,
+      "memo": "idle cash",
+      "action": "none",
+      "reason": "no savings target configured"
+    },
+    {
+      "bill": 2,
+      "memo": "Northwind Hosting (due in 2 days)",
+      "action": "pay",
+      "reason": "inside every rule",
+      "hash": "e259610f4a7958de20350996ac4e6ff82059b9a8869139d5502d75fd4893d267"
+    },
+    {
+      "bill": 3,
+      "memo": "Northwind support (due today)",
+      "action": "pay",
+      "reason": "inside every rule",
+      "hash": "2383a11430472a7a8302193ef6a6a4ead2d4e1ab382b5ed98ea74e1c57d61b09"
+    }
+  ]
+}

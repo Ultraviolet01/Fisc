@@ -65,6 +65,7 @@ test("fuzz: the agent pays alone only when the vault says Ok and no warning sign
       assert.equal(lookalikeOf(c.bill.memo, c.bill.payee, c.known), undefined, why);
       assert.equal(pressureIn(c.bill.memo), undefined, why);
       assert.equal(isSpike(c.bill.amount, c.history), false, why);
+      assert.ok(c.history.length, why); // never a first payment
     }
     // What the vault refuses outright is never paid or put to the owners.
     if ([Check.Paused, Check.NoSuchBill, Check.BillInactive, Check.NotDue, Check.PayeeBlocked].includes(c.check as never)) assert.equal(d.action, "skip", why);

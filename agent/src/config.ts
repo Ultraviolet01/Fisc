@@ -19,9 +19,17 @@ export function knownPayees(): KnownPayee[] {
   return JSON.parse(readFileSync(path, "utf8")) as KnownPayee[];
 }
 
-/** What the agent paid each payee before, for the spike check. Kept next to the agent. */
+/** What each payee was paid before, by the agent or on the owners' approval. Kept next to the agent; approvals are re-read from the vault if it is lost. */
 const STATE = resolve(process.env.FISC_STATE ?? fileURLToPath(new URL("../.fisc-state.json", import.meta.url)));
-type State = { history: Record<string, string[]>; refused?: string[]; telegramOffset?: number; telegramChat?: string; telegramLink?: string };
+export type State = {
+  history: Record<string, string[]>;
+  /** Per vault, the settled proposals already counted: [bill, payee, amount, due] if approved, 0 if rejected. */
+  settled?: Record<string, Record<number, [number, string, string, string] | 0>>;
+  refused?: string[];
+  telegramOffset?: number;
+  telegramChat?: string;
+  telegramLink?: string;
+};
 
 export function loadState(): State {
   if (!existsSync(STATE)) return { history: {} };

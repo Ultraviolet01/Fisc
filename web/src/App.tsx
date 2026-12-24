@@ -380,7 +380,7 @@ export function App() {
         />
       )}
       {panel === "limits" && snap && <LimitsPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
-      {panel === "bill" && snap && <BillPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
+      {panel === "bill" && snap && selected && <BillPanel vault={selected} snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "payee" && <PayeePanel send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "withdraw" && signer && snap && <WithdrawPanel snap={snap} to={signer.address} send={send} problem={problem} onClose={() => setPanel(null)} />}
       {panel === "deposit" && selected && snap && (

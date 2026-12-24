@@ -2,7 +2,8 @@
 // rest to the owner. The vault re-checks every payment whatever we decide here.
 
 import { decide, short, type KnownPayee } from "./guard.ts";
-import { duplicateOf } from "./duplicate.ts";
+import { unlisted } from "./duplicate.ts";
+import { approvedPayments, copyOf, historyKey } from "./ledger.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
 import { firstRefusal, historyOf, loadState, recordPayment, saveState } from "./config.ts";
@@ -60,17 +61,28 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   const bills = listed.filter((b) => b.active);
   // Bill and due date pairs the owners already rejected. New vaults settle these on
   // chain; older ones do not, so the agent itself never raises them again.
-  const rejected = rejectedDues(await vault.proposals());
+  const proposals = await vault.proposals();
+  const rejected = rejectedDues(proposals);
+  // What the owners paid by approving, from the vault itself. If it cannot be read the round stops here, before any payment.
+  const approved = await approvedPayments(vault, proposals, state);
+  // Closed bills older than the vault's list, read once a round and only if something is about to be paid.
+  let olderBills: Promise<typeof listed> | undefined;
   for (const b of bills) {
     const check = await vault.check(b.id);
     const view = { id: b.id, payee: b.payee, amount: b.amount, memo: b.memo, due: b.next_due };
-    // Each vault keeps its own payment history; the main vault keeps its original keys.
-    const hk = !process.env.FISC_VAULT || vault.id === process.env.FISC_VAULT ? b.payee : `${vault.id}/${b.payee}`;
+    const hk = historyKey(vault.id, b.payee); // each vault keeps its own payment history
     const hist = historyOf(state, hk);
-    // The same invoice listed twice: the later bill is the copy.
-    const twin = duplicateOf(view, listed.filter((o) => o.id < b.id).map((o) => ({ ...o, due: o.next_due })));
-    const copy = twin && `it has ${twin.why} as bill #${twin.of.id} "${twin.of.memo}"`;
-    const d = await reviewed(decide(view, check, known, hist, now, copy), view, known, hist, opts.reviewer);
+    let first = decide(view, check, known, hist, now, copyOf(view, listed, approved));
+    if (first.action === "pay") {
+      try {
+        const older = await (olderBills ??= unlisted(listed, (id) => vault.bill(id)));
+        if (older.length) first = decide(view, check, known, hist, now, copyOf(view, [...older, ...listed], approved));
+      } catch (e) {
+        lines.push({ bill: b.id, memo: b.memo, action: "error", reason: `older bills could not be read to check for a duplicate (${refusal(e)}); not paid, retried next round` });
+        continue;
+      }
+    }
+    const d = await reviewed(first, view, known, hist, opts.reviewer);
     const line: RoundLine = { bill: b.id, memo: b.memo, action: d.action, reason: d.reason };
     if (d.action === "propose" && rejected.has(`${b.id}:${b.next_due}`)) {
       line.action = "skip";

@@ -29,7 +29,7 @@ export function Payees(p: PageProps) {
         )}
       </Head>
       <section className="card card-pad">
-        <p className="sub">Approving a payee lets the agent pay their listed bills alone, inside your caps. A blocked payee is never paid, even if you approve the bill.</p>
+        <p className="sub">Approving a payee lets the agent pay their listed bills alone, inside your caps, once you have approved the first payment. A blocked payee is never paid, even if you approve the bill.</p>
         {rows.length === 0 ? (
           <div className="empty">No payees yet. Approve your suppliers and your payroll account, and Fisc can pay their bills without asking you.</div>
         ) : (
@@ -52,7 +52,7 @@ export function Payees(p: PageProps) {
                         className="link-btn"
                         disabled={!!p.busy}
                         onClick={() => {
-                          if (st === 0 && !confirm(`Approve ${a}?\n\nFisc will be able to pay this account's listed bills alone, inside your limits. Only approve accounts you have checked.`)) return;
+                          if (st === 0 && !confirm(`Approve ${a}?\n\nFisc will ask you before the first payment to this account, then can pay its listed bills alone, inside your limits. Only approve accounts you have checked.`)) return;
                           p.send(st === 2 ? "Unblock payee" : "Approve payee", "set_payee", { payee: a, status: st === 2 ? 0 : 1 });
                         }}
                       >

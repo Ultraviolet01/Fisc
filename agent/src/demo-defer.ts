@@ -1,7 +1,8 @@
 // Deferral on testnet: a small vault whose bills are offered early but would
 // break the cash buffer. The agent's real round defers them, a deposit comes in,
 // and the next round pays what now fits and asks the owner about what is due.
-// Run: npm run demo-defer (needs FEE_PAYER_SECRET holding at least 1.80 Circle testnet USDC; amounts are in cents).
+// First of all, the first bill from a new payee goes to the owner, who approves it.
+// Run: npm run demo-defer (needs FEE_PAYER_SECRET holding at least 0.10 Circle testnet USDC).
 
 import { fileURLToPath } from "node:url";
 import { Address, BASE_FEE, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
@@ -42,8 +43,8 @@ const send = async (p: Promise<any>) => (await (await p).signAndSend()).sendTran
 
 const out: Record<string, unknown> = { owner: owner.publicKey(), agent: agent.publicKey(), payee: northwind, token: TOKEN };
 const wasm = readFileSync(`${root}target/wasm32v1-none/release/fisc_vault.wasm`);
-const c = (cents: bigint) => (cents * D) / 100n;
-const policy = { per_payment_cap: c(500n), daily_cap: c(1_000n), cash_buffer: c(50n) };
+const c = (mills: bigint) => (mills * D) / 1_000n; // thousandths of a USDC
+const policy = { per_payment_cap: c(5_000n), daily_cap: c(10_000n), cash_buffer: c(20n) };
 const created = await submit(owner, Operation.createCustomContract({
   address: new Address(owner.publicKey()),
   wasmHash: createHash("sha256").update(wasm).digest(),
@@ -63,24 +64,33 @@ out.create = created.hash;
 console.log(`vault ${vaultId} (${created.hash})`);
 
 const usdc = await client(TOKEN, payer);
-out.fund = await send(usdc.transfer({ from: payer.publicKey(), to: vaultId, amount: c(100n) }));
+out.fund = await send(usdc.transfer({ from: payer.publicKey(), to: vaultId, amount: c(60n) }));
 const o = await client(vaultId, owner);
 out.approve = await send(o.set_payee({ payee: northwind, status: 1 }));
 const now = BigInt(Math.floor(Date.now() / 1000));
-// Due in 2 days: the vault offers it now, but 1.00 - 0.80 leaves 0.20, under the 0.50 buffer.
-out.bill_early = await send(o.add_bill({ payee: northwind, amount: c(80n), period: 0n, first_due: now + 2n * 86_400n, memo: "Northwind Hosting (due in 2 days)" }));
-// Due now, and would also break the buffer: the agent asks the owner at once.
-out.bill_due = await send(o.add_bill({ payee: northwind, amount: c(70n), period: 0n, first_due: now, memo: "Northwind support (due today)" }));
-
+// The first payment to a payee is always the owner's to approve, even an approved payee's.
+out.bill_first = await send(o.add_bill({ payee: northwind, amount: c(30n), period: 0n, first_due: now, memo: "Northwind setup (first bill)" }));
 const v = await Vault.connect(vaultId, agent.secret());
-console.log("\nRound 1, vault holds 1.00, buffer 0.50:");
-const r1 = await round(v, [{ name: "Northwind Hosting", address: northwind }]);
+const payees = [{ name: "Northwind Hosting", address: northwind }];
+console.log("\nRound 0, the first bill from an approved payee:");
+const r0 = await round(v, payees);
+console.table(r0);
+out.round0 = r0;
+out.first_approved = await send(o.approve({ proposal_id: 1 }));
+
+// Due in 2 days: the vault offers it now, but 0.03 - 0.02 leaves 0.01, under the 0.02 buffer.
+out.bill_early = await send(o.add_bill({ payee: northwind, amount: c(20n), period: 0n, first_due: now + 2n * 86_400n, memo: "Northwind Hosting (due in 2 days)" }));
+// Due now, and would also break the buffer: the agent asks the owner at once.
+out.bill_due = await send(o.add_bill({ payee: northwind, amount: c(15n), period: 0n, first_due: now, memo: "Northwind support (due today)" }));
+
+console.log("\nRound 1, vault holds 0.03, buffer 0.02:");
+const r1 = await round(v, payees);
 console.table(r1);
 out.round1 = r1;
 
-out.deposit = await send(usdc.transfer({ from: payer.publicKey(), to: vaultId, amount: c(80n) }));
-console.log(`\nDeposit of 0.80 more: ${out.deposit}\nRound 2, vault holds 1.80:`);
-const r2 = await round(v, [{ name: "Northwind Hosting", address: northwind }]);
+out.deposit = await send(usdc.transfer({ from: payer.publicKey(), to: vaultId, amount: c(40n) }));
+console.log(`\nDeposit of 0.04 more: ${out.deposit}\nRound 2, vault holds 0.07:`);
+const r2 = await round(v, payees);
 console.table(r2);
 out.round2 = r2;
 

@@ -1,6 +1,7 @@
 // Talk to the Fisc vault from the browser. Reads need no wallet; writes are
 // signed by Freighter, or on testnet by a demo key kept in memory only.
 
+import { unlisted } from "../../agent/src/duplicate.ts";
 import { Address, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import * as freighter from "@stellar/freighter-api";
 import { Buffer } from "buffer";
@@ -79,6 +80,12 @@ async function client(vault: string, signer?: Signer): Promise<AnyClient> {
 }
 
 const view = async <T,>(c: AnyClient, method: string, args?: object): Promise<T> => (await c[method](args)).result as T;
+
+/** Closed bills older than the vault's own list (it returns the 50 newest), for the duplicate check. */
+export async function olderBills(vault: string, listed: Bill[]): Promise<Bill[]> {
+  const c = await client(vault);
+  return unlisted(listed, (id) => view<Bill | undefined>(c, "bill", { bill_id: id }));
+}
 
 export async function snapshot(vault: string, alsoPayees: string[] = []): Promise<Snapshot> {
   const c = await client(vault);

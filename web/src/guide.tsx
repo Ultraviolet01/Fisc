@@ -116,6 +116,7 @@ export function HowItWorks() {
       <ol>
         <li>Skips it if it isn't due (it may pay up to 3 days early).</li>
         <li>Runs its own checks: a payee name that looks like one you pay but goes to another account, an address that mimics one you pay, pressure text such as "new bank details", or an amount more than 25% above recent payments.</li>
+        <li>Checks that this payee has been paid before, and that the bill is not a copy of another one. The first payment to a payee always comes to you.</li>
         <li>Pays it alone if it passes those and every vault rule. Otherwise it files a proposal, with the reason, for you to decide.</li>
         <li>Moves spare cash to savings, or brings it back when bills come due. This runs first, so cash coming back from Blend can pay this round's bills.</li>
       </ol>

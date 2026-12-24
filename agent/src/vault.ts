@@ -53,6 +53,8 @@ interface VaultMethods {
   propose(a: { bill_id: number; reason: string }): Tx<number>;
   check(a: { bill_id: number }): Tx<number | { tag: string }>;
   bills(): Tx<Bill[]>;
+  bill(a: { bill_id: number }): Tx<Bill | undefined>;
+  proposal(a: { proposal_id: number }): Tx<Proposal | undefined>;
   proposals(): Tx<Proposal[]>;
   policy(): Tx<Policy>;
   balance(): Tx<bigint>;
@@ -186,6 +188,8 @@ export class Vault {
     return this.signer.publicKey();
   }
 
+  async bill(bill_id: number) { return (await this.c.bill({ bill_id })).result ?? undefined; }
+  async proposal(proposal_id: number) { return (await this.c.proposal({ proposal_id })).result ?? undefined; }
   async bills() { return (await this.c.bills()).result; }
   async proposals() { return (await this.c.proposals()).result; }
   async policy() { return (await this.c.policy()).result; }
