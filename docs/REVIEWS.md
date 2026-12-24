@@ -21,7 +21,7 @@ Noted, not changed: the payment-history spike check and the address-lookalike ch
 
 ### Second review
 
-A second strict review of commit `ed986de` raised six more findings. Each was checked the same way.
+A second strict review of commit `310218e` raised six more findings. Each was checked the same way.
 
 | Finding | Verdict | Fix |
 |---|---|---|
@@ -34,7 +34,7 @@ A second strict review of commit `ed986de` raised six more findings. Each was ch
 
 ### Third review
 
-A third review of `e07e55b` raised three findings. All three were confirmed and fixed.
+A third review of `02af736` raised three findings. All three were confirmed and fixed.
 
 | Finding | Verdict | Fix |
 |---|---|---|
