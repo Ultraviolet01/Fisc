@@ -144,6 +144,22 @@ export const tagged = (buttons: Button[], vault: string): Button[] =>
   buttons.map((b) => (/^(approve|reject|rejectinv):\d+$|^block:G[A-Z2-7]{55}$/.test(b.data) ? { ...b, data: `${b.data.replace(/^block:/, "b:")}@${tag(vault)}` } : b));
 
 /**
+ * Approve and Reject for each waiting payment. The number comes first, since a phone cuts long
+ * buttons short; the company is named only when two have the same number waiting.
+ */
+export function pendingButtons(waiting: { vault: string; name: string; ids: number[] }[]): Button[] {
+  return waiting.flatMap(({ vault, name, ids }) =>
+    ids.flatMap((id) => {
+      const at = waiting.filter((w) => w.ids.includes(id)).length > 1 ? ` ${name.slice(0, 20)}` : "";
+      return [
+        { text: `Approve #${id}${at}`, data: `approve:${id}@${tag(vault)}` },
+        { text: `Reject #${id}${at}`, data: `reject:${id}@${tag(vault)}` },
+      ];
+    }),
+  );
+}
+
+/**
  * What a message or button means, and for which company. A button says its company.
  * One without it was sent when the chat followed one company: with several it could
  * mean any of them, so it is refused, never guessed.
@@ -226,15 +242,7 @@ export async function handle(env: Env, message: string, linked: string[], o: { b
           if (!open.length) return `${title(v)}Nothing is waiting for the owners.`;
           return `${title(v)}Waiting for the owners:\n${open.map((p) => `#${p.id}: ${fmt(BigInt(p.amount))} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`).join("\n")}`;
         });
-        const buttons = asked.flatMap((v) =>
-          (found.get(v) ?? []).slice(0, many ? 3 : 6).flatMap((p) => {
-            const at = linked.length > 1 ? `${label(v).slice(0, 20)} ` : "";
-            return [
-              { text: `Approve ${at}#${p.id}`, data: `approve:${p.id}@${tag(v)}` },
-              { text: `Reject ${at}#${p.id}`, data: `reject:${p.id}@${tag(v)}` },
-            ];
-          }),
-        );
+        const buttons = pendingButtons(asked.map((v) => ({ vault: v, name: twins(v) ? `…${v.slice(-4)}` : label(v), ids: (found.get(v) ?? []).slice(0, many ? 3 : 6).map((p) => Number(p.id)) })));
         return { text, buttons };
       }
       case "bills":

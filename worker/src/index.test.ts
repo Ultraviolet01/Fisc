@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
+import { pendingButtons, fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
 
 test("amounts and the derived webhook secret", async () => {
   assert.equal(fmt(24_000_000n), "2.4");
@@ -121,4 +121,13 @@ test("secrets compare whole, and a missing or shorter one never matches", () => 
   assert.equal(sameSecret("abc124", "abc123"), false);
   assert.equal(sameSecret("abc12", "abc123"), false);
   assert.equal(sameSecret(null, "abc123"), false);
+});
+
+test("waiting payments get short buttons; the company is named only when a number is shared", () => {
+  const text = (w: Parameters<typeof pendingButtons>[0]) => pendingButtons(w).map((b) => b.text);
+  assert.deepEqual(text([{ vault: A, name: "Orbit Studio", ids: [3] }, { vault: B, name: "Feliex", ids: [] }]), ["Approve #3", "Reject #3"]);
+  const both = [{ vault: A, name: "Orbit Studio", ids: [3, 4] }, { vault: B, name: "Feliex", ids: [3] }];
+  assert.deepEqual(text(both), ["Approve #3 Orbit Studio", "Reject #3 Orbit Studio", "Approve #4", "Reject #4", "Approve #3 Feliex", "Reject #3 Feliex"]);
+  // Whatever the text says, every button is tied to its own company.
+  assert.deepEqual(pendingButtons(both).map((b) => b.data.split("@")[1]), [A, A, A, A, B, B].map((v) => v.slice(-5)));
 });
