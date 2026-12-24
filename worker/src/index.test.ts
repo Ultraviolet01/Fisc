@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { investLine, investWaiting, pendingButtons, fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
+import { rows, investLine, investWaiting, pendingButtons, fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
 
 test("amounts and the derived webhook secret", async () => {
   assert.equal(fmt(24_000_000n), "2.4");
@@ -139,7 +139,24 @@ test("a waiting investment is shown with its deadline and a Reject button, and d
   assert.ok(!investWaiting({ ...p, status: 2 }, t));
   assert.ok(!investWaiting(undefined, t));
   assert.match(investLine(p), /^Investment #7: 400 of spare cash .* until \d\d:\d\d UTC\.$/);
-  const [b, ...more] = pendingButtons([{ vault: B, name: "Feliex Savings", ids: [], invest: 7 }]);
+  const [how, b, ...more] = pendingButtons([{ vault: B, name: "Feliex Savings", ids: [], invest: 7 }]);
+  assert.deepEqual(how, { text: "Approve investment #7", data: "approveinv:7@ORBIT" });
   assert.deepEqual([b, more.length], [{ text: "Reject investment #7", data: "rejectinv:7@ORBIT" }, 0]);
   assert.deepEqual(aim(b.data, true, [A, B]), { text: "rejectinv:7", vault: B });
+});
+
+import { howToApprove, parseCommand } from "../../agent/src/commands.ts";
+test("the Approve button never approves: it says so first, then where to, and warns about a fake", () => {
+  assert.deepEqual(parseCommand("approveinv:7"), { kind: "approveinv", proposal: 7 });
+  const fake = howToApprove({ what: "Payment #3", company: "Orbit Studio", reason: "lookalike" });
+  assert.match(fake, /^⚠️ Not approved\. This one looks like a fake\./);
+  assert.match(howToApprove({ what: "Payment #2", reason: "overcap" }), /^Not approved yet/);
+  assert.doesNotMatch(howToApprove({ what: "Payment #2", reason: "overcap" }), /fake/);
+  assert.match(howToApprove({ what: "Payment #1", closed: true }), /no longer waiting/);
+});
+
+test("a long button gets its own row, so a phone does not cut it", () => {
+  const b = (text: string) => ({ text, data: "x" });
+  const shape = rows([b("Approve #3"), b("Reject #3"), b("Approve investment #7"), b("Reject investment #7"), b("Reject #4")]).map((r) => r.length);
+  assert.deepEqual(shape, [2, 1, 1, 1]);
 });

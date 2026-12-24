@@ -237,7 +237,7 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
         line.reason += `, value at risk ${fmt(gated.proof.var)} proven; investment #${p.id} waits for the owners`;
         await notify(
           `Proposed investment #${p.id}: ${fmt(move.amount)} of spare cash to ${short(move.target)}. A RISC Zero proof puts its value at risk at ${fmt(gated.proof.var)}, inside your limit. Nothing moves until the owners approve (approve_invest ${p.id}); it lapses at ${new Date(((gated.pricesAt ?? Date.now() / 1000) + PRICE_TTL) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.\n${explorer(p.hash)}`,
-          [{ text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` }],
+          [{ text: `Approve investment #${p.id}`, data: `approveinv:${p.id}` }, { text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` }],
         );
       } else {
         // Current vault code has no unguarded invest: without a risk policy it cannot invest at all.

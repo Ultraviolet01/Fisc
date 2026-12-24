@@ -13,7 +13,7 @@
 // sha256("fisc-webhook:" + TELEGRAM_BOT_TOKEN). Without the key /setup is refused.
 
 import { Address, Contract, Keypair, contract, rpc as stellarRpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { COMMANDS, helpLine, parseCommand } from "../../agent/src/commands.ts";
+import { COMMANDS, helpLine, howToApprove, parseCommand } from "../../agent/src/commands.ts";
 
 export interface Env {
   TELEGRAM_BOT_TOKEN: string;
@@ -62,7 +62,18 @@ async function tg(env: Env, method: string, body: unknown) {
   return out.result;
 }
 type Button = { text: string; data: string };
-const rows = (b: Button[]) => b.reduce<{ text: string; callback_data: string }[][]>((r, x, i) => (i % 2 ? r[r.length - 1].push({ text: x.text, callback_data: x.data }) : r.push([{ text: x.text, callback_data: x.data }]), r), []);
+/** Two short buttons share a row; one too long for half a phone's width gets its own, so it is not cut. */
+export const rows = (buttons: Button[]) => {
+  const out: { text: string; callback_data: string }[][] = [];
+  let room = false;
+  for (const b of buttons) {
+    const x = { text: b.text, callback_data: b.data }, fits = b.text.length <= 18;
+    if (fits && room) out[out.length - 1].push(x);
+    else out.push([x]);
+    room = fits && !room;
+  }
+  return out;
+};
 const send = (env: Env, chat: string, text: string, buttons: Button[] = []) =>
   tg(env, "sendMessage", { chat_id: chat, text, disable_web_page_preview: true, reply_markup: buttons.length ? { inline_keyboard: rows(buttons) } : undefined });
 /** Telegram refuses messages over 4096 characters: cut between lines, the buttons under the last part. */
@@ -170,10 +181,10 @@ const names = async (env: Env, vaults: string[]): Promise<Map<string, string>> =
 export const tag = (vault: string) => vault.slice(-5);
 /** An alert's buttons, tied to the company the alert is about. */
 export const tagged = (buttons: Button[], vault: string): Button[] =>
-  buttons.map((b) => (/^(approve|reject|rejectinv):\d+$|^block:G[A-Z2-7]{55}$/.test(b.data) ? { ...b, data: `${b.data.replace(/^block:/, "b:")}@${tag(vault)}` } : b));
+  buttons.map((b) => (/^(approve|approveinv|reject|rejectinv):\d+$|^block:G[A-Z2-7]{55}$/.test(b.data) ? { ...b, data: `${b.data.replace(/^block:/, "b:")}@${tag(vault)}` } : b));
 
 /**
- * Approve and Reject for each waiting payment. The number comes first, since a phone cuts long
+ * Approve and Reject for each waiting payment and investment. The bot cannot approve: that button says where to. The number comes first, since a phone cuts long
  * buttons short; the company is named only when two have the same number waiting.
  */
 export function pendingButtons(waiting: { vault: string; name: string; ids: number[]; invest?: number }[]): Button[] {
@@ -186,9 +197,14 @@ export function pendingButtons(waiting: { vault: string; name: string; ids: numb
       ];
     }),
   );
-  const invests = waiting.flatMap(({ vault, name, invest }) =>
-    invest === undefined ? [] : [{ text: `Reject investment #${invest}${waiting.filter((w) => w.invest === invest).length > 1 ? ` ${name.slice(0, 20)}` : ""}`, data: `rejectinv:${invest}@${tag(vault)}` }],
-  );
+  const invests = waiting.flatMap(({ vault, name, invest }) => {
+    if (invest === undefined) return [];
+    const at = waiting.filter((w) => w.invest === invest).length > 1 ? ` ${name.slice(0, 20)}` : "";
+    return [
+      { text: `Approve investment #${invest}${at}`, data: `approveinv:${invest}@${tag(vault)}` },
+      { text: `Reject investment #${invest}${at}`, data: `rejectinv:${invest}@${tag(vault)}` },
+    ];
+  });
   return [...bills, ...invests];
 }
 
@@ -213,7 +229,6 @@ export async function handle(env: Env, message: string, linked: string[], o: { b
   const cmd = parseCommand(text);
   if (cmd.kind === "error") return { text: cmd.message };
   if (cmd.kind === "help") return { text: HELP };
-  if (cmd.kind === "approve") return { text: `Approving #${cmd.proposal} moves money, so only the owners can: in the Fisc dashboard (Approvals). This bot can only make the vault stricter.` };
   try {
     const name = await names(env, linked);
     // Two companies can carry one name: then the address tells them apart.
@@ -229,6 +244,20 @@ export async function handle(env: Env, message: string, linked: string[], o: { b
       return (await Promise.all(asked.map((v, i) => f(cs[i], v).catch((e) => `${label(v)}: could not be read (${refusal(e)})`)))).join(many ? "\n\n" : "\n");
     };
     switch (cmd.kind) {
+      case "approve": {
+        const what = `Payment #${cmd.proposal}`;
+        if (!vault) return { text: howToApprove({ what }) };
+        const all = await client(env, vault).then((c) => read(c, "proposals")).catch(() => null) as any[] | null;
+        const p = all?.find((x) => Number(x.id) === cmd.proposal);
+        return { text: howToApprove({ what: p ? `${what} (${fmt(BigInt(p.amount))} to ${short(p.payee)})` : what, company: label(vault), reason: p?.reason, closed: p && !isOpen(p) }) };
+      }
+      case "approveinv": {
+        const what = `Investment #${cmd.proposal}`;
+        if (!vault) return { text: howToApprove({ what }) };
+        const lend = await investments(env, [vault]).catch(() => null);
+        const p = lend?.get(vault);
+        return { text: howToApprove({ what, company: label(vault), closed: lend !== null && p?.id !== cmd.proposal }) };
+      }
       case "vaults":
         return { text: [`Companies linked to this chat (${linked.length} of ${MAX_COMPANIES}):`, ...linked.map((v) => `${label(v)}: ${short(v)}`), "To add one, use Connect Telegram in its Rules on the Fisc dashboard."].join("\n") };
       case "unlink":

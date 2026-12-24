@@ -10,6 +10,7 @@ import { loadState, saveState } from "./config.ts";
 import { fmt } from "./round.ts";
 import { short } from "./guard.ts";
 import { answer, getUpdates, notify, parseCommand, say, setMenu, tgConfig, type Button } from "./telegram.ts";
+import { howToApprove } from "./commands.ts";
 import { investDeadline, TESTNET, explorer, refusal, Vault } from "./vault.ts";
 
 const HELP =
@@ -166,7 +167,7 @@ export async function handle(vault: Vault, text: string): Promise<Reply> {
         const buttons = open.slice(0, 6).flatMap((p) => [
           { text: `Approve #${p.id}`, data: `approve:${p.id}` },
           { text: `Reject #${p.id}`, data: `reject:${p.id}` },
-        ]).concat(invest.map((p) => ({ text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` })));
+        ]).concat(invest.flatMap((p) => [{ text: `Approve investment #${p.id}`, data: `approveinv:${p.id}` }, { text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` }]));
         return {
           text: `Waiting for the owners:\n${[...open.map((p) => `#${p.id}: ${fmt(p.amount)} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`), ...invest.map((p) => `Investment #${p.id}: ${fmt(p.amount)} of spare cash to savings, until ${new Date(investDeadline(p) * 1000).toISOString().slice(11, 16)} UTC`)].join("\n")}`,
           buttons,
@@ -177,6 +178,8 @@ export async function handle(vault: Vault, text: string): Promise<Reply> {
         if (!bills.length) return "No active bills.";
         return `Bills Fisc may pay:\n${bills.map((b) => `${b.id}. ${b.memo}: ${fmt(b.amount)} to ${short(b.payee)}, next due ${day(b.next_due)}${b.period > 0n ? `, every ${Number(b.period) / 86400} days` : ""}`).join("\n")}`;
       }
+      case "approveinv":
+        return howToApprove({ what: `Investment #${cmd.proposal}` });
       case "approve":
         return `Approving #${cmd.proposal} moves money, so only the owners can: in the dashboard (Approvals), or by the council: npm run council -- propose <member> approve-bill ${cmd.proposal}. This bot can only make the vault stricter.`;
       case "pause": {
