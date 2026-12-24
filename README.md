@@ -31,7 +31,7 @@ Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo
 
 ## The demo company, in one picture
 
-One company, **Orbit Studio**, run by one scheduled agent. Like a current account and a savings account, it has two vaults. Blend's testnet pool lends only Blend's own test USDC, while bills are paid in Circle's USDC. On mainnet both would hold Circle's USDC. Any founder can do the same in the app: **Add savings** (the app shows both vaults as one company), deposit Blend USDC, turn lending on, and approve each proposal.
+One company, **Orbit Studio**, run by one scheduled agent. Like a current account and a savings account, it has two vaults. Blend's testnet pool lends only Blend's own test USDC, while bills are paid in Circle's USDC. On mainnet both would hold Circle's USDC. Any founder can do the same in the app: **Deposit** takes Circle USDC, Blend USDC or both; the first Blend deposit opens the savings vault, and the app shows both as one company. Then turn lending on, and approve each proposal.
 
 | Vault | Holds | What happens there |
 |---|---|---|

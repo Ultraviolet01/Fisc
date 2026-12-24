@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { groupCompanies, groupOf } from "./pairs";
-import { waitingLend } from "./savings";
+import { openSavings } from "./open";
+import { BLEND_USDC, waitingLend } from "./savings";
 import { Sections } from "./Sections";
 import deployment from "../../deployments/testnet.json";
 import { act, companiesOf, companyNameOf, councilSnapshot, history, payeesSetBy, proposeToCouncil, snapshot, txUrl, vaultToken, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
@@ -41,6 +42,7 @@ export function App() {
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const seen = useRef<Record<string, Snapshot>>({}); // the last read of each vault, shown at once when you switch section
   const [partner, setPartner] = useState<Snapshot>();
+  const readPartner = useRef<(() => Promise<void>) | undefined>(undefined);
 
   // Which token each company holds, to show a company's bills and savings vaults as one.
   useEffect(() => {
@@ -121,6 +123,7 @@ export function App() {
   // The other section of the same company, for the totals and what needs you there.
   useEffect(() => {
     setPartner(partnerId ? seen.current[partnerId] : undefined);
+    readPartner.current = undefined;
     if (!partnerId) return;
     let live = true;
     const read = () =>
@@ -130,6 +133,7 @@ export function App() {
           if (live) setPartner(v);
         })
         .catch(() => {});
+    readPartner.current = read;
     void read();
     const t = setInterval(read, 20_000);
     return () => {
@@ -376,7 +380,28 @@ export function App() {
       {panel === "bill" && snap && <BillPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "payee" && <PayeePanel send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "withdraw" && signer && snap && <WithdrawPanel snap={snap} to={signer.address} send={send} problem={problem} onClose={() => setPanel(null)} />}
-      {panel === "deposit" && selected && snap && <DepositPanel vaultId={selected} token={snap.token} signer={signer} onClose={() => setPanel(null)} onDone={reload} />}
+      {panel === "deposit" && selected && snap && (
+        <DepositPanel
+          name={name}
+          vaults={group?.savings ? { bills: group.main.vault, savings: group.savings.vault } : snap.token === BLEND_USDC ? { savings: selected } : { bills: selected }}
+          signer={signer}
+          onOpenSavings={
+            signer && role === "owner"
+              ? async (onStep) => {
+                  const c = await openSavings(signer, name, onStep);
+                  setTokens((t) => ({ ...t, [selected]: snap.token, [c.vault]: BLEND_USDC }));
+                  saveCompany(signer.address, c);
+                  setCompanies((cs) => (cs.some((x) => x.vault === c.vault) ? cs : [...cs, c]));
+                  return c.vault;
+                }
+              : undefined
+          }
+          onClose={() => setPanel(null)}
+          onDone={async () => {
+            await Promise.all([reload(), readPartner.current?.()]);
+          }}
+        />
+      )}
     </>
   );
 }

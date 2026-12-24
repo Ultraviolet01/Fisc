@@ -71,7 +71,7 @@ export function Overview(p: PageProps) {
             <Step done={payees} title="Approve the payees Fisc may pay" note="Suppliers, payroll and your other accounts">
               {p.canAct && <button className="btn primary sm" onClick={p.onAddPayee}>Add payees</button>}
             </Step>
-            <Step done={funded} title="Deposit USDC" note={`Send USDC on Stellar testnet to ${p.vaultId.slice(0, 10)}…`}>
+            <Step done={funded} title="Deposit USDC" note="Circle USDC for bills, Blend USDC for savings, or both">
               <button className="btn sm" onClick={p.onDeposit}>Deposit</button>
             </Step>
             <Step done={hasBills} title="List the bills Fisc should pay" note="Hosting, payroll, suppliers: to whom, how much and when">

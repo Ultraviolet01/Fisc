@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
 import { savingsName } from "./pairs";
-import { BLEND_USDC, tokenOf, type CompanyKind } from "./savings";
+import { openVault } from "./open";
+import { BLEND_USDC, CIRCLE_USDC, type CompanyKind } from "./savings";
 import { tokenName } from "./pages/shared";
 import { accountProblem, cleanAddress, grouped } from "./address";
-import { act, connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
+import { act, connectFreighter, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { bufferUnits, fmt, refusal, short, toUnits } from "./model";
 import { duplicate, eachOf, INVOICE_BYTES, INVOICE_MAX, newRow, toBill, type InvoiceDraft, type InvoiceReview, type Row } from "./invoices";
@@ -149,19 +150,8 @@ export function CreatePanel(props: { signer: Signer; first: boolean; start?: Com
     try {
       const policy: Policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: bufferUnits(buffer) };
       if (policy.daily_cap < policy.per_payment_cap) throw new Error("The 24-hour budget must be at least the per-payment cap");
-      const { vault, hash } = await createVault(props.signer, {
-        wasmHash: deployment.new_vault_wasm_hash,
-        owner: props.signer.address,
-        agent: deployment.agent,
-        agentDays: 90,
-        token: tokenOf(kind),
-        policy,
-      });
+      const { vault, hash } = await openVault(props.signer, kind, company.trim(), policy);
       setTx(hash);
-      // Record the name on chain too, so the Telegram bot and other browsers show it.
-      // A second signature; if it is declined the company still works under this browser's name.
-      const profile = (deployment as { profile?: string }).profile;
-      if (profile) await act(profile, props.signer, "set_name", { vault, name: company.trim() }).catch(() => {});
       props.onCreated(vault, company.trim());
     } catch (e) {
       setError(refusal(e));
@@ -771,78 +761,132 @@ export function WithdrawPanel({ snap, to, send, problem, onClose }: { snap: Snap
 
 // ------------------------------------------------------------------ deposit
 
-export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaultId: string; token: string; signer?: Signer; onClose: () => void; onDone: () => Promise<void> }) {
-  const [balance, setBalance] = useState<bigint | null>(null);
-  const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
+const TOKENS = {
+  bills: { token: CIRCLE_USDC, label: "Circle USDC", use: "for bills", get: <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">Get some</a> },
+  savings: { token: BLEND_USDC, label: "Blend USDC", use: "for savings", get: <a href="https://testnet.blend.capital" target="_blank" rel="noreferrer">Get some</a> },
+} as const;
+
+/**
+ * Deposit from the wallet: Circle USDC for bills, Blend USDC for savings, either or both.
+ * Each goes to its own vault. The first Blend deposit opens the company's savings vault.
+ */
+export function DepositPanel(props: { name: string; vaults: { bills?: string; savings?: string }; signer?: Signer; onOpenSavings?: (onStep: (s: "vault" | "name") => void) => Promise<string>; onClose: () => void; onDone: () => Promise<void> }) {
+  const { signer, vaults } = props;
+  const [balances, setBalances] = useState<Partial<Record<CompanyKind, bigint>>>({});
+  const [amounts, setAmounts] = useState<Record<CompanyKind, string>>({ bills: "", savings: "" });
+  const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tx, setTx] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [done, setDone] = useState<{ text: string; hash: string }[]>([]);
+  const [opened, setOpened] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const kinds = (["bills", "savings"] as const).filter((k) => vaults[k] || (k === "savings" && props.onOpenSavings));
+  const readBalances = async () => {
+    if (!signer) return;
+    const [bills, savings] = await Promise.all([tokenBalance(CIRCLE_USDC, signer.address), tokenBalance(BLEND_USDC, signer.address)]);
+    setBalances({ bills, savings });
+  };
   useEffect(() => {
-    if (signer) tokenBalance(token, signer.address).then(setBalance);
-  }, [signer, token]);
+    void readBalances();
+  }, [signer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = kinds.filter((k) => amounts[k].trim());
+  const opens = chosen.includes("savings") && !vaults.savings;
+  const signatures = chosen.length + (opens ? 2 : 0);
+
   const send = async () => {
     if (!signer) return;
-    setBusy(true);
     setError(null);
+    setDone([]);
     try {
-      const units = toUnits(amount);
-      if (balance !== null && units > balance) throw new Error(`Your wallet holds only ${fmt(balance)} ${tokenName(token)}`);
-      const hash = await deposit(signer, token, vaultId, units);
-      setTx(hash);
-      await onDone();
-      setBalance(await tokenBalance(token, signer.address));
+      // Check every amount before the first signature.
+      const units = chosen.map((k) => {
+        const u = toUnits(amounts[k]);
+        const has = balances[k];
+        if (has !== undefined && u > has) throw new Error(`Your wallet holds only ${fmt(has)} ${TOKENS[k].label}`);
+        return u;
+      });
+      for (const [i, k] of chosen.entries()) {
+        let vault = vaults[k];
+        if (!vault) {
+          vault = await props.onOpenSavings!((s) => setStep(s === "vault" ? "Approve the new savings vault in your wallet…" : "Approve its name in your wallet…"));
+          setOpened(true);
+        }
+        setStep(`Approve the ${TOKENS[k].label} deposit in your wallet…`);
+        const hash = await deposit(signer, TOKENS[k].token, vault, units[i]);
+        setDone((d) => [...d, { text: `${fmt(units[i])} ${TOKENS[k].label}`, hash }]);
+        setAmounts((a) => ({ ...a, [k]: "" })); // so a retry after a failure never sends it twice
+      }
     } catch (e) {
       setError(refusal(e));
     } finally {
-      setBusy(false);
+      setStep(null);
+      void readBalances();
+      void props.onDone();
     }
   };
   return (
-    <Overlay onClose={onClose}>
+    <Overlay onClose={props.onClose}>
       <section className="card panel form" role="dialog" aria-labelledby="dep-title">
         <div className="panel-top">
           <span className="panel-icon brass">
             <Wallet />
           </span>
-          <CloseButton onClose={onClose} />
+          <CloseButton onClose={props.onClose} />
         </div>
         <h1 className="serif" id="dep-title">
-          Deposit {tokenName(token)}
+          Deposit USDC
         </h1>
-        <p className="lead">Send the vault's USDC on Stellar testnet to the vault's contract address. Anyone can deposit; only the owner can take it out.</p>
-        <label className="field">
-          <span className="label">Vault address</span>
-          <span className="input-group">
-            <input className="mono-input" readOnly value={vaultId} />
-            <button className="suffix link-btn" onClick={() => navigator.clipboard?.writeText(vaultId).then(() => setCopied(true))}>
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </span>
-          <span className="hint">
-            Token <span className="mono">{short(token)}</span>: {tokenName(token)} on Stellar testnet, the only token this company uses. {token === BLEND_USDC ? "Never send it Circle USDC." : "Never send it Blend USDC."} Need some?{" "}
-            {token === BLEND_USDC ? <a href="https://testnet.blend.capital" target="_blank" rel="noreferrer">Claim it on Blend's test site</a> : <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">Circle's faucet</a>}
-          </span>
-        </label>
+        <p className="lead">
+          From your wallet to {props.name}.{kinds.length > 1 ? " Fill in one or both." : ""} Only the owner can take it out.
+        </p>
         {signer ? (
           <>
-            <Money label="Amount" value={amount} onChange={setAmount} hint={balance === null ? "Reading your balance…" : `Your wallet holds ${fmt(balance)} ${tokenName(token)}`} />
+            {kinds.map((k) => (
+              <label className="field" key={k}>
+                <span className="label">
+                  {TOKENS[k].label} <span className="muted">{TOKENS[k].use}{kinds.length > 1 ? " (optional)" : ""}</span>
+                </span>
+                <span className="input-group">
+                  <input className="num" inputMode="decimal" aria-label={`${TOKENS[k].label} amount`} placeholder="0.00" disabled={!!step} value={amounts[k]} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
+                  <span className="suffix">USDC</span>
+                </span>
+                <span className="hint">
+                  {balances[k] === undefined ? "Reading your balance…" : `Your wallet holds ${fmt(balances[k])}`}. {TOKENS[k].get}
+                </span>
+              </label>
+            ))}
+            {opens && <p className="muted small">This is {props.name}'s first savings deposit, so your wallet also asks you to create its savings vault and sign its name.</p>}
             {error && <p className="error">{error}</p>}
-            {tx && (
-              <p className="muted small">
-                Deposited:{" "}
-                <a className="mono" href={txUrl(tx)} target="_blank" rel="noreferrer">
-                  {tx.slice(0, 10)}…
+            {done.map((d) => (
+              <p className="muted small" key={d.hash}>
+                Deposited {d.text}:{" "}
+                <a className="mono" href={txUrl(d.hash)} target="_blank" rel="noreferrer">
+                  {d.hash.slice(0, 10)}…
                 </a>
               </p>
-            )}
-            <button className="btn primary lg block" onClick={send} disabled={busy || !amount}>
-              {busy ? "Approve in your wallet" : "Deposit from my wallet"}
+            ))}
+            {opened && !step && !error && <p className="small">Next: open Savings and choose Turn on lending, so Fisc can propose lending it.</p>}
+            <button className="btn primary lg block" onClick={send} disabled={!!step || !chosen.length}>
+              {step ?? (signatures > 1 ? `Deposit from my wallet (${signatures} signatures)` : "Deposit from my wallet")}
             </button>
           </>
         ) : (
           <p className="muted small">Connect a wallet to deposit from it.</p>
         )}
+        <details className="small">
+          <summary className="muted">Send from another wallet instead</summary>
+          {(["bills", "savings"] as const).filter((k) => vaults[k]).map((k) => (
+            <label className="field" key={k} style={{ marginTop: 12 }}>
+              <span className="label">Only {TOKENS[k].label} to this address</span>
+              <span className="input-group">
+                <input className="mono-input" readOnly value={vaults[k]} />
+                <button type="button" className="suffix link-btn" onClick={() => navigator.clipboard?.writeText(vaults[k]!).then(() => setCopied(k))}>
+                  {copied === k ? "Copied" : "Copy"}
+                </button>
+              </span>
+              <span className="hint">Any other token sent here would be stuck.</span>
+            </label>
+          ))}
+        </details>
       </section>
     </Overlay>
   );
