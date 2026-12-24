@@ -209,6 +209,8 @@ a.wordmark { color: inherit; text-decoration: none; }
 .q-main { display: flex; flex-direction: column; gap: 2px; }
 .q-amt { font-size: 22px; }
 .q-act { display: flex; gap: 8px; }
+.inv-act { margin-top: 20px; }
+.inv-act .btn { min-width: 120px; }
 .table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
 .table th { text-align: left; font-weight: 500; color: var(--muted); padding: 10px 12px; background: var(--page); }
 .table td { padding: 12px; border-top: 1px solid var(--line); vertical-align: top; }

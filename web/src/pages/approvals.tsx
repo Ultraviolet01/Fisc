@@ -64,14 +64,16 @@ export function Approvals(p: PageProps) {
             <span className="pill warn">Needs your approval</span>
             <span className="muted small">Investment #{inv.id}, proposed by Fisc's agent</span>
           </div>
+          {/* The name only when Fisc knows the contract; the full address always, to check before signing. */}
           <h2 className="ad-title wrap-any">
-            Lend spare cash to <span className="mono">{inv.target}</span>
+            Lend spare cash to {who(inv.target) === "Blend pool" ? "the Blend pool" : <span className="mono">{inv.target}</span>}
           </h2>
+          {who(inv.target) === "Blend pool" ? <p className="mono small muted wrap-any">{inv.target}</p> : null}
           <Amount raw={inv.amount} />
           <p className="muted small">
             A RISC Zero proof, checked on chain when the agent proposed this, puts its 95% value at risk at {amt(inv.var)}, inside your limit. Only spare cash above the buffer and the next 14 days of bills can go. Nothing moves until you approve. Approve before {new Date(lendDeadline(inv) * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}; after that its prices are too old and Fisc proposes again.
           </p>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="q-act inv-act">
             {p.role !== "guardian" ? (
               <button className="btn primary" disabled={!!p.busy} onClick={() => p.send(`Approve investment #${inv.id}`, "approve_invest", { id: inv.id })}>
                 Approve and lend
