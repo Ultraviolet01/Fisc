@@ -14,7 +14,7 @@ Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's lo
 |---|---|
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
-| **Code quality** | 278 tests, including property tests against a second model of the vault's rules and Blend's real contracts failing in every way we could cause, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). Every Fisc contract on testnet rebuilds byte for byte from this repository (`npm run verify-wasm`). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Code quality** | 281 tests, including property tests against a second model of the vault's rules and Blend's real contracts failing in every way we could cause, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). Every Fisc contract on testnet rebuilds byte for byte from this repository (`npm run verify-wasm`). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
 
 ## See it in one command
@@ -64,10 +64,11 @@ flowchart LR
     O["Owners<br/>dashboard · 2-of-3 council"]
     G["Guardian<br/>Telegram"]
   end
-  subgraph GH["GitHub Actions, every 15 minutes"]
+  subgraph GH["GitHub Actions"]
+    A["Bills round, every 15 minutes<br/>agent key · checks · Claude Haiku review"]
     P["Prove job<br/>no keys · RISC Zero prover"]
-    A["Agent job<br/>agent key · checks · Claude Haiku review"]
-    P -- "proofs file" --> A
+    I["Invest job<br/>agent key · pays nothing"]
+    A -. "then" .-> P -- "proofs file" --> I
   end
   W["Cloudflare Worker<br/>Telegram bot"]
   subgraph Stellar["Stellar testnet (Soroban)"]
@@ -84,10 +85,11 @@ flowchart LR
 
   A -- "reads" --> R
   A -- "pay · propose" --> VB
-  A -- "record prices" --> RG
+  I -- "record prices" --> RG
   RF --> RG
   P -- "reads window" --> RG
-  A -- "propose_invest + proof" --> VS
+  I -- "propose_invest + proof" --> VS
+  A -- "recall for bills" --> VS
   VS -- "rebuilds journal from" --> RG
   VS -- "checks proof" --> VF
   VS -- "lends only after approval" --> BA
@@ -98,7 +100,7 @@ flowchart LR
   VB <--> CC <--> EVM
 ```
 
-The agent's key can only make the calls the vaults allow; the owners hold every other power. Proving runs in a separate job that never sees a key, and the vault checks each proof against prices it recorded itself, so the agent cannot choose the data a proof covers.
+The agent's key can only make the calls the vaults allow; the owners hold every other power. Bills go first: investing runs in its own workflow after each bills round, so no payment waits for a proof, which can take 17 minutes. Proving runs in a job that never sees a key, and the vault checks each proof against prices it recorded itself, so the agent cannot choose the data a proof covers.
 
 ## Which deployed vault shows each capability
 
@@ -150,7 +152,7 @@ Before paying alone, the agent also runs off-chain checks: a payee never paid be
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests (278):** 85 contract tests (vault 44, council 8, risk gate 12, Blend adapter 15, alert link 2, profile 4), 118 agent (including the CCTP evidence decoders, on the real receipts), 52 dashboard, 11 Worker, and 12 for the proof's maths.
+- **Tests (281):** 85 contract tests (vault 44, council 8, risk gate 12, Blend adapter 15, alert link 2, profile 4), 121 agent (including the CCTP evidence decoders, on the real receipts), 52 dashboard, 11 Worker, and 12 for the proof's maths.
 - **Property tests** ([`props.rs`](contracts/vault/src/props.rs)): 512 new random sequences on every run of deposits, bills, payments, proposals, loans, recalls and governance changes (new owner, agent, guardian, limits, payees, pause), called by the right person, the wrong one, or someone posing as the right one. After every call the vault must agree with a separately written model of the rules: what it accepts, every balance and role, and no money made or lost. Seven bugs planted in the vault were all caught.
 - **Blend failure tests** ([`blend_failures.rs`](contracts/blend-adapter/src/blend_failures.rs)): Blend's own contracts, the same pool code as on testnet, with too little cash to withdraw, a dead or stale price oracle, a frozen pool, a disabled asset, a full supply cap and changed rates. Money is never lost track of, and a refused call moves nothing.
 - **Deployed code check** (`npm run verify-wasm`, and on every push): rebuilds every contract from its commit and compares SHA-256 hashes with the chain, for Fisc's contracts and for every vault anyone has registered.

@@ -47,10 +47,17 @@ export interface RoundOptions {
   minMove?: bigint;
   /** The prover job: no key, so only read, check and prove; propose and move nothing. */
   prepareOnly?: boolean;
+  /** A bills round: bring savings home for bills, but leave investing (and its slow proof) to the invest run. */
+  billsOnly?: boolean;
+  /** The invest run: investing only. Recalls and payments belong to the bills round. */
+  investOnly?: boolean;
 }
 
 /** For the keyless prover job: the treasury step's checks and proof, with nothing sent. */
 export const prepareProof = (vault: Vault, opts: RoundOptions) => treasuryStep(vault, { ...opts, prepareOnly: true });
+
+/** The invest run: record prices if they are old, and propose an investment if its proof is ready. Pays nothing. */
+export const investRound = (vault: Vault, opts: RoundOptions) => treasuryStep(vault, { ...opts, investOnly: true });
 
 export async function round(vault: Vault, known: KnownPayee[], opts: RoundOptions = {}): Promise<RoundLine[]> {
   const state = loadState();
@@ -169,7 +176,7 @@ export async function proveInvestment(
   if (!withinLimit(v, amount, Number(r.limit_bps))) return { skip: `value at risk ${fmt(v)} is over the owners' limit of ${Number(r.limit_bps) / 100}%` };
   if (!deps.proverAvailable()) return { skip: "investing needs a RISC Zero proof, and this run has no prover" };
   if (deps.prove === prove && process.env.FISC_PROOFS && !preparedFor(w, amount, Number(r.limit_bps), lag))
-    return { skip: "the prover job made no proof for this price window and amount; the next round's prover job makes one" };
+    return { skip: "the prover job made no proof for this price window and amount; the next invest run's prover job makes one" };
   const p = deps.prove(w, amount, Number(r.limit_bps), lag);
   return { proof: { var: BigInt(p.var), seal: Buffer.from(p.seal, "hex") }, pricesAt: newest() };
 }
@@ -184,14 +191,17 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
     figures = await Promise.all([vault.balance(), vault.policy(), vault.dueSoon(), vault.spare(), vault.positions()]);
   } catch (e) {
     const why = (e as Error).message.split("\n")[0].slice(0, 120);
-    if (!opts.prepareOnly) await notify(`Treasury check stopped: could not read the vault's cash or savings (${why}). Nothing moved; the next round tries again.`);
+    if (!opts.prepareOnly && !opts.investOnly) await notify(`Treasury check stopped: could not read the vault's cash or savings (${why}). Nothing moved; the next round tries again.`);
     return [{ bill: 0, memo: "idle cash", action: "error", reason: `treasury not checked, could not read cash or savings: ${why}; nothing moved, retried next round` }];
   }
   const [balance, policy, dueSoon, spare, positions] = figures;
   const move = planTreasury({ balance, buffer: policy.cash_buffer, dueSoon, spare, positions }, opts.savings, opts.minMove ?? 1_000n * 10_000_000n);
   const line: RoundLine = { bill: 0, memo: "idle cash", action: move.kind, reason: move.kind === "none" ? move.why : `${fmt(move.amount)} ${move.kind === "invest" ? "to" : "from"} ${short(move.target)}` };
   try {
-    if (move.kind === "invest") {
+    if (move.kind === "invest" && opts.billsOnly) {
+      line.action = "none";
+      line.reason += " could be invested; the separate invest run proves and proposes it";
+    } else if (move.kind === "invest") {
       // Proof-gated vaults: the agent only proposes, and only one at a time.
       if (await vault.risk()) {
         const open = await vault.openInvestment();
@@ -234,8 +244,9 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
         line.action = "none";
         line.reason = "no risk policy on this vault, so spare cash stays put (the owners set one to allow investing)";
       }
-    } else if (move.kind === "recall" && opts.prepareOnly) {
-      line.reason += " (the agent's job brings it back)";
+    } else if (move.kind === "recall" && (opts.prepareOnly || opts.investOnly)) {
+      line.action = "none";
+      line.reason += " is needed for bills (the bills round brings it back)";
     } else if (move.kind === "recall") {
       line.hash = (await vault.recall(move.target, move.amount)).hash;
       await notify(`Brought ${fmt(move.amount)} back from savings for upcoming bills.\n${explorer(line.hash)}`);

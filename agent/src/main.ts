@@ -5,7 +5,7 @@
 import { BLEND_ADAPTER } from "./risk-config.ts";
 import { knownPayees, need } from "./config.ts";
 import { review, readInvoice } from "./invoice.ts";
-import { prepareProof, round } from "./round.ts";
+import { investRound, prepareProof, round } from "./round.ts";
 import { defaultReviewer } from "./review.ts";
 import { handle, replyText, runBot, status } from "./bot.ts";
 import { attack } from "./attack.ts";
@@ -34,16 +34,11 @@ switch (cmd) {
       break;
     }
     // Every registered vault that gave its agent role to this key (contracts/profile).
+    // --bills: leave investing to the invest run, so no bill waits for a proof.
     const secret = need("AGENT_SECRET");
-    const me = Keypair.fromSecret(secret).publicKey();
+    const billsOnly = rest.includes("--bills");
     const main = process.env.FISC_VAULT;
-    const { serve, skipped } = await vaultsToServe(me, main, await registeredVaults(), async (id) => {
-      const code = await codeHash(id);
-      if (!KNOWN_VAULT_CODE.has(code)) return { agent: "", expires: 0n, code }; // never call unknown code, not even to read it
-      const v = await Vault.connect(id);
-      return { agent: await v.agent(), expires: await v.agentExpires(), code };
-    });
-    for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
+    const serve = await served(Keypair.fromSecret(secret).publicKey(), main);
     await dailyKeepAlive(secret, serve, main).catch((e) => console.log(`keep-alive failed: ${(e as Error).message.split("\n")[0]}`));
     for (const id of serve.slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
       console.log(`\n== vault ${id}`);
@@ -51,7 +46,7 @@ switch (cmd) {
         const vault = await Vault.connect(id, secret);
         alertsFor(id);
         // The payee directory is the main company's; other vaults rely on the vault's own payee list.
-        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault), minMove: minMove() }));
+        console.table(await round(vault, id === main ? knownPayees() : [], { reviewer: defaultReviewer(), savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault), minMove: minMove(), billsOnly }));
       } catch (e) {
         console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
       }
@@ -63,19 +58,29 @@ switch (cmd) {
     // checks read-only and prove any investment it would propose. Proofs go to FISC_PROOFS_OUT.
     const me = need("FISC_AGENT_ADDRESS");
     const main = process.env.FISC_VAULT;
-    const { serve, skipped } = await vaultsToServe(me, main, await registeredVaults(), async (id) => {
-      const code = await codeHash(id);
-      if (!KNOWN_VAULT_CODE.has(code)) return { agent: "", expires: 0n, code };
-      const v = await Vault.connect(id);
-      return { agent: await v.agent(), expires: await v.agentExpires(), code };
-    });
-    for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
+    const serve = await served(me, main);
     for (const id of serve.slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
       try {
         const vault = await Vault.connect(id);
         const savings = id === main ? process.env.FISC_SAVINGS : await savingsFor(vault);
         console.log(`== vault ${id}`);
         console.table(await prepareProof(vault, { savings, minMove: minMove() }));
+      } catch (e) {
+        console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
+      }
+    }
+    break;
+  }
+  case "invest": {
+    // The invest run's agent job: propose what the prover job proved. Pays no bill.
+    const secret = need("AGENT_SECRET");
+    const main = process.env.FISC_VAULT;
+    for (const id of (await served(Keypair.fromSecret(secret).publicKey(), main)).slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
+      console.log(`\n== vault ${id}`);
+      try {
+        const vault = await Vault.connect(id, secret);
+        alertsFor(id);
+        console.table(await investRound(vault, { savings: id === main ? process.env.FISC_SAVINGS : await savingsFor(vault), minMove: minMove() }));
       } catch (e) {
         console.log(`vault ${id} failed: ${(e as Error).message.split("\n")[0]}`);
       }
@@ -157,12 +162,24 @@ switch (cmd) {
     await attack(await Vault.connect(vaultId(), need("AGENT_SECRET")));
     break;
   default:
-    console.log("usage: tsx src/main.ts round [--all] | bot | status | read-invoice <file> | attack | owner <action>");
+    console.log("usage: tsx src/main.ts round [--all [--bills]] | invest --all | bot | status | read-invoice <file> | attack | owner <action>");
     process.exitCode = 1;
 }
 } catch (e) {
   console.error(`refused: ${refusal(e)}`, process.env.FISC_DEBUG ? e : "");
   process.exitCode = 1;
+}
+
+/** The registered vaults that gave their agent role to `me` and run code this agent knows, the main vault first. */
+async function served(me: string, main?: string): Promise<string[]> {
+  const { serve, skipped } = await vaultsToServe(me, main, await registeredVaults(), async (id) => {
+    const code = await codeHash(id);
+    if (!KNOWN_VAULT_CODE.has(code)) return { agent: "", expires: 0n, code }; // never call unknown code, not even to read it
+    const v = await Vault.connect(id);
+    return { agent: await v.agent(), expires: await v.agentExpires(), code };
+  });
+  for (const s of skipped) console.log(`skip ${s.id}: ${s.why}`);
+  return serve;
 }
 
 /**

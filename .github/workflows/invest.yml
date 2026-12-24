@@ -1,0 +1,138 @@
+# Investing idle cash, apart from the bills: proving can take 17 minutes, and no bill should wait
+# for it. Starts after each bills round (agent.yml). Pays nothing: it only records prices and
+# proposes an investment, with a RISC Zero proof, for the owners to approve.
+#
+# Two jobs, so the prover's toolchain never runs next to the agent's key: `prove` holds no
+# secrets, installs and runs the prover, and passes on only a file of proofs; `invest` holds
+# the key, never installs the prover, and uses a proof only for the exact price window and
+# amount it was made for (agent/src/risk.ts). One run at a time: the `invest` job is the only
+# one that records prices, so nothing changes the price window under a proof being made.
+name: agent invest
+on:
+  workflow_run:
+    workflows: ["agent round"]
+    types: [completed]
+  workflow_dispatch:
+concurrency:
+  group: fisc-invest
+  cancel-in-progress: false
+
+jobs:
+  prove:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # Public: the address the vaults name as their agent, to find which vaults to prove for.
+      FISC_AGENT_ADDRESS: GBWZULK43FK4ABWQUK4PRUU2VMIS2H655H24AKA63OB7SPP6IUODKIMD
+      FISC_MIN_MOVE: "50"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: agent
+        run: npm ci --no-audit --no-fund
+      # The RISC Zero prover. Built once, then cached. If it cannot be built, or its image ID
+      # is not the one the vaults trust, no proof is made and the round proposes no investment.
+      # The final Groth16 step runs in Docker, which GitHub's runners have.
+      - id: prover-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            prover/target/release/fisc-prove
+            ~/.risc0
+          key: fisc-prover-${{ hashFiles('prover/Cargo.lock', 'prover/guest.bin', 'prover/core/**', 'prover/host/**') }}
+      - if: steps.prover-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 40
+        env:
+          # rzup asks GitHub's API for RISC Zero's releases: with the job's read-only token, the shared runner IP's
+          # anonymous rate limit does not apply.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # RISC Zero's installer, run only if it is the script reviewed (sha256 below).
+          curl -sSfL https://risczero.com/install -o rzup-install.sh
+          echo "e0a0c1ab3a86ce33efc566a0c9a24ac5eba688769d124d3a510337853b051a3c  rzup-install.sh" | sha256sum -c -
+          bash rzup-install.sh
+          export PATH="$HOME/.risc0/bin:$PATH"
+          rzup install cargo-risczero 3.2.0
+          # The guest program is committed (prover/guest.bin), so it is not rebuilt here.
+          cd prover && RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
+      - id: ready
+        run: |
+          want=$(node -p "require('./deployments/testnet-risk-v2.json').image_id")
+          if [ -x prover/target/release/fisc-prove ] && [ "$(prover/target/release/fisc-prove image-id)" = "$want" ]; then
+            echo "prover ready, image ID $want"; echo "ok=yes" >> "$GITHUB_OUTPUT"
+            docker pull -q risczero/risc0-groth16-prover:v2026-12-01.1 || true
+          else
+            echo "no prover with image ID $want: this run proposes no investment"; echo "ok=no" >> "$GITHUB_OUTPUT"
+          fi
+      - working-directory: agent
+        continue-on-error: true
+        env:
+          FISC_PROOFS_OUT: ${{ github.workspace }}/proofs.json
+        run: |
+          echo '{}' > "$FISC_PROOFS_OUT"
+          if [ "${{ steps.ready.outputs.ok }}" = "yes" ]; then
+            export FISC_VAULT=$(node -p "require('../deployments/testnet.json').vault")
+            npx tsx src/main.ts prepare-proofs
+          fi
+      - if: always()
+        run: test -f proofs.json || echo '{}' > proofs.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: proofs
+          path: proofs.json
+          retention-days: 1
+
+  invest:
+    needs: prove
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One job at a time signs with the agent's key, across both workflows.
+    concurrency:
+      group: fisc-agent-key
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Check the agent key is set
+        id: key
+        env:
+          AGENT_SECRET: ${{ secrets.AGENT_SECRET }}
+        run: |
+          if [ -z "$AGENT_SECRET" ]; then echo "AGENT_SECRET is not set; nothing to do."; echo "ok=no" >> "$GITHUB_OUTPUT"; else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.ok == 'yes'
+        working-directory: agent
+        run: npm ci --no-audit --no-fund
+      # Only the proofs from the keyless job: the prover itself never runs here.
+      - if: steps.key.outputs.ok == 'yes'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: proofs
+          path: proofs
+      - if: steps.key.outputs.ok == 'yes'
+        working-directory: agent
+        env:
+          AGENT_SECRET: ${{ secrets.AGENT_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          FISC_ALERT_URL: https://fisc-telegram.luciex.workers.dev/alert
+          # Testnet vaults hold small sums: propose investing from 50 spare tokens up.
+          FISC_MIN_MOVE: "50"
+          FISC_PROOFS: ${{ github.workspace }}/proofs/proofs.json
+        run: |
+          export FISC_VAULT=$(node -p "require('../deployments/testnet.json').vault")
+          npx tsx src/main.ts invest --all
