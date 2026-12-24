@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
 import { savingsName } from "./pairs";
 import { openVault } from "./open";
-import { BLEND_USDC, CIRCLE_USDC, type CompanyKind } from "./savings";
+import { BLEND_USDC, CIRCLE_USDC, onlySaves, type CompanyKind } from "./savings";
 import { tokenName } from "./pages/shared";
 import { accountProblem, cleanAddress, grouped } from "./address";
 import { act, connectFreighter, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
@@ -260,6 +260,7 @@ export function LimitsPanel({ snap, send, problem, onClose, council }: { snap: S
   const { sign, waiting, failed } = useSigning(send, onClose);
   const [buffer, setBuffer] = useState(fmt(snap.policy.cash_buffer).replace(/,/g, ""));
   const [error, setError] = useState<string | null>(null);
+  const saves = onlySaves(snap);
   const save = async () => {
     setError(null);
     try {
@@ -280,14 +281,14 @@ export function LimitsPanel({ snap, send, problem, onClose, council }: { snap: S
           <CloseButton onClose={onClose} />
         </div>
         <h1 className="serif" id="limits-title">
-          Set your limits
+          {saves ? "Cash to keep" : "Set your limits"}
         </h1>
-        <p className="lead">Fisc pays alone only listed bills to approved payees, and only up to these amounts. Anything else waits for you.</p>
-        <div className="two">
+        <p className="lead">{saves ? "Fisc never proposes lending this part of your savings." : "Fisc pays alone only listed bills to approved payees, and only up to these amounts. Anything else waits for you."}</p>
+        {!saves && <div className="two">
           <Money label="Per payment" value={perPayment} onChange={setPerPayment} />
           <Money label="Per 24 hours" value={perDay} onChange={setPerDay} />
-        </div>
-        <Money label="Cash buffer" value={buffer} onChange={setBuffer} hint="Fisc never pays if the vault would hold less than this, and never lends it." />
+        </div>}
+        <Money label="Cash buffer" value={buffer} onChange={setBuffer} hint={saves ? "0 lets Fisc propose lending all of it." : "Fisc never pays if the vault would hold less than this, and never lends it."} />
         {(error || (failed && problem)) && <p className="error">{error ?? problem}</p>}
         <button className="btn primary lg block" onClick={save} disabled={waiting}>
           {waiting ? "Approve it in your wallet…" : council ? "Propose to the council" : "Save limits"}

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import deployment from "../../../deployments/testnet.json";
 import { snapshot, type Snapshot } from "../chain";
 import { short } from "../model";
-import { BLEND_USDC, lendingSteps, MIN_LEND, waitingLend } from "../savings";
+import { BLEND_USDC, lendingSteps, MIN_LEND, onlySaves, waitingLend } from "../savings";
 import { type PageProps, amt, contractUrl, invested } from "./shared";
 
 const LENDING = (deployment as { lending_vault?: string }).lending_vault;
@@ -22,6 +22,22 @@ export function TurnOnLending({ p }: { p: PageProps }) {
     <button className="btn primary sm" style={{ alignSelf: "flex-start" }} disabled={!!p.busy} onClick={run}>
       {steps.some((x) => x.label === p.busy) ? "Approve it in your wallet…" : `Turn on lending (${steps.length} signature${steps.length > 1 ? "s" : ""})`}
     </button>
+  );
+}
+
+/** What limits a savings vault: the rows shown where a bills vault lists its payment limits. */
+export function LendingRules({ p }: { p: PageProps }) {
+  const s = p.snap;
+  const l = s.lending;
+  return (
+    <div className="rl">
+      <div><span>Lending</span><span>{l && lendingSteps(l).length === 0 ? "On" : "Off until you turn it on"}</span></div>
+      <div><span>Your approval</span><span>Needed every time</span></div>
+      <div><span>Most value at risk</span><span className="num">{l?.limitBps ? `${l.limitBps / 100}% of each loan, proven` : "Not set"}</span></div>
+      <div><span>Where it may go</span><span>{l?.allowed ? "Blend's lending pool" : "Nowhere yet"}</span></div>
+      <div><span>Kept in cash</span><span className="num">{amt(s.policy.cash_buffer)}</span></div>
+      <div><span>Smallest loan</span><span className="num">{amt(MIN_LEND)}</span></div>
+    </div>
   );
 }
 
@@ -49,7 +65,7 @@ export function LendingCard({ p }: { p: PageProps }) {
         <span className="muted small">
           {off
             ? "Turn it on and Fisc may propose lending this company's spare cash on Blend. Each proposal carries a proof that its risk is inside a 0.5% limit, and nothing moves until you approve it."
-            : `Fisc lends only spare cash: what is above the buffer and the next 14 days of bills (${amt(s.spare)} spare now). ${
+            : `Fisc lends only spare cash: what is above the buffer${onlySaves(s) ? "" : " and the next 14 days of bills"} (${amt(s.spare)} spare now). ${
                 waitingLend(s.investment) ? "A proposal is waiting for you in Approvals." : s.spare < MIN_LEND ? `It proposes once at least ${amt(MIN_LEND)} is spare.` : "It proposes lending it in one of its next rounds, every 15 minutes, for you to approve."
               }`}
           {lent > 0n && target && (

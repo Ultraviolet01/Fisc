@@ -26,6 +26,8 @@ export function Sidebar(props: {
   groups: Group[];
   /** The company's savings vault is open, not its bills one. */
   savings: boolean;
+  /** Savings pay no one, so there are no payees to list. */
+  hidePayees?: boolean;
   /** The demo company's vault, listed apart; unset for someone on its council. */
   demo?: string;
   selected: string | null;
@@ -57,7 +59,7 @@ export function Sidebar(props: {
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [props.page, props.selected, props.pendingCount]);
+  }, [props.page, props.selected, props.pendingCount, props.hidePayees]);
 
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -175,7 +177,7 @@ export function Sidebar(props: {
 
       <nav className="nav" ref={navRef}>
         {ind && <span className="nav-ind" aria-hidden="true" style={{ transform: `translate(${ind.x}px, ${ind.y}px)`, width: ind.w, height: ind.h }} />}
-        {NAV.map(({ page, label, Icon }) => (
+        {NAV.filter((n) => !(props.hidePayees && n.page === "payees")).map(({ page, label, Icon }) => (
           <button key={page} className={props.page === page ? "active" : ""} onClick={() => props.onPage(page)} disabled={!current}>
             <Icon />
             {label}

@@ -1,6 +1,8 @@
 // Payees and Rules. The vault's settings live here: limits, payees,
 // the agent's key (pause, renew, switch off) and the owners' council.
 
+import { onlySaves } from "../savings";
+import { LendingRules } from "./lending";
 import { Buffer } from "buffer";
 import { useEffect, useState } from "react";
 import { Address, xdr } from "@stellar/stellar-sdk";
@@ -84,6 +86,7 @@ export function Rules(p: PageProps) {
   const blocked = Object.values(s.payees).filter((v) => v === 2).length;
   const expires = Number(s.agentExpires) * 1000;
   const days = Math.floor((expires - Date.now()) / 86_400_000);
+  const saves = onlySaves(s);
   const [renewDays, setRenewDays] = useState("90");
 
   return (
@@ -93,7 +96,20 @@ export function Rules(p: PageProps) {
           View contract
         </a>
       </Head>
-      <div className="rules-grid">
+      {saves ? <section className="card card-pad">
+        <div className="card-head">
+          <div>
+            <h2>Lending rules</h2>
+            <p className="sub">Every loan Fisc proposes</p>
+          </div>
+          {p.canAct && (
+            <button className="btn" onClick={p.onSetLimits}>
+              Edit cash kept
+            </button>
+          )}
+        </div>
+        <LendingRules p={p} />
+      </section> : <div className="rules-grid">
         <section className="card card-pad">
           <div className="card-head">
             <div>
@@ -150,14 +166,15 @@ export function Rules(p: PageProps) {
             </li>
           </ul>
         </section>
-      </div>
+      </div>}
 
       <section className="agent-card gap-top">
         <div>
           <h2>What the agent can and cannot do</h2>
           <p>
-            Its key can only call pay, propose, invest and recall. It names a bill number, never a payee or an amount, and spare cash can only go to
-            Blend and back. It cannot list bills, approve payees, change rules or withdraw.
+            {saves
+              ? "Here it can propose lending spare savings on Blend and bring them back to this vault. It cannot lend without your approval, change these rules or withdraw."
+              : "Its key can only call pay, propose, invest and recall. It names a bill number, never a payee or an amount, and spare cash can only go to Blend and back. It cannot list bills, approve payees, change rules or withdraw."}
           </p>
           <span className="mono light">
             {short(s.agent)}, {days >= 0 ? `key valid ${days} more days (until ${new Date(expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })})` : "key expired"}
@@ -168,7 +185,7 @@ export function Rules(p: PageProps) {
           <div className="agent-actions">
             <button className="btn danger-outline" onClick={p.onPauseToggle} disabled={!!p.busy}>
               {s.paused ? <Play size={14} /> : <Pause size={14} />}
-              {s.paused ? "Resume payments" : "Pause all payments"}
+              {saves ? (s.paused ? "Resume savings" : "Pause savings") : s.paused ? "Resume payments" : "Pause all payments"}
             </button>
             <span className="renew">
               <input value={renewDays} onChange={(e) => setRenewDays(e.target.value)} inputMode="numeric" aria-label="Days" />
@@ -259,7 +276,7 @@ function TelegramCard({ p }: { p: PageProps }) {
         <div>
           <h2>Telegram alerts</h2>
           <p className="sub">
-            Held payments reach your chat, and the guardian answers /balance, /pending, /bills, /pause, /block. One chat can follow up to 10
+            {onlySaves(p.snap) ? "Lending proposals reach your chat, and the guardian answers /balance and /pause. " : "Held payments reach your chat, and the guardian answers /balance, /pending, /bills, /pause, /block. "}One chat can follow up to 10
             companies: link each from its own Rules. Linking is signed on chain, so only a chat you open from here is accepted.
           </p>
         </div>

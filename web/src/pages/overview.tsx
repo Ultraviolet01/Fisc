@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { cashFlows } from "../chain";
-import { lendingSteps, waitingLend } from "../savings";
-import { LendingCard, TurnOnLending } from "./lending";
+import { lendingSteps, onlySaves, waitingLend } from "../savings";
+import { LendingCard, LendingRules, TurnOnLending } from "./lending";
 import { Check, Ledger } from "../icons";
 import { useSlider } from "../site";
 import { ExportButton } from "./export";
@@ -13,6 +13,7 @@ import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEv
 export function Overview(p: PageProps) {
   const s = p.snap;
   const open = s.proposals.filter((x) => proposalStatus(x) === "Open");
+  const saves = onlySaves(s);
   const lend = waitingLend(s.investment);
   const waiting = open.length + (lend ? 1 : 0);
   const payees = Object.values(s.payees).some((v) => v === 1);
@@ -25,7 +26,7 @@ export function Overview(p: PageProps) {
   return (
     <>
       <Head title="Overview" sub={sub}>
-        <button className="btn" onClick={p.onDeposit}>
+        <button className={saves ? "btn primary" : "btn"} onClick={p.onDeposit}>
           Deposit
         </button>
         {p.onWithdraw && (
@@ -34,7 +35,7 @@ export function Overview(p: PageProps) {
           </button>
         )}
         <ExportButton vaultId={p.vaultId} company={p.name} snap={s} events={p.events} />
-        {p.canAct && (
+        {p.canAct && !saves && (
           <button className="btn primary" onClick={p.onAddBill}>
             Add bill
           </button>
@@ -87,7 +88,7 @@ export function Overview(p: PageProps) {
           <Amount raw={s.balance + invested(s)} />
           <div className="legend-row">
             <span className="muted small">
-              {usd(s.balance)} in the vault{invested(s) > 0n ? ` · ${usd(invested(s))} lent on Blend` : ""} · {tokenName(s.token)}
+              {usd(s.balance)} in the vault{invested(s) >= 100_000n ? ` · ${usd(invested(s))} lent on Blend` : ""} · {tokenName(s.token)}
             </span>
             <span className="legend">
               <i className="lg-line" />
@@ -110,7 +111,7 @@ export function Overview(p: PageProps) {
             </div>
           )}
           {waiting === 0 ? (
-            <p className="needs-empty">Nothing waiting. When Fisc proposes a payment it may not make alone, it lands here.</p>
+            <p className="needs-empty">{saves ? "Nothing waiting. When Fisc proposes lending your savings, it lands here." : "Nothing waiting. When Fisc proposes a payment it may not make alone, it lands here."}</p>
           ) : (
             open.slice(0, 2).map((x) => (
               <div key={x.id} className="needs-item">
@@ -151,7 +152,7 @@ export function Overview(p: PageProps) {
           <Decisions p={p} />
         </section>
         <div className="stack">
-          <UpcomingBills p={p} />
+          {!saves && <UpcomingBills p={p} />}
           <RulesCard p={p} />
         </div>
       </div>
@@ -271,7 +272,7 @@ function RulesCard({ p }: { p: PageProps }) {
         </h2>
         <span className="muted small">Enforced on chain</span>
       </div>
-      <div className="rl">
+      {onlySaves(s) ? <LendingRules p={p} /> : <div className="rl">
         <div><span>Per payment</span><span className="num">{amt(s.policy.per_payment_cap)}</span></div>
         <div><span>Per 24 hours</span><span className="num">{usd(s.spentToday)} of {amt(s.policy.daily_cap)} used</span></div>
         <div><span>Approval needed above</span><span className="num">{amt(s.policy.per_payment_cap)}</span></div>
@@ -279,7 +280,7 @@ function RulesCard({ p }: { p: PageProps }) {
         <div><span>Approved payees</span><span>{approved ? `${approved} accounts` : "None"}</span></div>
         <div><span>Blocked accounts</span><span>{blocked ? `${blocked} accounts` : "None"}</span></div>
         <div><span>Unlisted bills</span><span>Never paid by the agent</span></div>
-      </div>
+      </div>}
     </section>
   );
 }
@@ -417,7 +418,7 @@ function Forecast({ p }: { p: PageProps }) {
         <span style={{ whiteSpace: "nowrap" }}>{new Date(t0).toLocaleString("en-GB", range === "24H" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" })}</span>
         <span>
           {count === 0
-            ? `No bills in the next 14 days · ${usd(buf)} cash buffer (dashed)`
+            ? `${onlySaves(s) ? "" : "No bills in the next 14 days · "}${usd(buf)} cash buffer (dashed)`
             : `${count} ${count === 1 ? "bill" : "bills"} in the next 14 days: ${usd(owed)} USDC${after < buf ? `, leaving ${usd(after > 0n ? after : 0n)}, below the ${usd(buf)} buffer: deposit before then` : `, leaving ${usd(after)} above the ${usd(buf)} buffer`}`}
         </span>
         <span>Now</span>

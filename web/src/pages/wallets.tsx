@@ -1,5 +1,6 @@
 // Wallets: the vault on Stellar, lending on Blend, the connected wallet, and USDC on other chains through Circle CCTP.
-import { LendingCard } from "./lending";
+import { onlySaves } from "../savings";
+import { LendingCard, LendingRules } from "./lending";
 
 import { dueText, short } from "../model";
 import { type PageProps, Amount, Head, VaultCard, accountUrl, amt, contractUrl, invested, usd, who } from "./shared";
@@ -21,7 +22,9 @@ function ConnectedWallet({ p }: { p: PageProps }) {
       {p.signer && <span className="mono">{p.signer.address}</span>}
       <span className="muted small">
         {p.role === "owner"
-          ? "You own this vault: your wallet signs limits, payees, bills and approvals."
+          ? onlySaves(p.snap)
+            ? "You own this vault: your wallet approves each loan, and signs deposits and withdrawals."
+            : "You own this vault: your wallet signs limits, payees, bills and approvals."
           : p.role === "member"
             ? "You sit on the owners' council: your changes are filed as proposals, and run once enough members approve."
             : p.role === "guardian"
@@ -77,11 +80,12 @@ export function Wallets(p: PageProps) {
     return { b, after: running };
   });
   const firstShort = plan.find((r) => r.after < s.policy.cash_buffer);
+  const saves = onlySaves(s);
   const above = s.balance - s.policy.cash_buffer;
 
   return (
     <>
-      <Head title="Wallets" sub="Fisc keeps the vault above your cash buffer and lends what is spare" />
+      <Head title="Wallets" sub={saves ? "Savings: in the vault, or lent on Blend once you approve" : "Fisc keeps the vault above your cash buffer and lends what is spare"} />
       <section className="card stat-strip">
         <div>
           <span className="muted">Total across wallets</span>
@@ -89,10 +93,22 @@ export function Wallets(p: PageProps) {
           <span className="muted small">Vault and its own Blend lending</span>
         </div>
         <div>
-          <span className="muted">Above the cash buffer</span>
-          <Amount raw={above > 0n ? above : 0n} size="mid" />
+          <span className="muted">{saves ? "In the vault" : "Above the cash buffer"}</span>
+          <Amount raw={saves ? s.balance : above > 0n ? above : 0n} size="mid" />
           <span className="muted small">Buffer {amt(s.policy.cash_buffer)}</span>
         </div>
+        {saves ? <>
+        <div>
+          <span className="muted">Lent on Blend</span>
+          <Amount raw={invested(s)} size="mid" />
+          <span className="muted small">Interest included</span>
+        </div>
+        <div>
+          <span className="muted">Spare to lend</span>
+          <Amount raw={s.spare} size="mid" />
+          <span className="muted small">Fisc proposes, you approve</span>
+        </div>
+        </> : <>
         <div>
           <span className="muted">Kept for bills</span>
           <Amount raw={s.dueSoon} size="mid" />
@@ -103,25 +119,26 @@ export function Wallets(p: PageProps) {
           <div className="mid serif num">{firstShort ? 1 : 0}</div>
           <span className={`small ${firstShort ? "brass" : "muted"}`}>{firstShort ? firstShort.b.memo : "None in the next 14 days"}</span>
         </div>
+        </>}
       </section>
       <div className="wallets-grid">
         <div className="stack">
           <ConnectedWallet p={p} />
           <VaultCard p={p} selected />
           <LendingCard p={p} />
-          <CrossChainCard />
+          {!saves && <CrossChainCard />}
         </div>
         <section className="card card-pad w-detail">
           <div className="card-head">
             <div>
               <h2 className="w-name">
-                Treasury vault <span className="tag">Stellar</span>
+                {saves ? "Savings vault" : "Treasury vault"} <span className="tag">Stellar</span>
               </h2>
               <a className="mono" href={contractUrl(p.vaultId)} target="_blank" rel="noreferrer">
                 {p.vaultId}
               </a>
             </div>
-            <span className="row" style={{ gap: 8 }}>
+            <span style={{ display: "flex", gap: 8, flexShrink: 0 }}>
               {p.onWithdraw && (
                 <button className="btn" onClick={p.onWithdraw}>
                   Withdraw
@@ -133,6 +150,7 @@ export function Wallets(p: PageProps) {
             </span>
           </div>
           <Amount raw={s.balance} size="huge" />
+          {!saves && <>
           <div className="sec-row">
             <h3 className="sec">Next 14 days</h3>
             <span className="muted small">Balance after</span>
@@ -168,6 +186,7 @@ export function Wallets(p: PageProps) {
               </button>
             </div>
           )}
+          </>}
           <div className="sec-row">
             <h3 className="sec">Rules for this wallet</h3>
             {p.canAct && (
@@ -176,11 +195,11 @@ export function Wallets(p: PageProps) {
               </button>
             )}
           </div>
-          <div className="rl">
+          {saves ? <LendingRules p={p} /> : <div className="rl">
             <div><span>Cash buffer</span><span>{amt(s.policy.cash_buffer)}</span></div>
             <div><span>Approval needed above</span><span>{amt(s.policy.per_payment_cap)}</span></div>
             <div><span>Owner</span><span><a className="mono" href={s.owner.startsWith("C") ? contractUrl(s.owner) : accountUrl(s.owner)} target="_blank" rel="noreferrer">{who(s.owner)}</a></span></div>
-          </div>
+          </div>}
         </section>
       </div>
     </>

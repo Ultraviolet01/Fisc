@@ -30,7 +30,10 @@ export const lendDeadline = (i: { at: bigint; prices_at?: bigint }) => (i.prices
 /** The lending proposal the owner can still act on, if any. */
 export const waitingLend = <T extends { at: bigint; prices_at?: bigint }>(i: T | undefined | null, now = Date.now() / 1000): T | undefined => (i && now < lendDeadline(i) ? i : undefined);
 
-export interface LendingSetup { risk: boolean; allowed: boolean }
+/** A savings vault with no bills listed: the app shows it as savings only, without bills, payees or payment limits. */
+export const onlySaves = (s: { lending?: LendingSetup; bills: { active: boolean }[] }) => !!s.lending && !s.bills.some((b) => b.active);
+
+export interface LendingSetup { risk: boolean; allowed: boolean; limitBps?: number }
 /** The owner's signatures still missing before Fisc may propose lending, in order: the limit comes before the permission. */
 export function lendingSteps(s: LendingSetup): { label: string; method: string; args: Record<string, unknown> }[] {
   return [

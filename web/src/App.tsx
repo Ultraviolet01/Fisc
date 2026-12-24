@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { groupCompanies, groupOf } from "./pairs";
 import { openSavings } from "./open";
-import { BLEND_USDC, waitingLend } from "./savings";
+import { BLEND_USDC, onlySaves, waitingLend } from "./savings";
 import { Sections } from "./Sections";
 import deployment from "../../deployments/testnet.json";
 import { act, companiesOf, companyNameOf, councilSnapshot, history, payeesSetBy, proposeToCouncil, snapshot, txUrl, vaultToken, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
@@ -262,7 +262,9 @@ export function App() {
           onSignOut: signOut,
         }
       : null;
-  const PageView = { overview: Overview, approvals: Approvals, activity: Activity, payees: Payees, rules: Rules, wallets: Wallets }[page];
+  const saves = !!snap && onlySaves(snap);
+  const shown = saves && page === "payees" ? "overview" : page; // savings pay no one
+  const PageView = { overview: Overview, approvals: Approvals, activity: Activity, payees: Payees, rules: Rules, wallets: Wallets }[shown];
 
   return (
     <>
@@ -272,7 +274,8 @@ export function App() {
           savings={!!group?.savings && selected === group.savings.vault}
           demo={demoMember ? undefined : DEMO.vault}
           selected={selected}
-          page={page}
+          page={shown}
+          hidePayees={saves}
           pendingCount={pending}
           status={status}
           canAct={canAct || role === "guardian"}
@@ -338,7 +341,7 @@ export function App() {
           {loadErr ? (
             <p className="error">This vault could not be read: {loadErr}</p>
           ) : pageProps ? (
-            <div className="page-in" key={`${page}:${selected}`}>
+            <div className="page-in" key={`${shown}:${selected}`}>
               <PageView {...pageProps} />
             </div>
           ) : (

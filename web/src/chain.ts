@@ -120,8 +120,8 @@ export async function snapshot(vault: string, alsoPayees: string[] = []): Promis
   );
   let lending: LendingSetup | undefined;
   if (token === BLEND_USDC) {
-    const [risk, allowed] = await Promise.all([view<unknown>(c, "risk").catch(() => undefined), view<boolean>(c, "allowed", { target: LEND_TARGET }).catch(() => false)]);
-    lending = { risk: !!risk, allowed };
+    const [risk, allowed] = await Promise.all([view<{ limit_bps: number } | undefined>(c, "risk").catch(() => undefined), view<boolean>(c, "allowed", { target: LEND_TARGET }).catch(() => false)]);
+    lending = { risk: !!risk, allowed, limitBps: risk ? Number(risk.limit_bps) : undefined };
   }
   return { lending, spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees, investment };
 }

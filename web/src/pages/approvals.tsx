@@ -1,6 +1,6 @@
 // Approvals: payments the agent brought to you, with the vault's own checks.
 
-import { lendDeadline, waitingLend } from "../savings";
+import { lendDeadline, onlySaves, waitingLend } from "../savings";
 import { useMemo, useState } from "react";
 import { Check, Shield } from "../icons";
 import { useSlider } from "../site";
@@ -83,7 +83,9 @@ export function Approvals(p: PageProps) {
           </div>
         </section>
       ) : null}
-      <div className="appr">
+      {onlySaves(s) && !inv && s.proposals.length === 0 ? (
+        <div className="empty">Nothing waiting. When this vault has spare cash, Fisc proposes lending it on Blend here, with a proof of its risk. Past loans are in Activity.</div>
+      ) : onlySaves(s) && s.proposals.length === 0 ? null : <div className="appr">
         <section className="card appr-list">
           <div className="seg" ref={segRef}>
             {segInd}
@@ -217,7 +219,7 @@ export function Approvals(p: PageProps) {
             <div className="empty">Pick a proposal to see why Fisc made it and what the vault will check.</div>
           </section>
         )}
-      </div>
+      </div>}
     </>
   );
 }

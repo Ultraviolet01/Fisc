@@ -105,7 +105,7 @@ export function VaultCard({ p, selected, onClick }: { p: PageProps; selected?: b
     <section className={`card card-pad wallet ${selected ? "selected" : ""}`} onClick={onClick}>
       <div className="w-top">
         <div>
-          <b>Treasury vault</b>
+          <b>{s.lending ? "Savings vault" : "Treasury vault"}</b>
           <span className="mono block">{short(p.vaultId)}</span>
         </div>
         <span className="tag">Stellar</span>
@@ -113,7 +113,7 @@ export function VaultCard({ p, selected, onClick }: { p: PageProps; selected?: b
       <Amount raw={s.balance} size="mid" />
       <div className="w-foot">
         <span className="small">{empty ? "Empty, waiting for a deposit" : `Buffer ${amt(s.policy.cash_buffer)}`}</span>
-        <span className={`pill ${empty || low ? "warn" : "ok"}`}>{empty ? "Empty" : low ? "Below buffer + bills" : "Healthy"}</span>
+        <span className={`pill ${empty || low ? "warn" : "ok"}`}>{empty ? "Empty" : low ? (s.dueSoon > 0n ? "Below buffer + bills" : "Below buffer") : "Healthy"}</span>
       </div>
     </section>
   );

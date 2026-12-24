@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { scValToNative } from "@stellar/stellar-sdk";
-import { BLEND_USDC, CIRCLE_USDC, LEND_TARGET, lendingSteps, MIN_LEND, riskPolicy, tokenOf, waitingLend } from "./savings.ts";
+import { BLEND_USDC, CIRCLE_USDC, LEND_TARGET, lendingSteps, MIN_LEND, onlySaves, riskPolicy, tokenOf, waitingLend } from "./savings.ts";
 import { bufferUnits } from "./model.ts";
 import { vaultCallArgs } from "./councilActions.ts";
 
@@ -43,4 +43,11 @@ test("a lending proposal waits only until 2 hours after its prices", () => {
   assert.equal(waitingLend(i, 16_200), undefined);
   assert.equal(waitingLend(undefined, 0), undefined);
   assert.ok(waitingLend({ at: 10_000n }, 96_399)); // older vaults: a day
+});
+test("savings hide bills only while none is listed there", () => {
+  const lending = { risk: true, allowed: true };
+  assert.equal(onlySaves({ lending, bills: [] }), true);
+  assert.equal(onlySaves({ lending, bills: [{ active: false }] }), true);
+  assert.equal(onlySaves({ lending, bills: [{ active: true }] }), false); // a listed bill is never hidden
+  assert.equal(onlySaves({ bills: [] }), false);
 });
