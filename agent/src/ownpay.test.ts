@@ -168,5 +168,45 @@ test("a first read that stops halfway resumes exactly: nothing lost or doubled, 
   assert.equal(loadState().own!.waiting.CV.length, 199, "a round on an unread history leaves these waiting");
   assert.equal(await syncOwn(["GAGENT"], { fetch: web }), true);
   assert.equal(loadState().own!.waiting.CV.length, 249);
-  assert.equal(loadState().own!.held, undefined);
+  assert.deepEqual(loadState().own!.held, { "CV/GN": [] }, "everything saved is explained");
+});
+
+test("a past key added later: payments the saved history already holds are not counted twice, and no real one is dropped", async () => {
+  forget();
+  // Saved before hashes were noted: the owners approved 3; the old key paid 1 and 2; the current key paid 2.
+  saveState({ history: { "CV/GN": ["30000000", "10000000", "20000000", "20000000"] }, settled: { CV: { 1: [1, "GN", "30000000", "1"], 2: 0 } } });
+  const web = horizon({ GAGENT: [op("CV", "GN", "2.0")], GOLD: [op("CV", "GN", "1.0"), op("CV", "GN", "2.0"), op("CV", "GN", "3.0")] });
+  assert.equal(await syncOwn(["GAGENT"], { fetch: web }), true);
+  assert.equal(await syncOwn(["GAGENT", "GOLD"], { fetch: web }), true);
+  const s = loadState();
+  takeOwn(s, "CV");
+  // 1 and 2 were already there. The old key's 3 was not: the 3 in the file is the owners' approval.
+  assert.deepEqual([...past(s)].sort(), [10_000_000, 20_000_000, 20_000_000, 30_000_000, 30_000_000]);
+});
+
+test("an old key's payments are older than what is saved: they do not become the usual amount", async () => {
+  forget();
+  saveState({ history: {} });
+  const web = horizon({ GAGENT: [op("CV", "GN", "1.0"), op("CV", "GN", "1.0"), op("CV", "GN", "1.0")], GOLD: [op("CV", "GN", "9.0"), op("CV", "GN", "8.0"), op("CV", "GN", "9.0")] });
+  const old_first = [90_000_000, 80_000_000, 90_000_000, 10_000_000, 10_000_000, 10_000_000];
+  await syncOwn(["GAGENT", "GOLD"], { fetch: web }); // both at once
+  let s = loadState(); takeOwn(s, "CV");
+  assert.deepEqual(past(s), old_first);
+  forget();
+  await syncOwn(["GAGENT"], { fetch: web }); // the old key later
+  s = loadState(); takeOwn(s, "CV"); saveState(s);
+  await syncOwn(["GAGENT", "GOLD"], { fetch: web });
+  s = loadState(); takeOwn(s, "CV");
+  assert.deepEqual(past(s), old_first);
+});
+
+test("once a key is read to its end, its next payment always counts, whatever amounts are left unmatched", async () => {
+  forget();
+  saveState({ history: { "CV/GN": ["10000000"] } }); // from a key not configured
+  const ops: object[] = [], web = horizon({ GAGENT: ops });
+  await syncOwn(["GAGENT"], { fetch: web });
+  ops.push(op("CV", "GN", "1.0")); // paid, then the run died before saving
+  await syncOwn(["GAGENT"], { fetch: web });
+  const s = loadState(); takeOwn(s, "CV");
+  assert.deepEqual(past(s), [10_000_000, 10_000_000]);
 });

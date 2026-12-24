@@ -7,7 +7,7 @@
 // Each payment counts once. The round notes the hash of what it pays (`mine`), so reading that
 // transaction back later does not add it again.
 
-import { historyOf, loadState, recordPayment, saveState, type State } from "./config.ts";
+import { loadState, recordOlder, recordPayment, saveState, type State } from "./config.ts";
 import { historyKey } from "./ledger.ts";
 
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
@@ -26,13 +26,25 @@ const units = (v: string) => {
   return BigInt(m[1]) * 10_000_000n + BigInt((m[2] ?? "").padEnd(7, "0"));
 };
 
+/** Saved payments that no account has explained yet: the history, less the owners' approvals it includes. */
+function unexplained(state: State): Record<string, string[]> {
+  const held = Object.fromEntries(Object.entries(state.history).map(([key, amounts]) => [key, [...amounts]]));
+  for (const [vault, settled] of Object.entries(state.settled ?? {})) for (const p of Object.values(settled)) {
+    if (!p) continue;
+    const left = held[historyKey(vault, p[1])] ?? [], i = left.indexOf(p[2]);
+    if (i >= 0) left.splice(i, 1);
+  }
+  return held;
+}
+
 /** Every one of these accounts has been read to its end at least once. Each is tracked by its own address. */
 export const ownComplete = (state: State, agents: string[]) => agents.every((a) => state.own?.done?.[a] === true);
 
 /**
  * Read what these agent accounts did since the last time, and set aside the payments not yet in
  * the history (`takeOwn` adds them). True once each of these accounts has been read to its end:
- * until then the history may have holes. Needs only public addresses.
+ * until then the history may have holes. Needs only public addresses. The first is the agent's
+ * own; the rest are keys it replaced, so what they paid is older.
  */
 export async function readOwnPayments(state: State, agents: string[], o: { fetch?: typeof fetch; maxPages?: number } = {}): Promise<boolean> {
   const own = (state.own ??= { cursor: {}, waiting: {}, mine: [] });
@@ -41,9 +53,10 @@ export async function readOwnPayments(state: State, agents: string[], o: { fetch
     own.done = own.read ? Object.fromEntries(Object.keys(own.cursor).map((a) => [a, true as const])) : {};
     delete own.read;
   }
-  // The first read of a file saved before hashes were noted: match what it already holds by amount.
-  // `held` is what is left to match, kept with the state so a read that stops halfway resumes exactly.
-  if (!Object.keys(own.done).length) own.held ??= {};
+  // An account's first read may meet payments the file already holds, saved before their hashes were
+  // noted. Those are matched by amount, against saved payments nothing has explained yet. What is
+  // left stays with the state: for a read that stops halfway, and for a past key added later.
+  if (!ownComplete(state, agents)) own.held ??= unexplained(state);
   let left = o.maxPages ?? 100;
   for (const agent of agents) {
     for (;;) {
@@ -59,20 +72,18 @@ export async function readOwnPayments(state: State, agents: string[], o: { fetch
         const noted = own.mine.indexOf(op.transaction_hash);
         if (noted >= 0) own.mine.splice(noted, 1);
         else for (const { vault, payee, amount } of paid) {
-          if (own.held) {
-            const key = historyKey(vault, payee), left = (own.held[key] ??= historyOf(state, key).map(String)), i = left.indexOf(amount);
+          if (!own.done[agent]) {
+            const left = own.held?.[historyKey(vault, payee)] ?? [], i = left.indexOf(amount);
             if (i >= 0) { left.splice(i, 1); continue; }
           }
-          (own.waiting[vault] ??= []).push([payee, amount]);
+          (own.waiting[vault] ??= []).push(agent === agents[0] ? [payee, amount] : [payee, amount, "past"]);
         }
         own.cursor[agent] = op.paging_token;
       }
       if (ops.length < PAGE) { own.done[agent] = true; break; }
     }
   }
-  const complete = ownComplete(state, agents);
-  if (complete) delete own.held;
-  return complete;
+  return ownComplete(state, agents);
 }
 
 /**
@@ -90,9 +101,12 @@ export async function syncOwn(agents: string[], o: { fetch?: typeof fetch; maxPa
 /**
  * Add this vault's read-back payments to its history. Only once every account is read. Called after the owners' approvals, so after
  * a full rebuild the newest entries, which "usual amount" compares with, are the agent's own.
+ * A replaced key's payments go in front: they are older than anything saved since.
  */
 export function takeOwn(state: State, vault: string) {
-  for (const [payee, amount] of state.own?.waiting[vault] ?? []) recordPayment(state, historyKey(vault, payee), BigInt(amount));
+  const waiting = state.own?.waiting[vault] ?? [];
+  for (const [payee, amount, past] of waiting) if (!past) recordPayment(state, historyKey(vault, payee), BigInt(amount));
+  for (const [payee, amount, past] of [...waiting].reverse()) if (past) recordOlder(state, historyKey(vault, payee), BigInt(amount));
   if (state.own) delete state.own.waiting[vault];
 }
 

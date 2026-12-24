@@ -25,8 +25,8 @@ export type State = {
   history: Record<string, string[]>;
   /** Per vault, the settled proposals already counted: [bill, payee, amount, due] if approved, 0 if rejected. */
   settled?: Record<string, Record<number, [number, string, string, string] | 0>>;
-  /** The agent's own payments (ownpay.ts): how far each account was read, which were read to their end, what is read but not yet in the history, hashes already counted, and what a first read has left to match. */
-  own?: { cursor: Record<string, string>; waiting: Record<string, [string, string][]>; mine: string[]; done?: Record<string, true>; held?: Record<string, string[]>; /** Older files only. */ read?: boolean };
+  /** The agent's own payments (ownpay.ts): how far each account was read, which were read to their end, what is read but not yet in the history, hashes already counted, and saved payments no account has explained yet. */
+  own?: { cursor: Record<string, string>; waiting: Record<string, [string, string, "past"?][]>; mine: string[]; done?: Record<string, true>; held?: Record<string, string[]>; /** Older files only. */ read?: boolean };
   refused?: string[];
   telegramOffset?: number;
   telegramChat?: string;
@@ -46,6 +46,11 @@ export function historyOf(s: State, payee: string): bigint[] {
 export function recordPayment(s: State, payee: string, amount: bigint) {
   (s.history[payee] ??= []).push(amount.toString());
   s.history[payee] = s.history[payee].slice(-12);
+}
+
+/** Add a payment older than everything saved. With 12 newer ones already there it changes nothing. */
+export function recordOlder(s: State, payee: string, amount: bigint) {
+  s.history[payee] = [amount.toString(), ...(s.history[payee] ?? [])].slice(-12);
 }
 
 /** True the first time a refusal is seen; remembered with the run state (the last 500). */
