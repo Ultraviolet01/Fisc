@@ -3,9 +3,11 @@
 // council proposal.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { groupCompanies, groupOf } from "./pairs";
 import { waitingLend } from "./savings";
+import { Sections } from "./Sections";
 import deployment from "../../deployments/testnet.json";
-import { act, companiesOf, companyNameOf, councilSnapshot, history, payeesSetBy, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
+import { act, companiesOf, companyNameOf, councilSnapshot, history, payeesSetBy, proposeToCouncil, snapshot, txUrl, vaultToken, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
 import { companiesFor, DEMO, saveCompany, type Company } from "./companies";
 import { vaultCall, vaultCallArgs } from "./councilActions";
 import { refusal, roleOf, short } from "./model";
@@ -36,6 +38,17 @@ export function App() {
   const [signed, setSigned] = useState(false);
   const loads = useRef(0), calls = useRef(0);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [tokens, setTokens] = useState<Record<string, string>>({});
+  const seen = useRef<Record<string, Snapshot>>({}); // the last read of each vault, shown at once when you switch section
+  const [partner, setPartner] = useState<Snapshot>();
+
+  // Which token each company holds, to show a company's bills and savings vaults as one.
+  useEffect(() => {
+    for (const c of companies) if (!tokens[c.vault]) vaultToken(c.vault).then((t) => setTokens((m) => ({ ...m, [c.vault]: t }))).catch(() => {});
+  }, [companies]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groups = groupCompanies(companies, tokens);
+  const group = groupOf(groups, selected);
+  const partnerId = group?.savings ? (selected === group.main.vault ? group.savings.vault : group.main.vault) : undefined;
 
   // The companies this account knows, then the demo company.
   useEffect(() => {
@@ -49,11 +62,12 @@ export function App() {
         if (!fresh.length) return;
         for (const c of fresh) saveCompany(signer.address, c);
         setCompanies((cs) => [...fresh, ...cs.filter((x) => !fresh.some((c) => c.vault === x.vault))]);
-        setSelected((cur) => (cur && cur !== deployment.vault ? cur : fresh[0].vault));
+        setSelected((cur) => (cur && cur !== deployment.vault ? cur : (fresh.find((c) => !/ savings$/i.test(c.name)) ?? fresh[0]).vault));
       }).catch(() => {});
     }
     // A wallet that just connected opens its own first company, not the demo the page showed before.
-    setSelected((cur) => (linked ? linked : signer ? (list[0]?.vault ?? null) : cur && list.some((c) => c.vault === cur) ? cur : (list[0]?.vault ?? null)));
+    const first = (list.find((c) => c.vault !== DEMO.vault && !/ savings$/i.test(c.name)) ?? list[0])?.vault ?? null; // bills before savings
+    setSelected((cur) => (linked ? linked : signer ? first : cur && list.some((c) => c.vault === cur) ? cur : (list[0]?.vault ?? null)));
   }, [signer]);
 
   const load = useCallback(async () => {
@@ -62,6 +76,7 @@ export function App() {
     try {
       const v = await snapshot(selected, knownPayees(selected));
       if (mine !== loads.current) return; // a newer read is on its way
+      seen.current[selected] = v;
       setSnap(v);
       // The on-chain name, if the owners set one, wins over this browser's.
       companyNameOf((deployment as { profile?: string }).profile, selected).then((n) => {
@@ -94,7 +109,7 @@ export function App() {
   }, [selected, owner, load]);
 
   useEffect(() => {
-    setSnap(undefined);
+    setSnap(seen.current[selected ?? ""]);
     setCouncil(undefined);
     setEvents(null);
     load();
@@ -102,6 +117,26 @@ export function App() {
     const t = setInterval(load, 20_000);
     return () => clearInterval(t);
   }, [load, loadEvents]);
+
+  // The other section of the same company, for the totals and what needs you there.
+  useEffect(() => {
+    setPartner(partnerId ? seen.current[partnerId] : undefined);
+    if (!partnerId) return;
+    let live = true;
+    const read = () =>
+      snapshot(partnerId, knownPayees(partnerId))
+        .then((v) => {
+          seen.current[partnerId] = v;
+          if (live) setPartner(v);
+        })
+        .catch(() => {});
+    void read();
+    const t = setInterval(read, 20_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [partnerId]);
 
   const reload = async () => {
     await load();
@@ -173,7 +208,8 @@ export function App() {
   };
 
   const status: FiscState | null = snap ? (snap.paused ? "paused" : Number(snap.agentExpires) * 1000 < Date.now() ? "off" : "running") : null;
-  const pending = snap ? snap.proposals.filter((x) => proposalStatus(x) === "Open").length + (waitingLend(snap.investment) ? 1 : 0) : 0;
+  const waitingIn = (s?: Snapshot) => (s ? s.proposals.filter((x) => proposalStatus(x) === "Open").length + (waitingLend(s.investment) ? 1 : 0) : 0);
+  const pending = waitingIn(snap);
   const togglePause = () => (snap?.paused ? send("Resume payments", "unpause") : send("Pause all payments", "pause", { caller: role === "guardian" ? snap?.guardian : snap?.owner }));
   const problem = toast && !toast.ok ? toast.text : null; // shown inside an open panel, which covers the page
   const signOut = () => {
@@ -188,7 +224,7 @@ export function App() {
   const demoMember = signer && Object.values((deployment as { council_members?: Record<string, string> }).council_members ?? {}).includes(signer.address);
   const gate = viewing ? null : !signer ? "connect" : own.length === 0 && !demoMember && !linked ? "first" : null;
 
-  const name = companies.find((c) => c.vault === selected)?.name ?? "This company";
+  const name = group?.savings ? group.name : (companies.find((c) => c.vault === selected)?.name ?? "This company");
   const pageProps: PageProps | null =
     selected && snap
       ? {
@@ -210,7 +246,9 @@ export function App() {
           onAddPayee: () => setPanel("payee"),
           onDeposit: () => setPanel("deposit"),
           onWithdraw: role === "owner" ? () => setPanel("withdraw") : undefined,
-          onAddSavings: signer ? () => setPanel("savings") : undefined,
+          partner,
+          onOpenPartner: partnerId ? () => setSelected(partnerId) : undefined,
+          onAddSavings: signer && !group?.savings ? () => setPanel("savings") : undefined,
           onPauseToggle: togglePause,
           onSignOut: signOut,
         }
@@ -221,7 +259,8 @@ export function App() {
     <>
       <div className={`app ${gate ? "behind gated" : panel ? "behind" : ""}`} inert={!!gate}>
         <Sidebar
-          companies={own.length && !demoMember && selected !== DEMO.vault ? own : companies}
+          groups={own.length && !demoMember && selected !== DEMO.vault ? groups.filter((g) => g.main.vault !== DEMO.vault) : groups}
+          savings={!!group?.savings && selected === group.savings.vault}
           demo={demoMember ? undefined : DEMO.vault}
           selected={selected}
           page={page}
@@ -278,6 +317,15 @@ export function App() {
               </button>
             </div>
           )}
+          {group?.savings && selected && (
+            <Sections
+              group={group}
+              selected={selected}
+              snaps={{ [selected]: snap, ...(partnerId ? { [partnerId]: partner } : {}) }}
+              waiting={waitingIn}
+              onSelect={setSelected}
+            />
+          )}
           {loadErr ? (
             <p className="error">This vault could not be read: {loadErr}</p>
           ) : pageProps ? (
@@ -306,6 +354,7 @@ export function App() {
       {(panel === "add" || panel === "savings") && signer && (
         <CreatePanel
           start={panel === "savings" ? "savings" : "bills"}
+          savingsFor={panel === "savings" && snap && !snap.lending ? name : undefined}
           signer={signer}
           first={false}
           onDemo={() => setPanel(null)}

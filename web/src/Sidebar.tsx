@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Company } from "./companies";
+import type { Group } from "./pairs";
 import { Check, ChevronsUpDown, Grid, Inbox, List, Pause, Play, Plus, Sliders, Users, Wallet } from "./icons";
 import { short } from "./model";
 import { ThemeToggle } from "./site";
@@ -23,7 +23,9 @@ const STATUS: Record<FiscState, { title: string; note: string; dot: string }> = 
 };
 
 export function Sidebar(props: {
-  companies: Company[];
+  groups: Group[];
+  /** The company's savings vault is open, not its bills one. */
+  savings: boolean;
   /** The demo company's vault, listed apart; unset for someone on its council. */
   demo?: string;
   selected: string | null;
@@ -73,29 +75,36 @@ export function Sidebar(props: {
     };
   }, [open]);
 
-  const current = props.companies.find((c) => c.vault === props.selected) ?? null;
-  const mine = props.companies.filter((c) => c.vault !== props.demo);
-  const demo = props.companies.filter((c) => c.vault === props.demo);
-  const option = (c: Company) => (
+  const holds = (g: Group) => g.main.vault === props.selected || g.savings?.vault === props.selected;
+  const current = props.groups.find(holds) ?? null;
+  const mine = props.groups.filter((g) => g.main.vault !== props.demo);
+  const demo = props.groups.filter((g) => g.main.vault === props.demo);
+  const option = (c: Group) => (
     <button
-      key={c.vault}
+      key={c.main.vault}
       role="option"
-      aria-selected={c.vault === props.selected}
-      className={`opt ${c.vault === props.selected ? "on" : ""}`}
+      aria-selected={holds(c)}
+      className={`opt ${holds(c) ? "on" : ""}`}
       onClick={() => {
-        props.onSelect(c.vault);
+        props.onSelect(c.main.vault);
         setOpen(false);
       }}
     >
       <span className="mark">{c.name.charAt(0).toUpperCase()}</span>
       <span className="txt">
         <b>{c.name}</b>
-        <span className="mono">{short(c.vault)}</span>
+        {c.savings ? <span>Bills and savings</span> : <span className="mono">{short(c.main.vault)}</span>}
       </span>
-      {c.vault === props.selected && <Check className="teal" />}
+      {holds(c) && <Check className="teal" />}
     </button>
   );
-  const status = props.status ? STATUS[props.status] : null;
+  const status = props.status ? { ...STATUS[props.status] } : null;
+  // With two vaults, pausing acts on the open one, so the button names it.
+  const what = current?.savings ? (props.savings ? "savings" : "bills") : null;
+  if (status && props.savings) {
+    if (props.status === "running") status.note = "Proposing savings for you to approve";
+    if (props.status === "paused") status.title = "Savings are paused";
+  }
 
   return (
     <aside className="sidebar">
@@ -110,7 +119,7 @@ export function Sidebar(props: {
               <span className="name">{current ? current.name : "No company yet"}</span>
               <span className="tag">Testnet</span>
             </span>
-            <span className="mono">{current ? short(current.vault) : "Create one to start"}</span>
+            <span className="mono">{current ? short(props.selected!) : "Create one to start"}</span>
             {current && props.owner ? (
               <span className="tiny muted">
                 Owner: <span className="mono">{short(props.owner)}</span>
@@ -185,7 +194,7 @@ export function Sidebar(props: {
           {props.canAct && props.status !== "off" && (
             <button className="btn" onClick={props.onPauseToggle} disabled={props.busy}>
               {props.status === "paused" ? <Play size={14} /> : <Pause size={14} />}
-              {props.status === "paused" ? "Resume payments" : "Pause all payments"}
+              {props.status === "paused" ? (what ? `Resume ${what}` : "Resume payments") : what ? `Pause ${what}` : "Pause all payments"}
             </button>
           )}
         </div>

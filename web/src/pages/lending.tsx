@@ -66,16 +66,31 @@ export function LendingCard({ p }: { p: PageProps }) {
       </section>
     );
   }
+  if (p.onOpenPartner) {
+    const x = p.partner;
+    return (
+      <section className="card card-pad add-wallet">
+        <b>{p.name}'s savings · Blend pool</b>
+        <span className="num">{x ? `${amt(x.balance + invested(x))}, ${invested(x) > 0n ? `${amt(invested(x))} of it lent` : "none of it lent yet"}` : "Reading…"}</span>
+        <span className="muted small">
+          {x && waitingLend(x.investment) ? "Fisc has proposed lending and is waiting for your approval." : "Kept in its own vault in Blend's test USDC, the only token Blend's testnet pool lends."}
+        </span>
+        <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={p.onOpenPartner}>
+          Open savings
+        </button>
+      </section>
+    );
+  }
   if (!demo || !LENDING)
     return (
       <section className="card card-pad add-wallet">
         <b>Lending · Blend pool</b>
         <span className="muted small">
-          {p.name} holds Circle USDC, to pay bills. Blend's testnet pool lends only Blend's own test USDC, so savings go in a second company that holds that.
+          {p.name} holds Circle USDC, to pay bills. Blend's testnet pool lends only Blend's own test USDC, so savings go in a second vault that holds that. Both show here as {p.name}.
         </span>
         {p.onAddSavings && (
           <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={p.onAddSavings}>
-            Add a savings company
+            Add savings
           </button>
         )}
       </section>

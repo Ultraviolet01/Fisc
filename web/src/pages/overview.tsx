@@ -83,7 +83,7 @@ export function Overview(p: PageProps) {
 
       <div className="ov-top">
         <section className="card card-pad">
-          <span className="muted">Total treasury</span>
+          <span className="muted">{p.onOpenPartner ? (s.lending ? "Savings" : "Bills") : "Total treasury"}</span>
           <Amount raw={s.balance + invested(s)} />
           <div className="legend-row">
             <span className="muted small">

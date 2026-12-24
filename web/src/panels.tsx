@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
+import { savingsName } from "./pairs";
 import { BLEND_USDC, tokenOf, type CompanyKind } from "./savings";
 import { tokenName } from "./pages/shared";
 import { accountProblem, cleanAddress, grouped } from "./address";
@@ -132,8 +133,8 @@ export function ConnectPanel({ onSigner, onLookAround }: { onSigner: (s: Signer)
 
 // ------------------------------------------------------------ create company
 
-export function CreatePanel(props: { signer: Signer; first: boolean; start?: CompanyKind; onClose?: () => void; onCreated: (vault: string, name: string) => void; onDemo: () => void }) {
-  const [company, setCompany] = useState("");
+export function CreatePanel(props: { signer: Signer; first: boolean; start?: CompanyKind; /** Add a savings vault to this company. */ savingsFor?: string; onClose?: () => void; onCreated: (vault: string, name: string) => void; onDemo: () => void }) {
+  const [company, setCompany] = useState(props.savingsFor ? savingsName(props.savingsFor) : "");
   const [kind, setKind] = useState<CompanyKind>(props.start ?? "bills");
   const savings = kind === "savings";
   const [perPayment, setPerPayment] = useState("1000");
@@ -181,9 +182,10 @@ export function CreatePanel(props: { signer: Signer; first: boolean; start?: Com
           <CloseButton onClose={props.onClose} />
         </div>
         <h1 className="serif" id="create-title">
-          {props.first ? "Name your first company" : "Add a company"}
+          {props.savingsFor ? `Add savings to ${props.savingsFor}` : props.first ? "Name your first company" : "Add a company"}
         </h1>
-        <p className="lead">Each company gets its own Fisc vault on Stellar testnet, owned by your wallet. {savings ? "This one keeps savings and lends them on Blend when you approve." : "You set the limits now; bills and payees come next."}</p>
+        <p className="lead">{props.savingsFor ? `A second vault, owned by your wallet, that holds Blend's test USDC and lends it when you approve. The app shows it as ${props.savingsFor}'s savings. ` : <>Each company gets its own Fisc vault on Stellar testnet, owned by your wallet. {savings ? "This one keeps savings and lends them on Blend when you approve." : "You set the limits now; bills and payees come next."}</>}</p>
+        {!props.savingsFor && <>
         <div className="field">
           <span className="label">What is it for?</span>
           <div className="seg" role="radiogroup" aria-label="What is it for?" style={{ alignSelf: "flex-start", marginBottom: 0 }}>
@@ -200,6 +202,7 @@ export function CreatePanel(props: { signer: Signer; first: boolean; start?: Com
           <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder={savings ? "Acme Savings" : "Acme Labs"} autoFocus />
           <span className="hint">Signed on chain by you, so the Telegram bot and every browser show it.</span>
         </label>
+        </>}
         {!savings && <div className="two">
           <Money label="Per payment" value={perPayment} onChange={setPerPayment} />
           <Money label="Per 24 hours" value={perDay} onChange={setPerDay} />

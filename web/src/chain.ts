@@ -330,6 +330,9 @@ export async function alertLinkOf(linkContract: string, vault: string): Promise<
 }
 
 /** The company name the owners signed into contracts/profile, or null. */
+/** The one token a vault holds. */
+export const vaultToken = async (vault: string) => view<string>(await client(vault), "token");
+
 export async function companyNameOf(profile: string | undefined, vault: string): Promise<string | null> {
   if (!profile) return null;
   return (await view<string | undefined>(await client(profile), "name", { vault }).catch(() => undefined)) ?? null;
