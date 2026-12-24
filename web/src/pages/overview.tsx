@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { cashFlows } from "../chain";
-import { LendingCard } from "./lending";
+import { lendingSteps, waitingLend } from "../savings";
+import { LendingCard, TurnOnLending } from "./lending";
 import { Check, Ledger } from "../icons";
 import { useSlider } from "../site";
 import { ExportButton } from "./export";
@@ -12,12 +13,14 @@ import { type PageProps, Amount, Head, VaultCard, ago, amt, billMemo, describeEv
 export function Overview(p: PageProps) {
   const s = p.snap;
   const open = s.proposals.filter((x) => proposalStatus(x) === "Open");
+  const lend = waitingLend(s.investment);
+  const waiting = open.length + (lend ? 1 : 0);
   const payees = Object.values(s.payees).some((v) => v === 1);
   const funded = s.balance > 0n || invested(s) > 0n;
   const hasBills = s.bills.some((b) => b.active);
   const agentOn = Number(s.agentExpires) * 1000 > Date.now();
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const sub = `${today}, ${open.length ? `${open.length} ${open.length === 1 ? "item needs" : "items need"} you` : "nothing needs you"}`;
+  const sub = `${today}, ${waiting ? `${waiting} ${waiting === 1 ? "item needs" : "items need"} you` : "nothing needs you"}`;
 
   return (
     <>
@@ -25,6 +28,11 @@ export function Overview(p: PageProps) {
         <button className="btn" onClick={p.onDeposit}>
           Deposit
         </button>
+        {p.onWithdraw && (
+          <button className="btn" onClick={p.onWithdraw}>
+            Withdraw
+          </button>
+        )}
         <ExportButton vaultId={p.vaultId} company={p.name} snap={s} events={p.events} />
         {p.canAct && (
           <button className="btn primary" onClick={p.onAddBill}>
@@ -33,7 +41,25 @@ export function Overview(p: PageProps) {
         )}
       </Head>
 
-      {!(payees && funded && hasBills && agentOn) && (
+      {s.lending && !(funded && agentOn && !lendingSteps(s.lending).length) && (
+        <section className="setup">
+          <div>
+            <h2 className="serif">Finish setting up {p.name}</h2>
+            <p className="why">A savings company holds Blend's test USDC. Fisc proposes lending what is spare, and you approve each time.</p>
+          </div>
+          <div className="checklist">
+            <Step done title="Vault created" note={`${p.vaultId.slice(0, 10)}… · holds Blend USDC`} mono />
+            <Step done={agentOn} title={agentOn ? "Fisc's agent connected" : "Fisc's agent key expired"} note={agentOn ? "Can propose lending and bring it back" : "Renew it from Rules"} />
+            <Step done={funded} title="Deposit Blend USDC" note="From your wallet, as with any company">
+              <button className="btn sm" onClick={p.onDeposit}>Deposit</button>
+            </Step>
+            <Step done={!lendingSteps(s.lending).length} title="Turn on lending" note="A 0.5% risk limit, and Blend as the only destination">
+              <TurnOnLending p={p} />
+            </Step>
+          </div>
+        </section>
+      )}
+      {!s.lending && !(payees && funded && hasBills && agentOn) && (
         <section className="setup">
           <div>
             <h2 className="serif">Finish setting up {p.name}</h2>
@@ -72,9 +98,18 @@ export function Overview(p: PageProps) {
         </section>
         <section className="needs">
           <div className="needs-top">
-            Needs you<span>{open.length} open</span>
+            Needs you<span>{waiting} open</span>
           </div>
-          {open.length === 0 ? (
+          {lend && (
+            <div className="needs-item">
+              <b>
+                Lend spare cash on Blend
+                <span className="num">{amt(lend.amount)}</span>
+              </b>
+              <span>Proven inside your risk limit. Nothing moves until you approve.</span>
+            </div>
+          )}
+          {waiting === 0 ? (
             <p className="needs-empty">Nothing waiting. When Fisc proposes a payment it may not make alone, it lands here.</p>
           ) : (
             open.slice(0, 2).map((x) => (
@@ -89,9 +124,9 @@ export function Overview(p: PageProps) {
               </div>
             ))
           )}
-          {open.length > 0 && (
+          {waiting > 0 && (
             <button className="btn primary block" onClick={() => p.go("approvals")}>
-              Review {open.length} {open.length === 1 ? "item" : "items"}
+              Review {waiting} {waiting === 1 ? "item" : "items"}
             </button>
           )}
         </section>

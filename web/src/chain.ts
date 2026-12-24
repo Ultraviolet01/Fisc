@@ -5,6 +5,7 @@ import { Address, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, co
 import * as freighter from "@stellar/freighter-api";
 import { Buffer } from "buffer";
 import { payeesIn, type HorizonOp } from "./payees";
+import { BLEND_USDC, LEND_TARGET, type LendingSetup } from "./savings";
 import { connectWallet } from "./wallet";
 
 export const NETWORK = {
@@ -53,11 +54,13 @@ export interface Snapshot {
   checks: Record<number, number>;
   proposals: Proposal[];
   payees: Record<string, number>;
+  /** A savings company only: which of the owner's two lending permissions are given. */
+  lending?: LendingSetup;
   /** Spare cash the agent proposed to lend, with its risk proof checked; waits for the owners. */
   investment?: InvestProposal;
 }
 
-export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; status: unknown }
+export interface InvestProposal { id: number; target: string; amount: bigint; var: bigint; at: bigint; prices_at?: bigint; status: unknown }
 
 type AnyClient = contract.Client & Record<string, (args?: any) => Promise<contract.AssembledTransaction<any>>>;
 const server = new rpc.Server(NETWORK.rpcUrl);
@@ -115,7 +118,12 @@ export async function snapshot(vault: string, alsoPayees: string[] = []): Promis
       payees[a] = typeof v === "number" ? v : ["Unknown", "Approved", "Blocked"].indexOf((v as { tag: string }).tag);
     }),
   );
-  return { spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees, investment };
+  let lending: LendingSetup | undefined;
+  if (token === BLEND_USDC) {
+    const [risk, allowed] = await Promise.all([view<unknown>(c, "risk").catch(() => undefined), view<boolean>(c, "allowed", { target: LEND_TARGET }).catch(() => false)]);
+    lending = { risk: !!risk, allowed };
+  }
+  return { lending, spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees, investment };
 }
 
 /** Payees the owner set on this vault, from the owner's own transactions: the network's events go back only about 7 days. */

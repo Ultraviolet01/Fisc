@@ -92,6 +92,13 @@ export function vaultCallArgs(method: string, a: Record<string, unknown>, counci
       return [];
     case "withdraw":
       return [s(a.to), i128(a.amount)];
+    case "set_target":
+      return [s(a.target), xdr.ScVal.scvBool(Boolean(a.allowed))];
+    case "set_risk": {
+      const r = a.risk as { prices: string; verifier: string; image_id: Uint8Array; limit_bps: number; lag: number };
+      const e = (k: string, val: xdr.ScVal) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val });
+      return [xdr.ScVal.scvMap([e("image_id", xdr.ScVal.scvBytes(r.image_id as never)), e("lag", u32(r.lag)), e("limit_bps", u32(r.limit_bps)), e("prices", s(r.prices)), e("verifier", s(r.verifier))])];
+    }
     case "set_agent":
       return [s(a.agent), u64(a.expires)];
     // These take the caller first: through the council, the council itself.

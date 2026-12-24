@@ -27,6 +27,10 @@ export interface PageProps {
   onAddBill: () => void;
   onAddPayee: () => void;
   onDeposit: () => void;
+  /** Set when this wallet alone owns the vault: take money out to it. */
+  onWithdraw?: () => void;
+  /** Create a company that saves in Blend USDC. */
+  onAddSavings?: () => void;
   onPauseToggle: () => void;
   onSignOut?: () => void;
 }

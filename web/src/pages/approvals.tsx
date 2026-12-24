@@ -1,5 +1,6 @@
 // Approvals: payments the agent brought to you, with the vault's own checks.
 
+import { lendDeadline, waitingLend } from "../savings";
 import { useMemo, useState } from "react";
 import { Check, Shield } from "../icons";
 import { useSlider } from "../site";
@@ -34,7 +35,7 @@ export function Approvals(p: PageProps) {
   const s = p.snap;
   const [tab, setTab] = useState<"waiting" | "decided">("waiting");
   const pending = s.proposals.filter((x) => proposalStatus(x) === "Open");
-  const inv = s.investment && Number(BigInt(Math.floor(Date.now() / 1000))) < Number(s.investment.at) + 86400 ? s.investment : undefined;
+  const inv = waitingLend(s.investment);
   const decided = s.proposals.filter((x) => proposalStatus(x) !== "Open");
   const list = [...(tab === "waiting" ? pending : decided)].sort((a, b) => b.id - a.id);
   const [segRef, segInd] = useSlider<HTMLDivElement>(tab);
@@ -68,7 +69,7 @@ export function Approvals(p: PageProps) {
           </h2>
           <Amount raw={inv.amount} />
           <p className="muted small">
-            A RISC Zero proof, checked on chain when the agent proposed this, puts its 95% value at risk at {amt(inv.var)}, inside your limit. Only spare cash above the buffer and the next 14 days of bills can go. Nothing moves until you approve; the proposal lapses 24 hours after {dateOf(inv.at)}.
+            A RISC Zero proof, checked on chain when the agent proposed this, puts its 95% value at risk at {amt(inv.var)}, inside your limit. Only spare cash above the buffer and the next 14 days of bills can go. Nothing moves until you approve. Approve before {new Date(lendDeadline(inv) * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}; after that its prices are too old and Fisc proposes again.
           </p>
           <div className="row" style={{ gap: 8 }}>
             {p.role !== "guardian" ? (

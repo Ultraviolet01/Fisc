@@ -21,6 +21,9 @@ export function toUnits(text: string, decimals = DECIMALS): bigint {
   return v;
 }
 
+/** A cash buffer may be zero; any other amount may not. */
+export const bufferUnits = (text: string) => (/^0+(\.0*)?$/.test(text.trim()) ? 0n : toUnits(text));
+
 export const CHECKS = [
   "Ok",
   "Paused",

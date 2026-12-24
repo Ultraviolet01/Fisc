@@ -121,9 +121,16 @@ export function Wallets(p: PageProps) {
                 {p.vaultId}
               </a>
             </div>
-            <button className="btn" onClick={p.onDeposit}>
-              Deposit
-            </button>
+            <span className="row" style={{ gap: 8 }}>
+              {p.onWithdraw && (
+                <button className="btn" onClick={p.onWithdraw}>
+                  Withdraw
+                </button>
+              )}
+              <button className="btn" onClick={p.onDeposit}>
+                Deposit
+              </button>
+            </span>
           </div>
           <Amount raw={s.balance} size="huge" />
           <div className="sec-row">

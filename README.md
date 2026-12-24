@@ -14,7 +14,7 @@ Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's lo
 |---|---|
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
-| **Code quality** | 227 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Code quality** | 233 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
 
 ## See it in one command
@@ -31,7 +31,7 @@ Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo
 
 ## The demo company, in one picture
 
-One company, **Orbit Studio**, run by one scheduled agent. Like a current account and a savings account, it has two vaults. Blend's testnet pool lends only Blend's own test USDC, while bills are paid in Circle's USDC. On mainnet both would hold Circle's USDC.
+One company, **Orbit Studio**, run by one scheduled agent. Like a current account and a savings account, it has two vaults. Blend's testnet pool lends only Blend's own test USDC, while bills are paid in Circle's USDC. On mainnet both would hold Circle's USDC. Any founder can do the same in the app: **Add a savings company**, deposit Blend USDC, turn lending on, and approve each proposal.
 
 | Vault | Holds | What happens there |
 |---|---|---|
@@ -142,7 +142,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests (227):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 94 agent (including the CCTP evidence decoders, on the real receipts), 38 dashboard, 11 Worker, and 12 for the proof's maths.
+- **Tests (233):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 94 agent (including the CCTP evidence decoders, on the real receipts), 44 dashboard, 11 Worker, and 12 for the proof's maths.
 - **Fuzz and mutation tests** (seeded, so any failure replays):
   - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
   - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.

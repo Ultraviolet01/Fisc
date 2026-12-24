@@ -3,6 +3,7 @@
 // council proposal.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { waitingLend } from "./savings";
 import deployment from "../../deployments/testnet.json";
 import { act, companiesOf, companyNameOf, councilSnapshot, history, payeesSetBy, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
 import { companiesFor, DEMO, saveCompany, type Company } from "./companies";
@@ -11,10 +12,10 @@ import { refusal, roleOf, short } from "./model";
 import { knownPayees, rememberPayees } from "./payees";
 import { Activity, Approvals, Overview, Payees, Rules, Wallets, type PageProps } from "./pages";
 import { proposalStatus } from "./pages/shared";
-import { BillPanel, ConnectPanel, CreatePanel, DepositPanel, LimitsPanel, PayeePanel } from "./panels";
+import { BillPanel, ConnectPanel, CreatePanel, DepositPanel, LimitsPanel, PayeePanel, WithdrawPanel } from "./panels";
 import { Sidebar, type FiscState, type Page } from "./Sidebar";
 
-type Panel = "add" | "limits" | "bill" | "payee" | "deposit" | null;
+type Panel = "add" | "savings" | "withdraw" | "limits" | "bill" | "payee" | "deposit" | null;
 type Toast = { ok: boolean; text: string; hash?: string };
 
 // `?vault=C…` opens one vault directly, read-only until you connect.
@@ -172,7 +173,7 @@ export function App() {
   };
 
   const status: FiscState | null = snap ? (snap.paused ? "paused" : Number(snap.agentExpires) * 1000 < Date.now() ? "off" : "running") : null;
-  const pending = snap ? snap.proposals.filter((x) => proposalStatus(x) === "Open").length + (snap.investment ? 1 : 0) : 0;
+  const pending = snap ? snap.proposals.filter((x) => proposalStatus(x) === "Open").length + (waitingLend(snap.investment) ? 1 : 0) : 0;
   const togglePause = () => (snap?.paused ? send("Resume payments", "unpause") : send("Pause all payments", "pause", { caller: role === "guardian" ? snap?.guardian : snap?.owner }));
   const problem = toast && !toast.ok ? toast.text : null; // shown inside an open panel, which covers the page
   const signOut = () => {
@@ -208,6 +209,8 @@ export function App() {
           onAddBill: () => setPanel("bill"),
           onAddPayee: () => setPanel("payee"),
           onDeposit: () => setPanel("deposit"),
+          onWithdraw: role === "owner" ? () => setPanel("withdraw") : undefined,
+          onAddSavings: signer ? () => setPanel("savings") : undefined,
           onPauseToggle: togglePause,
           onSignOut: signOut,
         }
@@ -300,8 +303,9 @@ export function App() {
           }}
         />
       )}
-      {panel === "add" && signer && (
+      {(panel === "add" || panel === "savings") && signer && (
         <CreatePanel
+          start={panel === "savings" ? "savings" : "bills"}
           signer={signer}
           first={false}
           onDemo={() => setPanel(null)}
@@ -317,6 +321,7 @@ export function App() {
       {panel === "limits" && snap && <LimitsPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "bill" && snap && <BillPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "payee" && <PayeePanel send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
+      {panel === "withdraw" && signer && snap && <WithdrawPanel snap={snap} to={signer.address} send={send} problem={problem} onClose={() => setPanel(null)} />}
       {panel === "deposit" && selected && snap && <DepositPanel vaultId={selected} token={snap.token} signer={signer} onClose={() => setPanel(null)} onDone={reload} />}
     </>
   );

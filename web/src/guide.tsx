@@ -306,7 +306,7 @@ export function Docs() {
 
       <h2 id="money">Deposits and savings</h2>
       <p>
-        Deposit from Wallets. Fisc lends cash above your buffer and the next 14 days of bills to Blend's lending pool, and brings it back when bills come due. You can bring it all back at any time. On testnet, bills are paid in Circle's USDC and lending runs from a separate vault in Blend's test USDC, since Blend's testnet pool lends only its own token; on mainnet both are Circle's USDC. A vault holding Circle USDC can also move it to and from Ethereum, Arbitrum and Base through Circle's CCTP.
+        Deposit from Wallets. Fisc lends cash above your buffer and the next 14 days of bills to Blend's lending pool, and brings it back when bills come due. You can bring it all back at any time. On testnet, bills are paid in Circle's USDC and lending runs from a separate savings company in Blend's test USDC, since Blend's testnet pool lends only its own token; on mainnet both are Circle's USDC. To make one, choose Add a savings company in Wallets, deposit Blend USDC from your wallet, and sign Turn on lending: a 0.5% risk limit, and Blend as the only destination. Fisc then proposes lending what is spare (50 USDC or more), and you approve each time in Approvals. The owner can withdraw cash to their own wallet at any time. A vault holding Circle USDC can also move it to and from Ethereum, Arbitrum and Base through Circle's CCTP.
       </p>
 
       <h2 id="faq">Questions</h2>

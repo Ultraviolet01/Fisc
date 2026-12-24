@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
+import { BLEND_USDC, tokenOf, type CompanyKind } from "./savings";
+import { tokenName } from "./pages/shared";
 import { accountProblem, cleanAddress, grouped } from "./address";
 import { act, connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
-import { fmt, refusal, short, toUnits } from "./model";
+import { bufferUnits, fmt, refusal, short, toUnits } from "./model";
 import { duplicate, eachOf, INVOICE_BYTES, INVOICE_MAX, newRow, toBill, type InvoiceDraft, type InvoiceReview, type Row } from "./invoices";
 import { CSV_MAX, CSV_TEMPLATE, parseBillsCsv, type CsvBill } from "./billsCsv";
 import { who } from "./pages/shared";
@@ -130,11 +132,13 @@ export function ConnectPanel({ onSigner, onLookAround }: { onSigner: (s: Signer)
 
 // ------------------------------------------------------------ create company
 
-export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: () => void; onCreated: (vault: string, name: string) => void; onDemo: () => void }) {
+export function CreatePanel(props: { signer: Signer; first: boolean; start?: CompanyKind; onClose?: () => void; onCreated: (vault: string, name: string) => void; onDemo: () => void }) {
   const [company, setCompany] = useState("");
+  const [kind, setKind] = useState<CompanyKind>(props.start ?? "bills");
+  const savings = kind === "savings";
   const [perPayment, setPerPayment] = useState("1000");
   const [perDay, setPerDay] = useState("2500");
-  const [buffer, setBuffer] = useState("500");
+  const [buffer, setBuffer] = useState(props.start === "savings" ? "0" : "500");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
@@ -142,14 +146,14 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
     setBusy(true);
     setError(null);
     try {
-      const policy: Policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: toUnits(buffer) };
+      const policy: Policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: bufferUnits(buffer) };
       if (policy.daily_cap < policy.per_payment_cap) throw new Error("The 24-hour budget must be at least the per-payment cap");
       const { vault, hash } = await createVault(props.signer, {
         wasmHash: deployment.new_vault_wasm_hash,
         owner: props.signer.address,
         agent: deployment.agent,
         agentDays: 90,
-        token: deployment.token,
+        token: tokenOf(kind),
         policy,
       });
       setTx(hash);
@@ -179,28 +183,39 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
         <h1 className="serif" id="create-title">
           {props.first ? "Name your first company" : "Add a company"}
         </h1>
-        <p className="lead">Each company gets its own Fisc vault on Stellar testnet, owned by your wallet. You set the limits now; bills and payees come next.</p>
+        <p className="lead">Each company gets its own Fisc vault on Stellar testnet, owned by your wallet. {savings ? "This one keeps savings and lends them on Blend when you approve." : "You set the limits now; bills and payees come next."}</p>
+        <div className="field">
+          <span className="label">What is it for?</span>
+          <div className="seg" role="radiogroup" aria-label="What is it for?" style={{ alignSelf: "flex-start", marginBottom: 0 }}>
+            {(["bills", "savings"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? "on" : ""} onClick={() => { setKind(k); setBuffer(k === "savings" ? "0" : "500"); }}>
+                {k === "bills" ? "Pay bills (Circle USDC)" : "Savings (Blend USDC)"}
+              </button>
+            ))}
+          </div>
+          <span className="hint">A company holds one token, fixed when it is created.</span>
+        </div>
         <label className="field">
           <span className="label">Company name</span>
-          <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Labs" autoFocus />
+          <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder={savings ? "Acme Savings" : "Acme Labs"} autoFocus />
           <span className="hint">Signed on chain by you, so the Telegram bot and every browser show it.</span>
         </label>
-        <div className="two">
+        {!savings && <div className="two">
           <Money label="Per payment" value={perPayment} onChange={setPerPayment} />
           <Money label="Per 24 hours" value={perDay} onChange={setPerDay} />
-        </div>
-        <Money label="Cash buffer" value={buffer} onChange={setBuffer} hint="Fisc never pays if the vault would hold less than this." />
+        </div>}
+        <Money label="Cash buffer" value={buffer} onChange={setBuffer} hint={savings ? "Kept in cash and never lent. 0 lets Fisc propose lending all of it." : "Fisc never pays if the vault would hold less than this."} />
 
         <div className="facts">
           <div>
             <span>Fisc's agent</span>
             <span>
-              Pays listed bills inside your limits, proposes the rest. Key valid 90 days: <span className="mono">{short(deployment.agent)}</span>
+              {savings ? "Proposes lending spare cash; you approve each time." : "Pays listed bills inside your limits, proposes the rest."} Key valid 90 days: <span className="mono">{short(deployment.agent)}</span>
             </span>
           </div>
           <div>
             <span>Currency</span>
-            <span>Circle's USDC on Stellar testnet</span>
+            <span>{savings ? "Blend's test USDC, the only token its testnet pool lends" : "Circle's USDC on Stellar testnet"}</span>
           </div>
           <div>
             <span>Code</span>
@@ -255,7 +270,7 @@ export function LimitsPanel({ snap, send, problem, onClose, council }: { snap: S
   const save = async () => {
     setError(null);
     try {
-      const policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: toUnits(buffer) };
+      const policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: bufferUnits(buffer) };
       if (policy.daily_cap < policy.per_payment_cap) throw new Error("The 24-hour budget must be at least the per-payment cap");
       await sign("Change limits", "set_policy", { policy });
     } catch (e) {
@@ -708,6 +723,49 @@ export function PayeePanel({ send, problem, onClose, council }: { send: Send; pr
   );
 }
 
+// ----------------------------------------------------------------- withdraw
+
+/** The owner takes cash out of the vault, to the wallet that signs. */
+export function WithdrawPanel({ snap, to, send, problem, onClose }: { snap: Snapshot; to: string; send: Send; problem: string | null; onClose: () => void }) {
+  const [amount, setAmount] = useState("");
+  const { sign, waiting, failed } = useSigning(send, onClose);
+  const [error, setError] = useState<string | null>(null);
+  const left = snap.balance - snap.dueSoon;
+  const save = async () => {
+    setError(null);
+    try {
+      const units = toUnits(amount);
+      if (units > snap.balance) throw new Error(`The vault holds ${fmt(snap.balance)} in cash${snap.positions.some(([, a]) => a > 0n) ? "; bring savings back first for more" : ""}`);
+      await sign("Withdraw", "withdraw", { to, amount: units });
+    } catch (e) {
+      setError(refusal(e));
+    }
+  };
+  return (
+    <Overlay onClose={onClose}>
+      <section className="card panel form" role="dialog" aria-labelledby="wd-title">
+        <div className="panel-top">
+          <span className="panel-icon brass">
+            <Wallet />
+          </span>
+          <CloseButton onClose={onClose} />
+        </div>
+        <h1 className="serif" id="wd-title">
+          Withdraw {tokenName(snap.token)}
+        </h1>
+        <p className="lead">
+          From this company to the wallet you signed in with, <span className="mono">{short(to)}</span>. Only the owner can do this; Fisc's agent never can.
+        </p>
+        <Money label="Amount" value={amount} onChange={setAmount} hint={`${fmt(snap.balance)} in the vault${snap.dueSoon > 0n ? `, ${fmt(left > 0n ? left : 0n)} after the next 14 days of bills` : ""}`} />
+        {(error || (failed && problem)) && <p className="error">{error ?? problem}</p>}
+        <button className="btn primary lg block" onClick={save} disabled={waiting || !amount}>
+          {waiting ? "Approve it in your wallet…" : "Withdraw to my wallet"}
+        </button>
+      </section>
+    </Overlay>
+  );
+}
+
 // ------------------------------------------------------------------ deposit
 
 export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaultId: string; token: string; signer?: Signer; onClose: () => void; onDone: () => Promise<void> }) {
@@ -726,7 +784,7 @@ export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaul
     setError(null);
     try {
       const units = toUnits(amount);
-      if (balance !== null && units > balance) throw new Error(`Your wallet holds only ${fmt(balance)} USDC`);
+      if (balance !== null && units > balance) throw new Error(`Your wallet holds only ${fmt(balance)} ${tokenName(token)}`);
       const hash = await deposit(signer, token, vaultId, units);
       setTx(hash);
       await onDone();
@@ -747,7 +805,7 @@ export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaul
           <CloseButton onClose={onClose} />
         </div>
         <h1 className="serif" id="dep-title">
-          Deposit USDC
+          Deposit {tokenName(token)}
         </h1>
         <p className="lead">Send the vault's USDC on Stellar testnet to the vault's contract address. Anyone can deposit; only the owner can take it out.</p>
         <label className="field">
@@ -759,12 +817,13 @@ export function DepositPanel({ vaultId, token, signer, onClose, onDone }: { vaul
             </button>
           </span>
           <span className="hint">
-            Token <span className="mono">{short(token)}</span>, Circle's USDC on Stellar testnet.
+            Token <span className="mono">{short(token)}</span>: {tokenName(token)} on Stellar testnet, the only token this company uses. {token === BLEND_USDC ? "Never send it Circle USDC." : "Never send it Blend USDC."} Need some?{" "}
+            {token === BLEND_USDC ? <a href="https://testnet.blend.capital" target="_blank" rel="noreferrer">Claim it on Blend's test site</a> : <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">Circle's faucet</a>}
           </span>
         </label>
         {signer ? (
           <>
-            <Money label="Amount" value={amount} onChange={setAmount} hint={balance === null ? "Reading your balance…" : `Your wallet holds ${fmt(balance)} USDC`} />
+            <Money label="Amount" value={amount} onChange={setAmount} hint={balance === null ? "Reading your balance…" : `Your wallet holds ${fmt(balance)} ${tokenName(token)}`} />
             {error && <p className="error">{error}</p>}
             {tx && (
               <p className="muted small">
