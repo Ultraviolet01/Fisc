@@ -162,7 +162,7 @@ export function HowItWorks() {
 
       <h2 id="claude">Where AI is used</h2>
       <ul>
-        <li><b>Reading invoices.</b> Claude turns a PDF, photo or text into a draft bill. The invoice is treated as untrusted; a draft is held when the details "changed" or the text tries to instruct the reader.</li>
+        <li><b>Reading invoices.</b> Claude turns a PDF, Word file, photo or text into a draft bill. The invoice is treated as untrusted; a draft is held when the details "changed" or the text tries to instruct the reader.</li>
         <li><b>A second look before paying.</b> Claude reviews a payment against the payee's history. It can only hold a payment for you, never approve one, and any error holds it.</li>
       </ul>
       <p>The model never signs anything. Both are built and tested, but not yet run against the live model.</p>

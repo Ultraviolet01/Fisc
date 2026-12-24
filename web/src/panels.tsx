@@ -465,8 +465,8 @@ export function InvoiceReader({ approved, onDraft }: { approved: string[]; onDra
   return (
     <div className="field">
       <span className="label">Read an invoice (optional)</span>
-      <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" disabled={busy} aria-label="Invoice file" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
-      <span className="hint">{busy ? "Claude is reading the invoice…" : "PDF, photo or text. Claude reads it into a draft bill; you check every field before you sign."}</span>
+      <input type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt" disabled={busy} aria-label="Invoice file" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+      <span className="hint">{busy ? "Claude is reading the invoice…" : "PDF, Word (.docx), photo or text. Claude reads it into a draft bill; you check every field before you sign."}</span>
       {error && <p className="error">{error}</p>}
       {result?.verdict === "draft" && (
         <p className="muted small" role="status">

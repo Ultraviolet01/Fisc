@@ -1,4 +1,4 @@
-// Read an invoice (PDF, image or text) with Claude and turn it into a draft
+// Read an invoice (PDF, Word, image or text) with Claude and turn it into a draft
 // bill the owner confirms. The model only reads: it never signs anything, and
 // what it extracts is checked against the company's known payees before the
 // owner sees it.
@@ -9,6 +9,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { z } from "zod";
+import { BadFile, docxText } from "./docx.ts";
 import { addressLookalikeOf, lookalikeOf, pressureIn, type KnownPayee } from "./guard.ts";
 
 export const InvoiceSchema = z.object({
@@ -33,12 +34,15 @@ function blockFor(path: string): Block {
   return blockFromBytes(path, readFileSync(path));
 }
 
-/** One invoice file as a message block: PDF, PNG, JPEG or WebP image, or text. */
+/** One invoice file as a message block: PDF, Word (.docx, its text only), PNG, JPEG or WebP image, or text. */
 export function blockFromBytes(name: string, data: Buffer): Block {
   const ext = extname(name).toLowerCase();
   if (ext === ".pdf") return { type: "document", source: { type: "base64", media_type: "application/pdf", data: data.toString("base64") } };
   const media = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" }[ext];
   if (media) return { type: "image", source: { type: "base64", media_type: media as "image/png", data: data.toString("base64") } };
+  if (ext === ".docx") return { type: "text", text: `<invoice>\n${docxText(data)}\n</invoice>` };
+  if (ext === ".doc") throw new BadFile("Old Word files (.doc) are not supported. Save it as .docx or PDF and try again");
+  if (data.includes(0)) throw new BadFile("That file type is not supported. Try a PDF, Word (.docx), PNG, JPG, WebP or text invoice");
   return { type: "text", text: `<invoice>\n${data.toString("utf8")}\n</invoice>` };
 }
 

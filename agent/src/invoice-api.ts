@@ -5,6 +5,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { MODEL } from "./model.ts";
+import { BadFile } from "./docx.ts";
 import { blockFromBytes, readInvoiceBlock, review } from "./invoice.ts";
 import type { KnownPayee } from "./guard.ts";
 
@@ -50,19 +51,20 @@ export async function answerInvoice(body: unknown, known: KnownPayee[] = [], mak
   for (const a of Array.isArray(approved) ? approved.slice(0, 200) : [])
     if (typeof a === "string" && /^G[A-Z2-7]{55}$/.test(a) && !payees.some((k) => k.address === a)) payees.push({ name: "an approved payee", address: a });
   try {
-    const client = makeClient();
     const block = blockFromBytes(name, bytes);
+    const client = makeClient();
     const { input_tokens } = await client.messages.countTokens({ model: MODEL, messages: [{ role: "user", content: [block] }] });
     if (input_tokens > MAX_TOKENS_IN) return no(413, "That document is too long to be one invoice. Send only the invoice's pages");
     return { status: 200, json: review(await readInvoiceBlock(block, client), payees) };
   } catch (e) {
+    if (e instanceof BadFile) return no(422, e.message);
     const status = e instanceof Anthropic.APIError ? e.status : undefined;
     const why = e instanceof Error ? e.message : String(e);
     // Never the invoice, and never the provider's message, to the page.
     console.error("invoice reader:", status ?? "", e instanceof Error ? e.name : "error");
     if (status === 401 || status === 403 || /api ?key|auth(entication|Token)|credential/i.test(why)) return no(503, "The invoice reader is not set up here yet. Type the bill in instead");
     if (status === 429 || status === 529) return no(503, "The invoice reader is busy. Try again in a minute, or type the bill in");
-    if (status === 400) return no(422, "Claude could not open that file. Try a PDF, PNG, JPG, WebP or text invoice");
+    if (status === 400) return no(422, "Claude could not open that file. Try a PDF, Word (.docx), PNG, JPG, WebP or text invoice");
     return no(502, "The invoice could not be read. Try again, or type the bill in");
   }
 }
