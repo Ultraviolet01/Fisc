@@ -31,7 +31,11 @@ Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo
 
 ## The demo company, in one picture
 
-One company, **Orbit Studio**, run by one scheduled agent. Like a current account and a savings account, it has two vaults. Blend's testnet pool lends only Blend's own test USDC, while bills are paid in Circle's USDC. On mainnet both would hold Circle's USDC. Any founder can do the same in the app: **Deposit** takes Circle USDC, Blend USDC or both; the first Blend deposit opens the savings vault, and the app shows both as one company. Then turn lending on, and approve each proposal.
+One company, **Orbit Studio**, run by one scheduled agent, with two vaults: **bills** and **savings**.
+
+> **Why two vaults and not one?** Normally it would be one. A single Fisc vault can already do both jobs: pay the bills, and lend only what is above the cash buffer and the next 14 days of bills. The split exists only because of testnet: Blend's testnet pool accepts only Blend's own test USDC, not Circle's, and a vault holds one token. So bills are paid from a vault holding Circle USDC, and lending runs from one holding Blend USDC. With a Blend pool that takes Circle's USDC, as on mainnet, one vault would do both.
+
+The app hides the split: it shows both vaults as one company, with one total and the Circle and Blend amounts under it. Any founder can do the same: **Deposit** takes Circle USDC, Blend USDC or both, and the first Blend deposit opens the savings vault. Then turn lending on, and approve each proposal.
 
 | Vault | Holds | What happens there |
 |---|---|---|
