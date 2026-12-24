@@ -44,7 +44,7 @@
   - Telegram's calls and the agent's alerts are authenticated.
   - Only the person who linked a chat can command it.
   - Its guardian key can only make rules stricter, so a compromised Worker can pause, block or reject, but not move money.
-- **Dashboard invoice reader:** runs on the local dev server and refuses other sites' requests.
+- **Dashboard invoice reader:** runs on the local dev server and refuses other sites' requests. Added after this review: the live site runs the same reader as a Vercel function that holds only a Claude key, with size, length and rate limits.
 
 ## Recommended before real money
 

@@ -438,7 +438,7 @@ export function CsvImport({ send, payees, council, onDone }: { send: Send; payee
 type InvoiceDraft = { payee: string; amount: string; memo: string; due: string };
 type InvoiceReview = { verdict: "draft" | "hold"; flags: string[]; draft?: InvoiceDraft; invoice: { payee_name: string; amount: string; stellar_address: string } };
 
-/** Claude (Haiku) reads an invoice into a draft bill; Fisc's own checks can hold it. Runs on the dashboard's local server. */
+/** Claude (Haiku) reads an invoice into a draft bill; Fisc's own checks can hold it. The key stays on the server. */
 export function InvoiceReader({ approved, onDraft }: { approved: string[]; onDraft: (d: InvoiceDraft) => void }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<InvoiceReview | null>(null);
@@ -446,13 +446,13 @@ export function InvoiceReader({ approved, onDraft }: { approved: string[]; onDra
   const read = async (file: File) => {
     setBusy(true); setError(null); setResult(null);
     try {
-      if (file.size > 6 * 1024 * 1024) throw new Error("The file is too large (6 MB at most)");
+      if (file.size > 3 * 1024 * 1024) throw new Error("The file is too large (3 MB at most)");
       const bytes = new Uint8Array(await file.arrayBuffer());
       let bin = "";
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const r = await fetch("/api/read-invoice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: file.name, data: btoa(bin), approved }) });
-      if (r.status === 404) throw new Error("The invoice reader runs only on a local dashboard (npm run dev in web/) with a Claude key on that machine");
-      const j = await r.json();
+      const j = await r.json().catch(() => null);
+      if (!j) throw new Error("The invoice reader is not available here. Type the bill in instead");
       if (!r.ok) throw new Error(j.error ?? `the reader answered ${r.status}`);
       setResult(j);
       if (j.verdict === "draft" && j.draft) onDraft(j.draft);

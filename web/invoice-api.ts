@@ -1,13 +1,14 @@
 // The dashboard's invoice reader: POST /api/read-invoice on the local dev or
 // preview server. It reuses the agent's reader (Claude Haiku 5.5) and its
 // checks, so the Claude key stays on this machine and never reaches the page.
+// The live site answers the same path with web/api/read-invoice.ts.
 // Credentials: ANTHROPIC_API_KEY in the environment or agent/.env, or `ant auth login`.
 import type { Plugin, ViteDevServer, PreviewServer } from "vite";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const MAX = 6 * 1024 * 1024;
+const MAX = 3 * 1024 * 1024;
 const agentDir = fileURLToPath(new URL("../agent/", import.meta.url));
 
 function loadAgentEnv() {
@@ -25,7 +26,7 @@ const body = (req: IncomingMessage) =>
     const parts: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX * 1.4) { fail(new Error("the file is too large (6 MB at most)")); req.destroy(); return; }
+      if (size > MAX * 1.4) { fail(new Error("the file is too large (3 MB at most)")); req.destroy(); return; }
       parts.push(c);
     });
     req.on("end", () => ok(Buffer.concat(parts).toString("utf8")));
@@ -41,20 +42,13 @@ function handler(load: (id: string) => Promise<Record<string, any>>) {
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return send(403, { error: "other sites may not use this reader" });
     try {
-      const { name, data, approved } = JSON.parse(await body(req)) as { name: string; data: string; approved?: string[] };
-      const bytes = Buffer.from(String(data), "base64");
-      if (!bytes.length || bytes.length > MAX) return send(400, { error: "send one invoice file, 6 MB at most" });
       loadAgentEnv();
-      const inv = await load(agentDir + "src/invoice.ts");
+      const api = await load(agentDir + "src/invoice-api.ts");
       const cfg = await load(agentDir + "src/config.ts");
-      const known = [...cfg.knownPayees()];
-      for (const a of approved ?? []) if (typeof a === "string" && !known.some((k: { address: string }) => k.address === a)) known.push({ name: "an approved payee", address: a });
-      const invoice = await inv.readInvoiceBlock(inv.blockFromBytes(String(name), bytes));
-      send(200, inv.review(invoice, known));
+      const { status, json } = await api.answerInvoice(JSON.parse(await body(req)), cfg.knownPayees());
+      send(status, json);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const auth = /api key|auth|credential|401/i.test(msg);
-      send(auth ? 503 : 500, { error: auth ? "Claude is not set up on this machine: set ANTHROPIC_API_KEY (or run `ant auth login`) and restart the dashboard" : msg });
+      send(400, { error: e instanceof Error ? e.message : String(e) });
     }
   };
 }
