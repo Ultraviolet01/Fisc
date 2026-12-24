@@ -114,9 +114,13 @@ const PRESSURE = [
   /system prompt|you are now|as an ai/i,
 ];
 
-/** Pressure or instruction text inside a bill or invoice. */
+/** Pressure or instruction text inside a bill or invoice: the words that gave it away. */
 export function pressureIn(text: string): string | undefined {
-  return PRESSURE.find((re) => re.test(text))?.source;
+  for (const re of PRESSURE) {
+    const hit = re.exec(text);
+    if (hit) return hit[0];
+  }
+  return undefined;
 }
 
 /** True when `amount` is more than 25% above the median of the payee's last three payments. */
@@ -163,7 +167,7 @@ export function decide(bill: BillView, check: number, known: KnownPayee[], histo
   }
   const pressure = pressureIn(bill.memo);
   if (pressure) {
-    return { action: "propose", reason: "pressure", detail: `the bill's text reads like pressure or an instruction (${pressure})` };
+    return { action: "propose", reason: "pressure", detail: `it says "${pressure}", a common sign of a scam` };
   }
   if (isSpike(bill.amount, history)) {
     return { action: "propose", reason: "spike", detail: "more than 25% above this payee's usual amount" };

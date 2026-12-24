@@ -17,6 +17,18 @@ export const fmt = (stroops: bigint, decimals = 7) => {
   return `${neg ? "-" : ""}${whole}${frac ? "." + frac : ""}`;
 };
 
+/** The alert for a payment the agent will not make alone, in plain words. */
+export const needsYou = (a: { bill: number; memo: string; amount: bigint; payee: string; why: string; proposal: string; hash: string }) =>
+  [
+    `Needs you: "${a.memo}"`,
+    `${fmt(a.amount)} USDC to ${short(a.payee)}`,
+    "",
+    `Why I stopped: ${a.why.replace(/[.\s]+$/, "")}.`,
+    "",
+    `Nothing has been paid. It waits as proposal #${a.proposal} for bill #${a.bill}; only the owners can approve it, in the Fisc dashboard.`,
+    explorer(a.hash),
+  ].join("\n");
+
 export interface RoundLine {
   bill: number;
   memo: string;
@@ -72,7 +84,7 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
         line.hash = hash;
         line.reason = `${d.reason}: ${d.detail}`;
         await notify(
-          `Needs you: bill #${b.id} "${b.memo}", ${fmt(b.amount)} to ${short(b.payee)}.\nWhy: ${d.detail}.\nProposal #${result}. The owners decide: approve it in the dashboard (or propose it to the council).\n${explorer(hash)}`,
+          needsYou({ bill: b.id, memo: b.memo, amount: b.amount, payee: b.payee, why: d.detail, proposal: String(result), hash }),
           [
             { text: `Reject #${result}`, data: `reject:${result}` },
             { text: "Block payee", data: `block:${b.payee}` },
