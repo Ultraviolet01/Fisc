@@ -30,6 +30,7 @@
     "demo-proof-invest": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/demo-proof-invest.ts",
     "fee-payer": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/fee-payer.ts",
     "keepalive": "tsx --env-file-if-exists=.env src/main.ts keepalive",
+    "new-bills-vault": "NODE_USE_ENV_PROXY=1 tsx --env-file-if-exists=.env src/new-bills-vault.ts",
     "tour": "NODE_USE_ENV_PROXY=1 tsx src/tour.ts"
   },
   "engines": {

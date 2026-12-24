@@ -1,10 +1,10 @@
 {
   "network": "testnet",
-  "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
-  "vault_wasm_hash": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
+  "vault": "CAFGKB3TQZDBS36V27JCBK6CPZDUXGW32IL3VQWQWA6KHQMPC6OPW3RZ",
+  "vault_wasm_hash": "7d097a1c6f6c6e66135905f5add9cfb0cf503c4bfb5c66cc46a594b51e0a08ff",
   "new_vault_wasm_hash": "7d097a1c6f6c6e66135905f5add9cfb0cf503c4bfb5c66cc46a594b51e0a08ff",
   "wasm_note": "vault_wasm_hash: the code the live vault above runs, read from the chain. new_vault_wasm_hash: the uploaded code new vaults are created from. A deployed vault keeps its code.",
-  "start_ledger": 6366935,
+  "start_ledger": 6421646,
   "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
   "lending_vault": "CDTQLGPDBKROUVR77TTCQAJ2KNDYLLSOK2KLD5S3VWOJ6GUIRVBGF65U",
@@ -12,7 +12,7 @@
   "owner": "CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU",
   "agent": "GBWZULK43FK4ABWQUK4PRUU2VMIS2H655H24AKA63OB7SPP6IUODKIMD",
   "guardian": "GBRATUGKRGMTM6LAJ2KUQIV6XNTIJICC2EQVYFKVKG2GGORCS5CM6RO5",
-  "agent_expires": 1805644965,
+  "agent_expires": 1805907887,
   "owner_signers": {
     "threshold": 2,
     "keys": [
@@ -30,9 +30,8 @@
   "bills": {
     "routine": 1,
     "over_cap": 2,
-    "new_payee": 3,
-    "lookalike": 4,
-    "not_due": 5
+    "lookalike": 3,
+    "not_due": 4
   },
   "policy": {
     "per_payment_cap": "50000000",
@@ -40,23 +39,17 @@
     "cash_buffer": "30000000"
   },
   "transactions": {
-    "upload": "e89abc6253135227c9c5a7bfc64d19b5fcc085698498e4a78198e42039e76a2b",
-    "create": "058f19809ff7877879f9ad5c36f2436adcba27053e9f9230ee196890aa543b90",
-    "mint": "e81c6742b008b103cae6b345d1c12527c8d6bdef86490d422c3d9646888c7f58",
-    "approve_northwind": "38926cb20042a1457c5ecc06072508fad34defe4e8f2a4bd92ec467b268ecb26",
-    "approve_atlas": "81b8ccb511d3a5d26f60785490b1bfab08f245f00b3b66acbadaa6bb86933104",
-    "bill_routine": "5a3a8b6c087dde9baa1e3fde7677436ad5cb58032093b6a0623fe2d44bf10192",
-    "bill_over_cap": "9f8be2d947702839dd1ab95bb40e0b85523a54959b7144ab1968bd0515959066",
-    "bill_new_payee": "ba3067b2359921c61c7eca31f2c56861a9bdbd88962ca9a0608cb0771e91343f",
-    "bill_lookalike": "381044c49799ae25bc654920f199c0223977087bab9cbb6812f3431b0ce2385e",
-    "bill_not_due": "7065be56f1716b3fe337bc8c9598996cc531c7808c4c88a0f2d948f7494d6b91",
-    "owner_multisig": "986d88492ad5c79e2a3568bbcefe98c7060e7f9ce58727c02cafcc1f7a9e8265",
-    "owner_threshold": "a011f2afc64de644b5a60762372f787adca75c80ba5acd1f12bb91a8368ac539",
-    "move_to_council": {
-      "propose": "6c5e8d2d02fa3f1b71c51733c0a73bdf8daf7bdbc569aedc55f4ae8a1ed1c41b",
-      "approve": "18fad23ab2285193ca4742730db0830560183ecf479581772f62b98c24ee108d",
-      "execute": "f4a77435f946a370b959593ac8e4d3c733f6b6a9571befd6a9bd2e37c88c1691"
-    }
+    "create": "7bf0511276292a894178652e39efcf1efa19540f3ca6006dda59a5e03ed96b24",
+    "name": "d3df61331498936fd7222b80b1c4185010b7e696356d7846e20d4e37d3b5a3a1",
+    "approve_northwind": "aaef87371e140c7bc7c3bdfba7431b93547390e2660de67b8fda98292aaec4b6",
+    "approve_atlas": "d918d48f801167109e08daa7d06622fd31f1b348a3e8b9aac19cf147b9318078",
+    "bill_routine": "a6aefae9a1a415f08793206c7b812e49f40060da6f8989f3b9084555f193d62f",
+    "bill_over_cap": "a7429c0408a74136f3763de1fb5476fe3169696c30b80eb481cc547a7665e858",
+    "bill_lookalike": "c8c5dd42cbd3f05fec6db0394b3be0b9f9b3cce321ec3fb1adcf06863128f5fc",
+    "bill_not_due": "ce869fb534bfe48356b277e40d28389e4cd1792282b48b744a902c60839810ab",
+    "move_cash": "ac268f12456a9b88a2f12ecea1731b2d7482a472e2b78b9ef130cae76243a800",
+    "rename_old": "e9e7ba1b1998c8b8da90336195647bfa94d336057b4b64f1034236eebb92525c",
+    "end_old_agent_key": "0325fca1acb0503fe7d69ccb530393abebbc99121c137cee76303939f7a36673"
   },
   "previous_owner": {
     "address": "GDRUF3FJ574WZNNLYVF3YXU6CJ5LYNA2HME3S3HFYBWOQUKSORBTGNRO",
@@ -97,5 +90,37 @@
     "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
     "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae",
     "7d097a1c6f6c6e66135905f5add9cfb0cf503c4bfb5c66cc46a594b51e0a08ff"
-  ]
+  ],
+  "previous_vault": {
+    "vault": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
+    "vault_wasm_hash": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
+    "start_ledger": 6366935,
+    "bills": {
+      "routine": 1,
+      "over_cap": 2,
+      "new_payee": 3,
+      "lookalike": 4,
+      "not_due": 5
+    },
+    "transactions": {
+      "upload": "e89abc6253135227c9c5a7bfc64d19b5fcc085698498e4a78198e42039e76a2b",
+      "create": "058f19809ff7877879f9ad5c36f2436adcba27053e9f9230ee196890aa543b90",
+      "mint": "e81c6742b008b103cae6b345d1c12527c8d6bdef86490d422c3d9646888c7f58",
+      "approve_northwind": "38926cb20042a1457c5ecc06072508fad34defe4e8f2a4bd92ec467b268ecb26",
+      "approve_atlas": "81b8ccb511d3a5d26f60785490b1bfab08f245f00b3b66acbadaa6bb86933104",
+      "bill_routine": "5a3a8b6c087dde9baa1e3fde7677436ad5cb58032093b6a0623fe2d44bf10192",
+      "bill_over_cap": "9f8be2d947702839dd1ab95bb40e0b85523a54959b7144ab1968bd0515959066",
+      "bill_new_payee": "ba3067b2359921c61c7eca31f2c56861a9bdbd88962ca9a0608cb0771e91343f",
+      "bill_lookalike": "381044c49799ae25bc654920f199c0223977087bab9cbb6812f3431b0ce2385e",
+      "bill_not_due": "7065be56f1716b3fe337bc8c9598996cc531c7808c4c88a0f2d948f7494d6b91",
+      "owner_multisig": "986d88492ad5c79e2a3568bbcefe98c7060e7f9ce58727c02cafcc1f7a9e8265",
+      "owner_threshold": "a011f2afc64de644b5a60762372f787adca75c80ba5acd1f12bb91a8368ac539",
+      "move_to_council": {
+        "propose": "6c5e8d2d02fa3f1b71c51733c0a73bdf8daf7bdbc569aedc55f4ae8a1ed1c41b",
+        "approve": "18fad23ab2285193ca4742730db0830560183ecf479581772f62b98c24ee108d",
+        "execute": "f4a77435f946a370b959593ac8e4d3c733f6b6a9571befd6a9bd2e37c88c1691"
+      }
+    },
+    "note": "The first bills vault, on the first build. Retired: its cash moved to the vault above and its agent key ended by council vote (deployments/testnet-bills-v2.json). It keeps its history."
+  }
 }

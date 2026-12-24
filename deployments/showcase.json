@@ -2,7 +2,7 @@
   "note": "Which deployed vault demonstrates each capability. npm run tour reads this file, checks every transaction on chain, and prints the two main vaults' live state.",
   "vaults": {
     "bills": {
-      "id": "CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ",
+      "id": "CAFGKB3TQZDBS36V27JCBK6CPZDUXGW32IL3VQWQWA6KHQMPC6OPW3RZ",
       "name": "Orbit Studio (bills)",
       "token": "Circle testnet USDC"
     },
@@ -57,6 +57,23 @@
         "propose": "e4cefac417c5596e349c8c755ff629dc2537afbc3a6cc1eeff0a4cbf7df8f80b",
         "approve": "525eb5e0f79b1993f9e9e6fa06b793943b74d6526bdeecd1d3906f7e928b8144",
         "execute": "6bbc721eeb62226fa2f2e586402e02214e57a1dd30547448135a9e3dc709f06c"
+      }
+    },
+    {
+      "what": "Council moves the company to a fresh bills vault on the newest code (every step a 2-of-3 vote)",
+      "vault": "CAFGKB3TQZDBS36V27JCBK6CPZDUXGW32IL3VQWQWA6KHQMPC6OPW3RZ",
+      "txs": {
+        "create": "7bf0511276292a894178652e39efcf1efa19540f3ca6006dda59a5e03ed96b24",
+        "council: named \"Orbit Studio\" on chain": "d3df61331498936fd7222b80b1c4185010b7e696356d7846e20d4e37d3b5a3a1",
+        "council: payee Northwind approved": "aaef87371e140c7bc7c3bdfba7431b93547390e2660de67b8fda98292aaec4b6",
+        "council: payee Atlas approved": "d918d48f801167109e08daa7d06622fd31f1b348a3e8b9aac19cf147b9318078",
+        "council: Northwind Hosting, 2.40 monthly": "a6aefae9a1a415f08793206c7b812e49f40060da6f8989f3b9084555f193d62f",
+        "council: Atlas Cloud, 6.00 (over the 5.00 cap)": "a7429c0408a74136f3763de1fb5476fe3169696c30b80eb481cc547a7665e858",
+        "council: \"Northw1nd\", 2.40 to a payee never approved (the fraud test)": "c8c5dd42cbd3f05fec6db0394b3be0b9f9b3cce321ec3fb1adcf06863128f5fc",
+        "council: Northwind domain renewal, 0.60, due in 30 days": "ce869fb534bfe48356b277e40d28389e4cd1792282b48b744a902c60839810ab",
+        "council: 6.79 Circle USDC moved from the first vault": "ac268f12456a9b88a2f12ecea1731b2d7482a472e2b78b9ef130cae76243a800",
+        "council: first vault renamed as retired": "e9e7ba1b1998c8b8da90336195647bfa94d336057b4b64f1034236eebb92525c",
+        "council: the agent's key on the first vault ended": "0325fca1acb0503fe7d69ccb530393abebbc99121c137cee76303939f7a36673"
       }
     },
     {

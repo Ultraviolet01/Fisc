@@ -27,7 +27,7 @@ git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
-`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 166 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
+`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 197 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
 
 ## The demo company, in one picture
 
@@ -39,7 +39,7 @@ The app hides the split: it shows both vaults as one company, with one total and
 
 | Vault | Holds | What happens there |
 |---|---|---|
-| **Bills** [`CCCOVM…4LCJ`](https://stellar.expert/explorer/testnet/contract/CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ) | Circle testnet USDC | The agent pays listed bills, defers what would break the cash buffer, and hands anything suspicious to the owners. The owners are a 2-of-3 on-chain council; the Telegram guardian can pause, block and reject. |
+| **Bills** [`CAFGKB…W3RZ`](https://stellar.expert/explorer/testnet/contract/CAFGKB3TQZDBS36V27JCBK6CPZDUXGW32IL3VQWQWA6KHQMPC6OPW3RZ) | Circle testnet USDC | The agent pays listed bills, defers what would break the cash buffer, and hands anything suspicious to the owners. The owners are a 2-of-3 on-chain council; the Telegram guardian can pause, block and reject. |
 | **Savings** [`CBFK7Q…P5BQN`](https://stellar.expert/explorer/testnet/contract/CBFK7QNK7THF3NNY5C4IBV6ISIDTLYW5KVXFFW3ZJKHINTE3GQMP5BQN) | Blend test USDC | The agent proves with RISC Zero that moving spare cash keeps value at risk inside the owners' limit, and proposes it. The proof covers only an evenly spaced price window (one Reflector price every 5 minutes), which the price recorder also keeps on chain. Money moves into Blend only when the owner approves. |
 
 ```
@@ -108,18 +108,19 @@ The same list, with every transaction, is [`deployments/showcase.json`](deployme
 |---|---|---|
 | Agent proves value at risk, proposes an investment; owner approves; cash goes to Blend | **Savings** `CBFK7Q…5BQN` | By the scheduled agent |
 | Forged, reused, mismatched and over-limit proofs refused, each with one exact error | **Savings** `CBFK7Q…5BQN` | `npm run demo-proof-invest` |
-| Pay listed bills, hold doubtful ones for the owners | **Bills** `CCCOVM…4LCJ` | By the scheduled agent |
-| Telegram guardian rejects a lookalike payment, blocks the payee | **Bills** `CCCOVM…4LCJ` | The owners, from Telegram |
-| Owners' council (2 of 3) replaces the agent key by vote | **Bills** `CCCOVM…4LCJ` | The council |
-| A stolen agent key: 13 attacks refused | **Bills** `CCCOVM…4LCJ` | `npm run attack` (simulation) |
-| USDC round trip with Ethereum Sepolia (Circle CCTP) | **Bills** `CCCOVM…4LCJ` | `npm run cctp` |
+| Pay listed bills, hold doubtful ones for the owners | **Bills** `CAFGKB…W3RZ` | By the scheduled agent |
+| Telegram guardian rejects a lookalike payment, blocks the payee | First bills vault `CCCOVM…4LCJ` | The owners, from Telegram |
+| Owners' council (2 of 3) replaces the agent key by vote | First bills vault `CCCOVM…4LCJ` | The council |
+| Council moves the company to a fresh vault on the newest code | **Bills** `CAFGKB…W3RZ` | `npm run new-bills-vault` |
+| A stolen agent key: 13 attacks refused | First bills vault `CCCOVM…4LCJ` | `npm run attack` (simulation) |
+| USDC round trip with Ethereum Sepolia (Circle CCTP) | First bills vault `CCCOVM…4LCJ` | `npm run cctp` |
 | Deferral: a bill waits for cash rather than break the buffer | `CAUGSQ…XC3N` | `npm run demo-defer` |
 | Claude reviews payments inside a round: one paid, two held | `CBURH4…A4KX` | `demo-review-round.ts` |
 | A rejected bill cannot be proposed again | `CBTDJD…GNK7` | `demo-reject.ts` |
 | Council hands a vault to a buyer by vote | `CBIA2D…CPJG` | `npm run deploy-council` |
 | Founder creates, names and links a company from the browser | `CDXSDG…BJRM` | The dashboard |
 
-Each one-off demo ran on its own fresh vault, so one demo's state could not hide another's result. The first two vaults are the live company.
+Each one-off demo ran on its own fresh vault, so one demo's state could not hide another's result. **Bills** and **Savings** are the live company. The live bills vault was created on 24 Dec 2026 from the newest vault code: a deployed vault keeps its code, so the council moved the company to a fresh one, vote by vote ([the steps](docs/DETAILS.md#moving-to-a-fresh-bills-vault)). The **first bills vault** is retired: its cash moved, its agent key ended, its history still on chain.
 
 ## Why the agent cannot go rogue
 
@@ -175,7 +176,7 @@ Passing tests and CI shows the code does what the tests check. It does not show 
 
 ```bash
 cd web && npm ci && npm run dev    # http://localhost:5173, "Look around the demo company": read-only, no wallet
-cd agent && npm ci && FISC_VAULT=CCCOVMOIEBRV6DMGK65SWNK76JUNPXMBAGVQFKBYIB6RDQLNWC3F4LCJ npm run status
+cd agent && npm ci && FISC_VAULT=CAFGKB3TQZDBS36V27JCBK6CPZDUXGW32IL3VQWQWA6KHQMPC6OPW3RZ npm run status
 ```
 
 ![A walk through the dashboard: the bills vault's overview, approvals, activity, payees and rules, then the savings vault and its proof-backed investments](docs/images/dashboard.gif)

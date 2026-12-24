@@ -62,14 +62,15 @@ A third review of `02af736` raised three findings. All three were confirmed and 
 
 ### Which code each live vault runs
 
-Soroban contracts are not upgraded by changing the source. Each vault keeps the code it was deployed with. These are the deployed code hashes, read from the chain on 21 Dec 2026:
+Soroban contracts are not upgraded by changing the source. Each vault keeps the code it was deployed with. These are the deployed code hashes, read from the chain on 21 Dec 2026, with the bills vault as replaced on 24 Dec 2026:
 
 | Vault | Deployed code | Investing rules it enforces |
 |---|---|---|
-| Bills vault `CCCOVM…` (Circle USDC), lending vault `CDTQLG…`, founder vault `CDXSDG…` | `2b3743cd…` | From before proof gating. The bills vault keeps its cash (Blend takes no Circle USDC). The lending vault invests only through the gate's own `approve` route. |
-| Proof-approval demo vault `CBFK7Q…` (current) | `69845ddb…` | The current rules (row below). Run live on 21 Dec 2026, see the investing row above. |
+| Bills vault `CAFGKB…` (Circle USDC) | `7d097a1c…` | All the current rules, plus the caps of 50 active bills and 50 open proposals. It keeps its cash: Blend takes no Circle USDC. |
+| First bills vault `CCCOVM…` (retired: emptied, agent key ended), lending vault `CDTQLG…`, founder vault `CDXSDG…` | `2b3743cd…` | From before proof gating. The lending vault invests only through the gate's own `approve` route. |
+| Proof-approval demo vault `CBFK7Q…` (current) | `69845ddb…` | The current rules without the 50-item caps (row below). Run live on 21 Dec 2026, see the investing row above. |
 | Previous demo vault `CBUD2N…` (emptied) | `b40b405b…` | Proof checked by the vault, owners approve within **24 hours of the proposal**. No arrears check, `due_soon` counts each bill once. |
-| Every vault created from now on | `69845ddb…` (`wasm_hash` in [`deployments/testnet.json`](../deployments/testnet.json)) | Everything in the four review tables: approval within **2 hours of the proof's newest price**, future-dated prices refused, arrears go to the owners, every installment reserved. |
+| Every vault created from now on | `7d097a1c…` (`new_vault_wasm_hash` in [`deployments/testnet.json`](../deployments/testnet.json)) | Everything in the four review tables: approval within **2 hours of the proof's newest price**, future-dated prices refused, arrears go to the owners, every installment reserved; at most 50 active bills and 50 open proposals. |
 
 The live price recorder `CAEIVZ…` also keeps its deployed code. The newest-price checks that matter for current vaults run in the vault itself, so they apply to new vaults regardless.
 
