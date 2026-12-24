@@ -4,6 +4,7 @@
 import { Address, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import * as freighter from "@stellar/freighter-api";
 import { Buffer } from "buffer";
+import { connectWallet } from "./wallet";
 
 export const NETWORK = {
   rpcUrl: "https://soroban-testnet.stellar.org",
@@ -20,19 +21,7 @@ export interface Signer {
 }
 
 export async function connectFreighter(): Promise<Signer> {
-  const conn = await freighter.isConnected();
-  if (!conn.isConnected) throw new Error("Freighter is not installed in this browser");
-  const access = await freighter.requestAccess();
-  if (access.error) throw new Error(access.error.message ?? "Freighter refused access");
-  return {
-    address: access.address,
-    kind: "freighter",
-    signTransaction: async (xdr, opts) => {
-      const r = await freighter.signTransaction(xdr, { networkPassphrase: NETWORK.passphrase, address: opts?.address ?? access.address });
-      if (r.error) throw new Error(r.error.message ?? "Freighter did not sign");
-      return { signedTxXdr: r.signedTxXdr, signerAddress: r.signerAddress };
-    },
-  };
+  return { kind: "freighter", ...(await connectWallet(freighter, NETWORK.passphrase)) };
 }
 
 /** Testnet only: sign with a secret key held in this tab's memory, never stored. */
