@@ -41,7 +41,8 @@ export interface Reviewer {
   review(bill: BillView, known: KnownPayee[], history: bigint[]): Promise<ReviewResult>;
 }
 
-export function claudeReviewer(client = new Anthropic()): Reviewer {
+/** A stuck call must not stall the round: a minute a try, one retry, then the payment is held. */
+export function claudeReviewer(client = new Anthropic({ timeout: 60_000, maxRetries: 1 })): Reviewer {
   return {
     async review(bill, known, history) {
       const res = await client.messages.parse({
@@ -62,7 +63,10 @@ export function claudeReviewer(client = new Anthropic()): Reviewer {
   };
 }
 
-/** The reviewer to use: Claude when FISC_REVIEW is not "off" and a key or sign-in exists. */
+/**
+ * The reviewer to use: Claude when a key or sign-in exists, none when FISC_REVIEW is "off". "on" makes the
+ * review required, as the scheduled agent does: without a key every payment is held, not paid unreviewed.
+ */
 export function defaultReviewer(): Reviewer | undefined {
   if (process.env.FISC_REVIEW === "off") return undefined;
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN && process.env.FISC_REVIEW !== "on") return undefined;

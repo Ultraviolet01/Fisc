@@ -5,7 +5,7 @@
 # the job says so and stops. The agent can only pay bills the owners listed,
 # inside the vault's caps; everything else becomes a proposal. Idle cash is only
 # ever proposed for investment, with a RISC Zero proof; the owners approve it. With the optional
-# secret ANTHROPIC_API_KEY, Claude (Haiku) reviews each payment first.
+# secret ANTHROPIC_API_KEY, Claude (Haiku) reviews each payment first; without it, every payment is held for the owners.
 #
 # Two jobs, so the prover's toolchain never runs next to the agent's key: `prove` holds no
 # secrets, installs and runs the prover, and passes on only a file of proofs; `round` holds
@@ -136,6 +136,8 @@ jobs:
         env:
           AGENT_SECRET: ${{ secrets.AGENT_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Claude's review is required here: with no key, or no answer, payments go to the owners.
+          FISC_REVIEW: "on"
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           # Alerts go to the Telegram Worker (worker/), which knows the linked chat and
           # answers the owner's commands at once; this run only pays bills.
