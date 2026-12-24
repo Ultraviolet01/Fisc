@@ -2,6 +2,7 @@
 // rest to the owner. The vault re-checks every payment whatever we decide here.
 
 import { decide, short, type KnownPayee } from "./guard.ts";
+import { duplicateOf } from "./duplicate.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
 import { firstRefusal, historyOf, loadState, recordPayment, saveState } from "./config.ts";
@@ -55,7 +56,8 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   // Savings first: bring cash home for bills due soon, so they can be paid now.
   const lines: RoundLine[] = [...(await treasuryStep(vault, opts))];
   const now = BigInt(Math.floor(Date.now() / 1000));
-  const bills = (await vault.bills()).filter((b) => b.active);
+  const listed = await vault.bills(); // active, and the 50 newest closed
+  const bills = listed.filter((b) => b.active);
   // Bill and due date pairs the owners already rejected. New vaults settle these on
   // chain; older ones do not, so the agent itself never raises them again.
   const rejected = rejectedDues(await vault.proposals());
@@ -65,7 +67,10 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
     // Each vault keeps its own payment history; the main vault keeps its original keys.
     const hk = !process.env.FISC_VAULT || vault.id === process.env.FISC_VAULT ? b.payee : `${vault.id}/${b.payee}`;
     const hist = historyOf(state, hk);
-    const d = await reviewed(decide(view, check, known, hist, now), view, known, hist, opts.reviewer);
+    // The same invoice listed twice: the later bill is the copy.
+    const twin = duplicateOf(view, listed.filter((o) => o.id < b.id).map((o) => ({ ...o, due: o.next_due })));
+    const copy = twin && `it has ${twin.why} as bill #${twin.of.id} "${twin.of.memo}"`;
+    const d = await reviewed(decide(view, check, known, hist, now, copy), view, known, hist, opts.reviewer);
     const line: RoundLine = { bill: b.id, memo: b.memo, action: d.action, reason: d.reason };
     if (d.action === "propose" && rejected.has(`${b.id}:${b.next_due}`)) {
       line.action = "skip";

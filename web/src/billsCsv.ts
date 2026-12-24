@@ -2,6 +2,7 @@
 // before anything is signed. No browser APIs, so it is unit-tested.
 
 import { toUnits } from "./model";
+import { sameInvoice } from "../../agent/src/duplicate.ts";
 
 export interface CsvBill {
   line: number;
@@ -71,4 +72,18 @@ export function parseBillsCsv(text: string, today = new Date().toISOString().sli
   }
   if (!bills.length && !errors.length) errors.push("No bills under the first line");
   return { bills: errors.length ? [] : bills, errors };
+}
+
+/** Whether row `i` looks like an earlier row, or a bill already in the vault, in words. Rows are not refused for it. */
+export function csvDuplicate(rows: CsvBill[], i: number, vault: { payee: string; memo: string; amount?: bigint; next_due?: bigint }[]): string | null {
+  const mine = { ...rows[i], due: rows[i].firstDue };
+  for (const r of rows.slice(0, i)) {
+    const why = sameInvoice(mine, { ...r, due: r.firstDue });
+    if (why) return `line ${r.line} has ${why}`;
+  }
+  for (const b of vault) {
+    const why = sameInvoice(mine, { ...b, due: b.next_due });
+    if (why) return `"${b.memo}" is already in your vault with ${why}`;
+  }
+  return null;
 }

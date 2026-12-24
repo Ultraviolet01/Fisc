@@ -10,8 +10,8 @@ import { accountProblem, cleanAddress, grouped } from "./address";
 import { act, connectFreighter, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { bufferUnits, fmt, refusal, short, toUnits } from "./model";
-import { duplicate, eachOf, INVOICE_BYTES, INVOICE_MAX, newRow, toBill, type InvoiceDraft, type InvoiceReview, type Row } from "./invoices";
-import { CSV_MAX, CSV_TEMPLATE, parseBillsCsv, type CsvBill } from "./billsCsv";
+import { duplicate, inVault, eachOf, INVOICE_BYTES, INVOICE_MAX, newRow, toBill, type InvoiceDraft, type VaultBill, type InvoiceReview, type Row } from "./invoices";
+import { CSV_MAX, CSV_TEMPLATE, csvDuplicate, parseBillsCsv, type CsvBill } from "./billsCsv";
 import { who } from "./pages/shared";
 
 export function Overlay({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
@@ -321,6 +321,7 @@ export function BillPanel({ snap, send, problem, onClose, council }: { snap: Sna
     }
   };
   const status = snap.payees[cleanAddress(f.payee)];
+  const copy = waiting ? null : inVault(f, snap.bills);
   return (
     <Overlay onClose={onClose}>
       <section className="card panel form" role="dialog" aria-labelledby="bill-title">
@@ -334,7 +335,7 @@ export function BillPanel({ snap, send, problem, onClose, council }: { snap: Sna
           Add a bill
         </h1>
         <p className="lead">What to pay, to whom, how much and when. The agent can pay only bills listed here, and can never change one.</p>
-        {!batch && <CsvImport send={send} payees={snap.payees} council={council} onDone={onClose} />}
+        {!batch && <CsvImport send={send} payees={snap.payees} bills={snap.bills} council={council} onDone={onClose} />}
         <InvoiceReader
           snap={snap}
           send={send}
@@ -380,6 +381,7 @@ export function BillPanel({ snap, send, problem, onClose, council }: { snap: Sna
                 <option value="365">Every year</option>
               </select>
             </label>
+            {copy && <p className="small warn-text" role="status">Possible duplicate: {copy}. If you add it anyway, Fisc asks you before paying it.</p>}
             {(error || (failed && problem)) && <p className="error">{error ?? problem}</p>}
             <button className="btn primary lg block" onClick={save} disabled={waiting}>
               {waiting ? "Approve it in your wallet…" : council ? "Propose to the council" : "Add bill"}
@@ -395,10 +397,11 @@ export function BillPanel({ snap, send, problem, onClose, council }: { snap: Sna
 // ---------------------------------------------------------------- csv import
 
 /** Many bills from one CSV file: every row checked first, then one signature per bill (Soroban runs one call per transaction). */
-export function CsvImport({ send, payees, council, onDone }: { send: Send; payees: Record<string, number>; council: boolean; onDone: () => void }) {
+export function CsvImport({ send, payees, bills, council, onDone }: { send: Send; payees: Record<string, number>; bills: VaultBill[]; council: boolean; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<CsvBill[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [copies, setCopies] = useState<(string | null)[]>([]);
   const [done, setDone] = useState(0);
   const [running, setRunning] = useState(false);
   const [stopped, setStopped] = useState<string | null>(null);
@@ -406,6 +409,7 @@ export function CsvImport({ send, payees, council, onDone }: { send: Send; payee
     setDone(0); setStopped(null);
     const r = parseBillsCsv(await file.text());
     setRows(r.bills); setErrors(r.errors);
+    setCopies(r.bills.map((b, i) => csvDuplicate(r.bills, i, bills))); // against the vault as it is now, before any of these is added
   };
   const run = async () => {
     setRunning(true); setStopped(null);
@@ -451,7 +455,7 @@ export function CsvImport({ send, payees, council, onDone }: { send: Send; payee
             <tbody>
               {rows.map((b, i) => (
                 <tr key={b.line} className={i < done ? "done" : ""}>
-                  <td>{b.memo}</td>
+                  <td>{b.memo}{copies[i] && <div className="small warn-text">Possible duplicate: {copies[i]}</div>}</td>
                   <td className="mono">{who(b.payee)}{payees[b.payee] === 1 ? "" : payees[b.payee] === 2 ? " (blocked)" : " (not approved)"}</td>
                   <td className="num">{fmt(b.amount)}</td>
                   <td>{new Date(Number(b.firstDue) * 1000).toISOString().slice(0, 10)}{b.period ? ` +${Number(b.period) / 86400}d` : ""}</td>

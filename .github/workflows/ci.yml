@@ -22,6 +22,26 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm run verify
 
+  # The contracts on testnet are this repository's code: rebuild each from its commit, compare hashes with the chain.
+  deployed-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the commits the contracts were deployed from
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix agent --no-audit --no-fund
+      - run: |
+          # The Stellar CLI writes its version into each contract, so it must be this one.
+          curl -sSfL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz -o stellar.tgz
+          echo "3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b  stellar.tgz" | sha256sum -c -
+          mkdir -p "$HOME/bin" && tar -xzf stellar.tgz -C "$HOME/bin" stellar && rm stellar.tgz
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - run: npm run verify-wasm
+
   # The real prover, end to end short of the Groth16 wrap: build it, check it proves
   # the program the vaults trust (image ID), and prove a real 48-price window from
   # testnet. The receipt is verified against that image ID, and its value at risk

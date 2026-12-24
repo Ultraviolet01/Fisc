@@ -1,0 +1,123 @@
+{
+  "note": "Which commit of this repository each deployed contract was built from. npm run verify-wasm rebuilds each commit and compares it with the chain.",
+  "toolchain": {
+    "rust": "1.97.0",
+    "target": "wasm32v1-none",
+    "stellar_cli": "30.1.0 (91ab0ef30cfe5c01264433970f496d54fac70b7a)"
+  },
+  "builds": [
+    {
+      "crate": "fisc_vault",
+      "commit": "92a2037",
+      "wasm": "7d097a1c6f6c6e66135905f5add9cfb0cf503c4bfb5c66cc46a594b51e0a08ff",
+      "note": "current: the bills vault and every new vault"
+    },
+    {
+      "crate": "fisc_council",
+      "commit": "92a2037",
+      "wasm": "0cc00e9fc5820c232f72dd33b1991af404f9d1c0b0c54a9eee040a7e0d950325",
+      "note": "current: the owners' council"
+    },
+    {
+      "crate": "fisc_risk_gate",
+      "commit": "92a2037",
+      "wasm": "051a041e9c1e013abdc21eb70f9ee2fe1e08bb95ab53db7ee6b64926f835d666",
+      "note": "current: price recorder and risk gate"
+    },
+    {
+      "crate": "fisc_blend_adapter",
+      "commit": "92a2037",
+      "wasm": "9932fa065fa3a228f538e2f9286e1a24e112a6c08a89df22f81babe1c3ebf363",
+      "note": "current: the Blend adapter"
+    },
+    {
+      "crate": "fisc_profile",
+      "commit": "92a2037",
+      "wasm": "96907c4b05f3c94afb0448a847083c2cacaa6687d05fab9ec4e1474e69fab969",
+      "note": "current: company names and the vault register"
+    },
+    {
+      "crate": "fisc_alert_link",
+      "commit": "92a2037",
+      "wasm": "e1a5dd8f5126c3b9b2a1ff07beb3d918f5b2952d8ce2688d6c4ef06fbe0ee97f",
+      "note": "current: Telegram links"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "b653f2b",
+      "wasm": "69845ddb4893c7bb26087589075bc8d0215dd121f72da48e07873992cb3d4b0f",
+      "note": "the savings vault"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "394ddee",
+      "wasm": "15148ffbbfaa768be9f12363356ebd2591c605260146a9bcfd6c90e2158266ae",
+      "note": "earlier vault code"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "86484dd",
+      "wasm": "f0255857e51e24a8eea5f5a721e865a281d9ecd86a8bbdd5b1bf6cb149d0573f",
+      "note": "earlier vault code"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "02af736",
+      "wasm": "4bb417aab5a453779e17b49a0edf84f53577d5948aff556231f02960874b54fe",
+      "note": "earlier vault code"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "310218e",
+      "wasm": "061d36ddacaf36484aad1ff1fa2672cf7e76e9a5a7ea1a20b3272f37e9c9f8b1",
+      "note": "earlier vault code"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "0a8125b",
+      "wasm": "b40b405b6dc852fab89498eedd0ec3d2fbb739999665c6abd4172f892abc90f8",
+      "note": "the previous proof demo vault"
+    },
+    {
+      "crate": "fisc_risk_gate",
+      "commit": "0a8125b",
+      "wasm": "43e09eef9b4c1fb3a7ebdc30ba2bb80dd61661b42732d689d690024f523cbfaf",
+      "note": "the first price recorder"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "9d5c89a",
+      "wasm": "b2a2205fd24b43e15a81dd811719d9c2c6afab45fca5940636f27084f606f5c3",
+      "note": "the rejected-bill demo vault"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "71dc2a2",
+      "wasm": "2b3743cd34bb051fddbd09b34e9db8da440d8ff9157bfb445b0b8c43ab61900b",
+      "note": "the first bills vault, the lending vault and the one-off demos"
+    },
+    {
+      "crate": "fisc_vault",
+      "commit": "682c2e9",
+      "wasm": "61c80caa2d9914967645e8a2746bb11c96634f4b539bfdd45a630246ed5b35b5",
+      "note": "the first Circle USDC vault"
+    }
+  ],
+  "not_ours": [
+    {
+      "wasm": "25fc306065cbb9b05461db78ec259802cb916053ba5b3ab911b0a72dd1a81439",
+      "contract": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+      "what": "Reflector's price oracle"
+    },
+    {
+      "wasm": "870ba063c3b51ff24abe106c8b9da262af9233739f1c28eed3462204a801db29",
+      "contract": "CBZOGM7KYSSPZFLM3BX2OQMERQOJIVWLNWJK6V2ZBEJ6KY5R6BXQAZYX",
+      "what": "RISC Zero's Groth16 verifier"
+    },
+    {
+      "wasm": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
+      "contract": "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
+      "what": "Blend's pool: the same file as contracts/blend-adapter/testdata/blend/pool.wasm"
+    }
+  ]
+}

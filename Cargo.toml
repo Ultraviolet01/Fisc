@@ -17,3 +17,7 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# Tests only: an optimised Soroban host runs the property tests several times faster.
+[profile.dev.package."*"]
+opt-level = 2

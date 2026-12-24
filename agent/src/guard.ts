@@ -136,8 +136,9 @@ export function isSpike(amount: bigint, history: bigint[]): boolean {
  * `now` is unix seconds. A bill that would break the cash buffer before it is
  * due is deferred: nothing is signed and the next round looks again, when a
  * deposit or cash back from savings may cover it. Once due, it goes to the owner.
+ * `copy` says why the bill looks like an invoice already listed (duplicate.ts), if it does.
  */
-export function decide(bill: BillView, check: number, known: KnownPayee[], history: bigint[], now?: bigint): Decision {
+export function decide(bill: BillView, check: number, known: KnownPayee[], history: bigint[], now?: bigint, copy?: string): Decision {
   switch (check) {
     case Check.Paused:
     case Check.NoSuchBill:
@@ -168,6 +169,9 @@ export function decide(bill: BillView, check: number, known: KnownPayee[], histo
   const pressure = pressureIn(bill.memo);
   if (pressure) {
     return { action: "propose", reason: "pressure", detail: `it says "${pressure}", a common sign of a scam` };
+  }
+  if (copy) {
+    return { action: "propose", reason: "duplicate", detail: `possible duplicate: ${copy}` };
   }
   if (isSpike(bill.amount, history)) {
     return { action: "propose", reason: "spike", detail: "more than 25% above this payee's usual amount" };

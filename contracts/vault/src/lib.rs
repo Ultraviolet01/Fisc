@@ -1083,6 +1083,8 @@ impl Fisc {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod props;
 
 /// Stand-ins for the price recorder and the verifier, for other crates' tests.
 #[cfg(any(test, feature = "testutils"))]

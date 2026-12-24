@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CSV_TEMPLATE, cells, parseBillsCsv } from "./billsCsv.ts";
+import { CSV_TEMPLATE, cells, csvDuplicate, parseBillsCsv } from "./billsCsv.ts";
 
 const NW = "GCFGWY7RQBGJFVCHFRLSV7V62YMB463JD2NOGS4ERR5VJSA5626KI7OO";
 const AT = "GB4RD4SSFAPCGOKKDYKLH6ZPTIA4PSIF3PRQPF6WDGKJGZD7ZEJTV6SG";
@@ -43,4 +43,13 @@ test("missing columns and too many rows are refused", () => {
   const many = "bill,payee,amount,due\n" + Array.from({ length: 51 }, (_, i) => `b${i},${NW},1,2027-01-01`).join("\n");
   assert.match(parseBillsCsv(many, "2026-12-21").errors[0], /at most 50/);
   assert.deepEqual(parseBillsCsv("").errors, ["The file is empty"]);
+});
+
+test("a CSV row that copies an earlier row or a bill in the vault is pointed out, not refused", () => {
+  const { bills, errors } = parseBillsCsv(`bill,payee,amount,due\nNorthwind NW-7,${NW},2.4,2027-01-20\nNorthwind nw 07,${NW},2.5,2027-03-20\nAtlas support A-9,${AT},6,2027-01-20\n`, "2026-12-21");
+  assert.deepEqual(errors, []);
+  assert.equal(csvDuplicate(bills, 0, []), null);
+  assert.match(csvDuplicate(bills, 1, [])!, /line 2 has the same invoice number/);
+  assert.equal(csvDuplicate(bills, 2, []), null);
+  assert.match(csvDuplicate(bills, 2, [{ payee: AT, memo: "Atlas A9", amount: 1n, next_due: 0n }])!, /already in your vault/);
 });

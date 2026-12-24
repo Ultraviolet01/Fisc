@@ -74,3 +74,11 @@ Soroban contracts are not upgraded by changing the source. Each vault keeps the 
 
 The live price recorder `CAEIVZ…` also keeps its deployed code. The newest-price checks that matter for current vaults run in the vault itself, so they apply to new vaults regardless.
 
+
+### Checking that the deployed code is this code
+
+`npm run verify-wasm` rebuilds every contract from the commit it was deployed from, with Rust 1.97.0 and Stellar CLI 30.1.0, and compares SHA-256 hashes with testnet. [`deployments/code.json`](../deployments/code.json) lists each build and its commit. It checks every contract in `deployments/`, that today's source still builds to the code new vaults get, and every vault in the on-chain register, founders' vaults included. Three contracts are not Fisc's (Blend's pool, Reflector's oracle, RISC Zero's verifier): those are named, and their hashes pinned. CI runs it on every push. It proves the chain runs this source; whether the source is right is what the reviews and tests are for, and the reviews were internal.
+
+### A known limit of the Blend adapter
+
+If a pool took a deposit and credited no shares for it, the deployed adapter would not notice, and that deposit would be lost. Blend's own pool refuses such a deposit (tested with its real code), the owners choose the pool and approve every deposit, so a dishonest pool can cost at most the deposits they approved. Test: `a_dishonest_pool_can_cost_at_most_the_deposit_the_owners_approved`.

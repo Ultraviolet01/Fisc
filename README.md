@@ -14,7 +14,7 @@ Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's lo
 |---|---|
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
-| **Code quality** | 239 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Code quality** | 266 tests, including property tests against a second model of the vault's rules and Blend's real contracts failing in every way we could cause, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). Every Fisc contract on testnet rebuilds byte for byte from this repository (`npm run verify-wasm`). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
 
 ## See it in one command
@@ -108,7 +108,8 @@ The same list, with every transaction, is [`deployments/showcase.json`](deployme
 |---|---|---|
 | Agent proves value at risk, proposes an investment; owner approves; cash goes to Blend | **Savings** `CBFK7Q…5BQN` | By the scheduled agent |
 | Forged, reused, mismatched and over-limit proofs refused, each with one exact error | **Savings** `CBFK7Q…5BQN` | `npm run demo-proof-invest` |
-| Pay listed bills, hold doubtful ones for the owners | **Bills** `CAFGKB…W3RZ` | By the scheduled agent |
+| Pay listed bills alone, inside the limits | First bills vault `CCCOVM…4LCJ` | By the scheduled agent |
+| Hold doubtful bills for the owners | **Bills** `CAFGKB…W3RZ` | By the scheduled agent |
 | Telegram guardian rejects a lookalike payment, blocks the payee | First bills vault `CCCOVM…4LCJ` | The owners, from Telegram |
 | Owners' council (2 of 3) replaces the agent key by vote | First bills vault `CCCOVM…4LCJ` | The council |
 | Council moves the company to a fresh vault on the newest code | **Bills** `CAFGKB…W3RZ` | `npm run new-bills-vault` |
@@ -147,7 +148,11 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests (239):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 94 agent (including the CCTP evidence decoders, on the real receipts), 50 dashboard, 11 Worker, and 12 for the proof's maths.
+- **Tests (266):** 85 contract tests (vault 44, council 8, risk gate 12, Blend adapter 15, alert link 2, profile 4), 106 agent (including the CCTP evidence decoders, on the real receipts), 52 dashboard, 11 Worker, and 12 for the proof's maths.
+- **Property tests** ([`props.rs`](contracts/vault/src/props.rs)): 512 new random sequences on every run of deposits, bills, payments, proposals, loans, recalls and governance changes (new owner, agent, guardian, limits, payees, pause), called by the right person, the wrong one, or someone posing as the right one. After every call the vault must agree with a separately written model of the rules: what it accepts, every balance and role, and no money made or lost. Seven bugs planted in the vault were all caught.
+- **Blend failure tests** ([`blend_failures.rs`](contracts/blend-adapter/src/blend_failures.rs)): Blend's own contracts, the same pool code as on testnet, with too little cash to withdraw, a dead or stale price oracle, a frozen pool, a disabled asset, a full supply cap and changed rates. Money is never lost track of, and a refused call moves nothing.
+- **Deployed code check** (`npm run verify-wasm`, and on every push): rebuilds every contract from its commit and compares SHA-256 hashes with the chain, for Fisc's contracts and for every vault anyone has registered.
+- **Duplicate invoices** ([`duplicate.test.ts`](agent/src/duplicate.test.ts)): one invoice sent again with its number, amount, date, account or supplier changed, hidden characters, look-alike letters, and 5,000 random disguises. The dashboard warns before the bill is added; the agent hands a copy to the owners instead of paying it.
 - **Fuzz and mutation tests** (seeded, so any failure replays):
   - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
   - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.

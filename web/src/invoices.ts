@@ -3,6 +3,7 @@
 
 import { accountProblem, cleanAddress } from "./address.ts";
 import { toUnits } from "./model";
+import { sameInvoice, type Listed as Bill } from "../../agent/src/duplicate.ts";
 
 export const INVOICE_MAX = 10;
 export const INVOICE_BYTES = 3 * 1024 * 1024;
@@ -34,16 +35,36 @@ export async function eachOf<T>(items: T[], width: number, job: (item: T, i: num
   await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
 }
 
-type Listed = { payee: string; memo: string };
-const same = (a: Listed, b: Listed) => cleanAddress(a.payee) === cleanAddress(b.payee) && a.memo.trim().toLowerCase() === b.memo.trim().toLowerCase();
+/** A draft as the duplicate check reads it: a field not filled in yet, or not readable, is left out. */
+const listed = (d: InvoiceDraft): Bill => {
+  let amount: bigint | undefined;
+  try { amount = toUnits(d.amount); } catch {}
+  const at = Date.parse(`${d.due}T00:00:00Z`);
+  return { payee: cleanAddress(d.payee), memo: d.memo, amount, due: Number.isNaN(at) ? undefined : BigInt(at / 1000) };
+};
+export type VaultBill = { payee: string; memo: string; amount?: bigint; next_due?: bigint };
 
-/** The same payee and bill name (it carries the invoice number) already in the vault, or earlier in this batch. */
-export function duplicate(rows: Row[], i: number, bills: Listed[]): string | null {
+/** Whether this bill looks like one already in the vault, in words, or null. */
+export function inVault(d: InvoiceDraft, bills: VaultBill[]): string | null {
+  if (!d.payee || !d.memo) return null;
+  const mine = listed(d);
+  for (const b of bills) {
+    const why = sameInvoice(mine, { ...b, due: b.next_due });
+    if (why) return `"${b.memo}" is already in your vault with ${why}`;
+  }
+  return null;
+}
+
+/** The same invoice earlier in this batch, or already in the vault, however it was edited (agent/src/duplicate.ts). */
+export function duplicate(rows: Row[], i: number, bills: VaultBill[]): string | null {
   const d = rows[i].draft;
   if (rows[i].state !== "ready" || !d.payee || !d.memo) return null;
-  const twin = rows.findIndex((r, j) => j < i && (r.state === "ready" || r.state === "added") && same(r.draft, d));
-  if (twin >= 0) return `the same invoice as ${rows[twin].file.name}`;
-  return bills.some((b) => same(b, d)) ? "a bill with this payee and name is already in your vault" : null;
+  const mine = listed(d);
+  for (const r of rows.slice(0, i)) {
+    const why = (r.state === "ready" || r.state === "added") && sameInvoice(mine, listed(r.draft));
+    if (why) return `${r.file.name} has ${why}`;
+  }
+  return inVault(d, bills);
 }
 
 /** The arguments for add_bill, or a plain reason why this draft is not ready. */

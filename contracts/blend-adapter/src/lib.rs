@@ -207,3 +207,5 @@ impl BlendAdapter {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod blend_failures;

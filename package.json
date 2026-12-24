@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "verify": "node scripts/verify.mjs",
+    "verify-wasm": "cd agent && npm ci --silent --no-audit --no-fund && npm run -s verify-wasm",
     "tour": "cd agent && npm ci --silent --no-audit --no-fund && npm run -s tour"
   },
   "license": "MIT"

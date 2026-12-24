@@ -63,6 +63,7 @@ export function checkLabel(code: number, due?: bigint, now = Math.floor(Date.now
 const REASONS: Record<string, string> = {
   lookalike: "Name looks like a payee you already pay, but the account is different",
   addrlook: "Account imitates one you already pay",
+  duplicate: "Looks like an invoice you already listed",
   pressure: "Bill text reads like pressure or an instruction",
   spike: "Over 25% above this payee's usual amount",
   newpayee: "Payee not approved yet",
