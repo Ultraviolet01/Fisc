@@ -134,6 +134,35 @@ async function perVault(env: Env, contractId: string, kind: string, vaults: stri
   }
   return out;
 }
+export type Investment = { id: number; amount: bigint; at: bigint; prices_at?: bigint; status: unknown };
+/** Until when the owners may approve an investment: 2 hours from its proof's newest price (a day on the oldest vault code). */
+export const investUntil = (p: Investment) => (p.prices_at !== undefined ? Number(p.prices_at) + 7200 : Number(p.at) + 86_400);
+export const investWaiting = (p: Investment | undefined, now = Date.now() / 1000): p is Investment => !!p && isOpen(p) && now < investUntil(p);
+export const investLine = (p: Investment) =>
+  `Investment #${p.id}: ${fmt(BigInt(p.amount))} of spare cash to savings. The owners can approve it in the Fisc dashboard until ${new Date(investUntil(p) * 1000).toISOString().slice(11, 16)} UTC.`;
+
+/** Each vault's investment still waiting for the owners: two requests, however many vaults. */
+async function investments(env: Env, vaults: string[]): Promise<Map<string, Investment>> {
+  const server = new stellarRpc.Server(rpc(env));
+  const keys: xdr.LedgerKey[] = [];
+  for (const e of (await server.getLedgerEntries(...vaults.map((v) => new Contract(v).getFootprint()))).entries) {
+    if (e.val.type !== "contractData" || e.val.contractData.val.type !== "scvContractInstance") continue;
+    for (const { key, val } of e.val.contractData.val.instance.storage ?? []) {
+      const k = scValToNative(key);
+      if (!Array.isArray(k) || k[0] !== "OpenInvest") continue;
+      keys.push(xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: e.val.contractData.contract, key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Invest"), val]), durability: xdr.ContractDataDurability.persistent })));
+    }
+  }
+  const out = new Map<string, Investment>();
+  if (!keys.length) return out;
+  for (const e of (await server.getLedgerEntries(...keys)).entries) {
+    if (e.val.type !== "contractData") continue;
+    const p = scValToNative(e.val.contractData.val) as Investment;
+    if (investWaiting(p)) out.set(Address.fromScAddress(e.val.contractData.contract).toString(), p);
+  }
+  return out;
+}
+
 /** The company names the owners signed into contracts/profile. */
 const names = async (env: Env, vaults: string[]): Promise<Map<string, string>> => (env.PROFILE ? perVault(env, env.PROFILE, "Name", vaults).catch(() => new Map()) : new Map());
 
@@ -147,8 +176,8 @@ export const tagged = (buttons: Button[], vault: string): Button[] =>
  * Approve and Reject for each waiting payment. The number comes first, since a phone cuts long
  * buttons short; the company is named only when two have the same number waiting.
  */
-export function pendingButtons(waiting: { vault: string; name: string; ids: number[] }[]): Button[] {
-  return waiting.flatMap(({ vault, name, ids }) =>
+export function pendingButtons(waiting: { vault: string; name: string; ids: number[]; invest?: number }[]): Button[] {
+  const bills = waiting.flatMap(({ vault, name, ids }) =>
     ids.flatMap((id) => {
       const at = waiting.filter((w) => w.ids.includes(id)).length > 1 ? ` ${name.slice(0, 20)}` : "";
       return [
@@ -157,6 +186,10 @@ export function pendingButtons(waiting: { vault: string; name: string; ids: numb
       ];
     }),
   );
+  const invests = waiting.flatMap(({ vault, name, invest }) =>
+    invest === undefined ? [] : [{ text: `Reject investment #${invest}${waiting.filter((w) => w.invest === invest).length > 1 ? ` ${name.slice(0, 20)}` : ""}`, data: `rejectinv:${invest}@${tag(vault)}` }],
+  );
+  return [...bills, ...invests];
 }
 
 /**
@@ -221,6 +254,7 @@ export async function handle(env: Env, message: string, linked: string[], o: { b
         return { text: lines.join("\n") };
       }
       case "status":
+        const lend = await investments(env, asked).catch(() => null);
         return {
           text: await each(async (c, v) => {
             // Ten companies must fit the Worker's request limit: the day's spending is for one at a time.
@@ -230,19 +264,23 @@ export async function handle(env: Env, message: string, linked: string[], o: { b
               `${label(v)} ${short(v)}${paused ? " (PAUSED)" : ""}`,
               many ? `Balance ${fmt(BigInt(bal))}` : `Balance ${fmt(BigInt(bal))}, buffer ${fmt(BigInt(policy.cash_buffer))}`,
               ...(many ? [] : [`Agent spent ${fmt(BigInt(spent))} of ${fmt(BigInt(policy.daily_cap))} in 24h`]),
-              open.length ? `Open proposals: ${open.map((p) => `#${p.id}`).join(", ")} (see /pending)` : "No open proposals",
+              open.length ? `Open proposals: ${open.map((p) => `#${p.id}`).join(", ")} (see /pending)` : lend?.has(v) ? "No bills waiting" : "No open proposals",
+              ...(lend === null ? ["Investments could not be read; try again."] : lend.has(v) ? [`Investment #${lend.get(v)!.id} is waiting (see /pending)`] : []),
             ].join("\n");
           }),
         };
       case "pending": {
         const found = new Map<string, any[]>();
+        // Investments too: a savings vault has no bills, so without them it would always look idle.
+        const lend = await investments(env, asked).catch(() => null);
         const text = await each(async (c, v) => {
           const open = ((await read(c, "proposals")) as any[]).filter(isOpen);
           found.set(v, open);
-          if (!open.length) return `${title(v)}Nothing is waiting for the owners.`;
-          return `${title(v)}Waiting for the owners:\n${open.map((p) => `#${p.id}: ${fmt(BigInt(p.amount))} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`).join("\n")}`;
+          const invest = lend === null ? ["Investments could not be read; try again."] : lend.has(v) ? [investLine(lend.get(v)!)] : [];
+          if (!open.length && !invest.length) return `${title(v)}Nothing is waiting for the owners.`;
+          return `${title(v)}Waiting for the owners:\n${[...open.map((p) => `#${p.id}: ${fmt(BigInt(p.amount))} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`), ...invest].join("\n")}`;
         });
-        const buttons = pendingButtons(asked.map((v) => ({ vault: v, name: twins(v) ? `…${v.slice(-4)}` : label(v), ids: (found.get(v) ?? []).slice(0, many ? 3 : 6).map((p) => Number(p.id)) })));
+        const buttons = pendingButtons(asked.map((v) => ({ vault: v, name: twins(v) ? `…${v.slice(-4)}` : label(v), ids: (found.get(v) ?? []).slice(0, many ? 3 : 6).map((p) => Number(p.id)), invest: lend?.get(v)?.id })));
         return { text, buttons };
       }
       case "bills":

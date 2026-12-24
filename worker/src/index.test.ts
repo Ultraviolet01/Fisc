@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pendingButtons, fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
+import { investLine, investWaiting, pendingButtons, fmt, hookSecret, sameSecret, sha256hex } from "./index.ts";
 
 test("amounts and the derived webhook secret", async () => {
   assert.equal(fmt(24_000_000n), "2.4");
@@ -130,4 +130,16 @@ test("waiting payments get short buttons; the company is named only when a numbe
   assert.deepEqual(text(both), ["Approve #3 Orbit Studio", "Reject #3 Orbit Studio", "Approve #4", "Reject #4", "Approve #3 Feliex", "Reject #3 Feliex"]);
   // Whatever the text says, every button is tied to its own company.
   assert.deepEqual(pendingButtons(both).map((b) => b.data.split("@")[1]), [A, A, A, A, B, B].map((v) => v.slice(-5)));
+});
+
+test("a waiting investment is shown with its deadline and a Reject button, and dropped once it lapses", () => {
+  const p = { id: 7, amount: 4_000_000_000n, at: 1_798_142_400n, prices_at: 1_798_142_400n, status: 0 }, t = 1_798_142_400;
+  assert.ok(investWaiting(p, t + 7199));
+  assert.ok(!investWaiting(p, t + 7200));
+  assert.ok(!investWaiting({ ...p, status: 2 }, t));
+  assert.ok(!investWaiting(undefined, t));
+  assert.match(investLine(p), /^Investment #7: 400 of spare cash .* until \d\d:\d\d UTC\.$/);
+  const [b, ...more] = pendingButtons([{ vault: B, name: "Feliex Savings", ids: [], invest: 7 }]);
+  assert.deepEqual([b, more.length], [{ text: "Reject investment #7", data: "rejectinv:7@ORBIT" }, 0]);
+  assert.deepEqual(aim(b.data, true, [A, B]), { text: "rejectinv:7", vault: B });
 });

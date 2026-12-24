@@ -10,7 +10,7 @@ import { loadState, saveState } from "./config.ts";
 import { fmt } from "./round.ts";
 import { short } from "./guard.ts";
 import { answer, getUpdates, notify, parseCommand, say, setMenu, tgConfig, type Button } from "./telegram.ts";
-import { TESTNET, explorer, refusal, Vault } from "./vault.ts";
+import { investDeadline, TESTNET, explorer, refusal, Vault } from "./vault.ts";
 
 const HELP =
   "Fisc guardian. I can only make the vault stricter.\n" +
@@ -160,13 +160,15 @@ export async function handle(vault: Vault, text: string): Promise<Reply> {
       }
       case "pending": {
         const open = (await vault.proposals()).filter(isOpen);
-        if (!open.length) return "Nothing is waiting for the owners.";
+        const lend = await vault.openInvestment();
+        const invest = lend && Date.now() / 1000 < investDeadline(lend) ? [lend] : [];
+        if (!open.length && !invest.length) return "Nothing is waiting for the owners.";
         const buttons = open.slice(0, 6).flatMap((p) => [
           { text: `Approve #${p.id}`, data: `approve:${p.id}` },
           { text: `Reject #${p.id}`, data: `reject:${p.id}` },
-        ]);
+        ]).concat(invest.map((p) => ({ text: `Reject investment #${p.id}`, data: `rejectinv:${p.id}` })));
         return {
-          text: `Waiting for the owners:\n${open.map((p) => `#${p.id}: ${fmt(p.amount)} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`).join("\n")}`,
+          text: `Waiting for the owners:\n${[...open.map((p) => `#${p.id}: ${fmt(p.amount)} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`), ...invest.map((p) => `Investment #${p.id}: ${fmt(p.amount)} of spare cash to savings, until ${new Date(investDeadline(p) * 1000).toISOString().slice(11, 16)} UTC`)].join("\n")}`,
           buttons,
         };
       }
