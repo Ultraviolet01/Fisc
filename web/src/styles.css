@@ -263,6 +263,7 @@ select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px r
 .input-group input:focus { box-shadow: none; }
 .suffix { display: flex; align-items: center; padding: 0 12px; background: var(--page); border-left: 1px solid var(--line); font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
 .hint { font-size: 13px; color: var(--muted); }
+.hint.bad { color: var(--bad); }
 .hint.free { color: var(--good); }
 .hint.taken, .hint.invalid { color: var(--bad); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

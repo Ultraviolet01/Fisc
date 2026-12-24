@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import deployment from "../../deployments/testnet.json";
+import { accountProblem, cleanAddress, grouped } from "./address";
 import { act, connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { fmt, refusal, short, toUnits } from "./model";
@@ -45,7 +46,12 @@ function Money({ label, value, onChange, hint }: { label: string; value: string;
   );
 }
 
-const isAccount = (a: string) => /^G[A-Z2-7]{55}$/.test(a.trim());
+/** The whole address under its box, which is too narrow to show it, or what is wrong with it. */
+const AddressCheck = ({ value }: { value: string }) => {
+  if (!value.trim()) return null;
+  const problem = accountProblem(value);
+  return problem ? <span className="hint bad">{problem}</span> : <span className="hint mono wrap-any">{grouped(value)}</span>;
+};
 
 // ------------------------------------------------------------------ connect
 
@@ -285,15 +291,16 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
     setError(null);
     try {
       if (!f.memo.trim()) throw new Error("Name the bill");
-      if (!isAccount(f.payee)) throw new Error("The payee must be a Stellar account (G…)");
+      const problem = accountProblem(f.payee);
+      if (problem) throw new Error(problem);
       const amount = toUnits(f.amount);
       const due = BigInt(Math.floor(new Date(`${f.due}T00:00:00`).getTime() / 1000));
-      if (await send("Add bill", "add_bill", { payee: f.payee.trim(), amount, period: BigInt(Number(f.every) * 86400), first_due: due, memo: f.memo.trim() })) onClose();
+      if (await send("Add bill", "add_bill", { payee: cleanAddress(f.payee), amount, period: BigInt(Number(f.every) * 86400), first_due: due, memo: f.memo.trim() })) onClose();
     } catch (e) {
       setError(refusal(e));
     }
   };
-  const status = snap.payees[f.payee.trim()];
+  const status = snap.payees[cleanAddress(f.payee)];
   return (
     <Overlay onClose={onClose}>
       <section className="card panel form" role="dialog" aria-labelledby="bill-title">
@@ -325,6 +332,7 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
             <label className="field">
               <span className="label">Payee account</span>
               <input className="mono-input" list="known-payees" value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} placeholder="G…" spellCheck={false} />
+              <AddressCheck value={f.payee} />
               <datalist id="known-payees">
                 {known.map((a) => (
                   <option key={a} value={a}>
@@ -610,7 +618,7 @@ export function InvoiceReader({ snap, send, council, onDraft, onBatch, onDone }:
                     </label>
                   </div>
                   <span className="hint">
-                    {snap.payees[r.draft.payee.trim()] === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : snap.payees[r.draft.payee.trim()] === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: check this account. Fisc will bring this bill to you."}
+                    {snap.payees[cleanAddress(r.draft.payee)] === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : snap.payees[cleanAddress(r.draft.payee)] === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: check this account. Fisc will bring this bill to you."}
                   </span>
                 </>
               )}
@@ -655,8 +663,7 @@ export function PayeePanel({ send, onClose, council }: { send: Send; onClose: ()
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setError(null);
-    if (!isAccount(payee)) return setError("The payee must be a Stellar account (G…)");
-    if (await send("Approve payee", "set_payee", { payee: payee.trim(), status: 1 })) onClose();
+    if (await send("Approve payee", "set_payee", { payee: cleanAddress(payee), status: 1 })) onClose();
   };
   return (
     <Overlay onClose={onClose}>
@@ -674,13 +681,14 @@ export function PayeePanel({ send, onClose, council }: { send: Send; onClose: ()
         <label className="field">
           <span className="label">Stellar account</span>
           <input className="mono-input" value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="G…" spellCheck={false} />
+          <AddressCheck value={payee} />
           <span className="hint">Paste it from the supplier's invoice or a message you can trust, and compare every character.</span>
         </label>
         <label className="check-row">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I checked this account with the payee, not only against an email.
         </label>
         {error && <p className="error">{error}</p>}
-        <button className="btn primary lg block" onClick={save} disabled={!checked}>
+        <button className="btn primary lg block" onClick={save} disabled={!checked || !!accountProblem(payee)}>
           {council ? "Propose to the council" : "Approve payee"}
         </button>
       </section>

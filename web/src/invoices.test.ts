@@ -1,8 +1,9 @@
+import { StrKey } from "@stellar/stellar-sdk";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { duplicate, eachOf, newRow, toBill, type Row } from "./invoices";
 
-const G = "G" + "A".repeat(55), H = "G" + "B".repeat(55);
+const G = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(1)), H = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2));
 const row = (name: string, payee: string, memo: string, state: Row["state"] = "ready"): Row => ({ ...newRow({ name } as File), state, draft: { payee, memo, amount: "1", due: "2027-01-05" } });
 
 test("ten files are read a few at a time, each exactly once", async () => {
@@ -35,6 +36,6 @@ test("a draft becomes a one-time bill only when every field is right", () => {
   const good = { payee: G, amount: "1,240.50", memo: " Northwind NW-1 ", due: "2027-01-05" };
   const b = toBill(good);
   assert.deepEqual([b.amount, b.period, b.memo], [12_405_000_000n, 0n, "Northwind NW-1"]);
-  for (const [bad, why] of [[{ memo: "" }, /name/], [{ payee: "GABC" }, /Stellar account/], [{ amount: "0" }, /zero/], [{ amount: "ten" }, /amount/], [{ due: "" }, /due date/], [{ due: "2027-13-40" }, /due date/]] as const)
+  for (const [bad, why] of [[{ memo: "" }, /name/], [{ payee: "GABC" }, /4 of 56/], [{ amount: "0" }, /zero/], [{ amount: "ten" }, /amount/], [{ due: "" }, /due date/], [{ due: "2027-13-40" }, /due date/]] as const)
     assert.throws(() => toBill({ ...good, ...bad }), why);
 });

@@ -1,6 +1,7 @@
 // Several invoices at once: which files to take, reading them a few at a time, and turning
 // each checked draft into a bill. No browser APIs, so it is unit-tested.
 
+import { accountProblem, cleanAddress } from "./address.ts";
 import { toUnits } from "./model";
 
 export const INVOICE_MAX = 10;
@@ -34,7 +35,7 @@ export async function eachOf<T>(items: T[], width: number, job: (item: T, i: num
 }
 
 type Listed = { payee: string; memo: string };
-const same = (a: Listed, b: Listed) => a.payee.trim() === b.payee.trim() && a.memo.trim().toLowerCase() === b.memo.trim().toLowerCase();
+const same = (a: Listed, b: Listed) => cleanAddress(a.payee) === cleanAddress(b.payee) && a.memo.trim().toLowerCase() === b.memo.trim().toLowerCase();
 
 /** The same payee and bill name (it carries the invoice number) already in the vault, or earlier in this batch. */
 export function duplicate(rows: Row[], i: number, bills: Listed[]): string | null {
@@ -47,10 +48,11 @@ export function duplicate(rows: Row[], i: number, bills: Listed[]): string | nul
 
 /** The arguments for add_bill, or a plain reason why this draft is not ready. */
 export function toBill(d: InvoiceDraft): { payee: string; amount: bigint; period: bigint; first_due: bigint; memo: string } {
-  const memo = d.memo.trim(), payee = d.payee.trim();
+  const memo = d.memo.trim(), payee = cleanAddress(d.payee);
   if (!memo) throw new Error("name the bill");
   if (memo.length > 200) throw new Error("the bill's name is over 200 characters");
-  if (!/^G[A-Z2-7]{55}$/.test(payee)) throw new Error("the payee must be a Stellar account (G…)");
+  const problem = accountProblem(payee);
+  if (problem) throw new Error(problem);
   const amount = toUnits(d.amount);
   const at = /^\d{4}-\d{2}-\d{2}$/.test(d.due) ? new Date(`${d.due}T00:00:00`).getTime() : NaN;
   if (Number.isNaN(at)) throw new Error("choose a due date");
