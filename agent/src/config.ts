@@ -19,12 +19,14 @@ export function knownPayees(): KnownPayee[] {
   return JSON.parse(readFileSync(path, "utf8")) as KnownPayee[];
 }
 
-/** What each payee was paid before, by the agent or on the owners' approval. Kept next to the agent; approvals are re-read from the vault if it is lost. */
+/** What each payee was paid before, by the agent or on the owners' approval. A copy of what is on chain: ledger.ts and ownpay.ts read it back if it is lost. */
 const STATE = resolve(process.env.FISC_STATE ?? fileURLToPath(new URL("../.fisc-state.json", import.meta.url)));
 export type State = {
   history: Record<string, string[]>;
   /** Per vault, the settled proposals already counted: [bill, payee, amount, due] if approved, 0 if rejected. */
   settled?: Record<string, Record<number, [number, string, string, string] | 0>>;
+  /** The agent's own payments (ownpay.ts): how far each account was read, what is read but not yet in the history, and hashes already counted. */
+  own?: { cursor: Record<string, string>; waiting: Record<string, [string, string][]>; mine: string[]; read?: boolean };
   refused?: string[];
   telegramOffset?: number;
   telegramChat?: string;

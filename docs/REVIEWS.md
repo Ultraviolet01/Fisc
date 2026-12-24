@@ -17,7 +17,7 @@ A strict review of the repository (21 December 2026) raised nine findings. Each 
 | CCTP amount rounded through floating point | **Confirmed.** | Amounts are parsed exactly as integers (`stellarUnits`). A 7th decimal is refused, not rounded. Test. |
 | Prover not built in CI | **Confirmed.** | A `prover` CI job builds the real prover, checks the image ID against the one the vaults trust, proves a real testnet window and checks the proven VaR equals the core's. |
 
-Noted, not changed: the payment-history spike check and the address-lookalike check are warnings that hold a payment for the owners, not guarantees. The vault's caps are the hard limits. The payment history is a local cache (carried between GitHub runs), so losing it only weakens the spike warning.
+Noted, not changed: the payment-history spike check and the address-lookalike check are warnings that hold a payment for the owners, not guarantees. The vault's caps are the hard limits. The payment history is a local cache (carried between GitHub runs), so losing it only weakens the spike warning. (Changed on 24 Dec 2026: the history is now rebuilt from the chain if that copy is lost, [`ownpay.ts`](../agent/src/ownpay.ts).)
 
 ### Second review
 

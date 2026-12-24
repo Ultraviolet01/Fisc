@@ -4,6 +4,7 @@
 import { decide, short, type KnownPayee } from "./guard.ts";
 import { unlisted } from "./duplicate.ts";
 import { approvedPayments, copyOf, historyKey } from "./ledger.ts";
+import { noteOwn, takeOwn } from "./ownpay.ts";
 import { reviewed, type Reviewer } from "./review.ts";
 import { planTreasury } from "./treasury.ts";
 import { firstRefusal, historyOf, loadState, recordPayment, saveState } from "./config.ts";
@@ -47,6 +48,8 @@ export interface RoundOptions {
   minMove?: bigint;
   /** The prover job: no key, so only read, check and prove; propose and move nothing. */
   prepareOnly?: boolean;
+  /** The agent's own past payments could not be read back yet: pay nothing on a history that may have holes. */
+  historyUnread?: boolean;
   /** A bills round: bring savings home for bills, but leave investing (and its slow proof) to the invest run. */
   billsOnly?: boolean;
   /** The invest run: investing only. Recalls and payments belong to the bills round. */
@@ -72,6 +75,7 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   const rejected = rejectedDues(proposals);
   // What the owners paid by approving, from the vault itself. If it cannot be read the round stops here, before any payment.
   const approved = await approvedPayments(vault, proposals, state);
+  takeOwn(state, vault.id);
   // Closed bills older than the vault's list, read once a round and only if something is about to be paid.
   let olderBills: Promise<typeof listed> | undefined;
   for (const b of bills) {
@@ -80,6 +84,10 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
     const hk = historyKey(vault.id, b.payee); // each vault keeps its own payment history
     const hist = historyOf(state, hk);
     let first = decide(view, check, known, hist, now, copyOf(view, listed, approved));
+    if (opts.historyUnread && (first.action === "pay" || (first.action === "propose" && ["firstpay", "spike"].includes(first.reason)))) {
+      lines.push({ bill: b.id, memo: b.memo, action: "error", reason: "the agent's own past payments could not be read back from the chain; not paid, retried next round" });
+      continue;
+    }
     if (first.action === "pay") {
       try {
         const older = await (olderBills ??= unlisted(listed, (id) => vault.bill(id)));
@@ -102,6 +110,7 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
         const { hash } = await vault.pay(b.id);
         line.hash = hash;
         recordPayment(state, hk, b.amount);
+        noteOwn(state, hash);
         await notify(`Paid bill #${b.id} "${b.memo}": ${fmt(b.amount)} to ${short(b.payee)}\n${explorer(hash)}`);
       } else if (d.action === "propose") {
         const { hash, result } = await vault.propose(b.id, d.reason);
