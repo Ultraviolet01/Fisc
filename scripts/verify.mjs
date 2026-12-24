@@ -48,7 +48,7 @@ const rpc = { "sepolia.etherscan.io/tx": "https://ethereum-sepolia-rpc.publicnod
 async function ok(link) {
   const [site, hash] = link.split(" ");
   let empty = 0; // a load-balanced public node can briefly lack an old receipt: missing only if every try says so
-  const tries = site.startsWith("stellar") ? 4 : 12;
+  const tries = site.startsWith("stellar") ? 4 : 40;
   for (let i = 0; i < tries; i++) {
     try {
       if (site.startsWith("stellar")) {
@@ -60,7 +60,7 @@ async function ok(link) {
         if (r.ok) { const j = await r.json(); if (j.result) return j.result.status === "0x1"; if (j.result === null) empty++; }
       }
     } catch {}
-    await new Promise((d) => setTimeout(d, site.startsWith("stellar") ? 1500 * (i + 1) : 1000));
+    await new Promise((d) => setTimeout(d, site.startsWith("stellar") ? 1500 * (i + 1) : 500));
   }
   return empty === tries ? false : null;
 }

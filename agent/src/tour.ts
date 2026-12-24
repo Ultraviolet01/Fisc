@@ -59,28 +59,19 @@ async function succeeded(hash: string): Promise<boolean> {
 }
 /** An Ethereum Sepolia transaction that went through (receipt status 1), read from a public node. */
 async function evmSucceeded(hash: string): Promise<boolean> {
-  for (let i = 0; i < 4; i++) {
-    try {
-      const r = await fetch("https://ethereum-sepolia-rpc.publicnode.com", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [hash] }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (r.ok) {
-        const j = await r.json();
-        if (j.result === null) return false;
-        if (j.result) return j.result.status === "0x1";
-      }
-    } catch {}
-    await new Promise((d) => setTimeout(d, 1500 * (i + 1)));
-  }
-  return false;
+  return (await receipt(hash) as any)?.status === "0x1";
 }
 // ---- CCTP: not only "the transactions succeeded" but "the right amount reached the right place" ----
 // The decoding is in cctpcheck.ts, tested on the real receipts (cctpcheck.test.ts, run in CI).
-async function receipt(hash: string): Promise<Receipt | undefined> {
-  for (let i = 0; i < 4; i++) {
+// The public node is load-balanced and most of its servers answer "not found" for older receipts,
+// so ask again until one has it; only a receipt that every try misses counts as missing.
+const receipts = new Map<string, Promise<Receipt | undefined>>();
+function receipt(hash: string): Promise<Receipt | undefined> {
+  if (!receipts.has(hash)) receipts.set(hash, readReceipt(hash));
+  return receipts.get(hash)!;
+}
+async function readReceipt(hash: string): Promise<Receipt | undefined> {
+  for (let i = 0; i < 40; i++) {
     try {
       const r = await fetch("https://ethereum-sepolia-rpc.publicnode.com", {
         method: "POST",
@@ -88,9 +79,10 @@ async function receipt(hash: string): Promise<Receipt | undefined> {
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [hash] }),
         signal: AbortSignal.timeout(20_000),
       });
-      if (r.ok) return (await r.json()).result ?? undefined;
+      const found = r.ok ? (await r.json()).result : null;
+      if (found) return found;
     } catch {}
-    await new Promise((d) => setTimeout(d, 1500 * (i + 1)));
+    await new Promise((d) => setTimeout(d, 500));
   }
   return undefined;
 }
