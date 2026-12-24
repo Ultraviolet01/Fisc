@@ -2,12 +2,13 @@
 // sidebar and pages. On a council-owned vault a member's change is filed as a
 // council proposal.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import deployment from "../../deployments/testnet.json";
-import { act, companiesOf, companyNameOf, councilSnapshot, history, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
+import { act, companiesOf, companyNameOf, councilSnapshot, history, payeesSetBy, proposeToCouncil, snapshot, txUrl, type CouncilSnapshot, type Signer, type Snapshot, type VaultEvent } from "./chain";
 import { companiesFor, DEMO, saveCompany, type Company } from "./companies";
 import { vaultCall, vaultCallArgs } from "./councilActions";
 import { refusal, roleOf, short } from "./model";
+import { knownPayees, rememberPayees } from "./payees";
 import { Activity, Approvals, Overview, Payees, Rules, Wallets, type PageProps } from "./pages";
 import { proposalStatus } from "./pages/shared";
 import { BillPanel, ConnectPanel, CreatePanel, DepositPanel, LimitsPanel, PayeePanel } from "./panels";
@@ -31,6 +32,8 @@ export function App() {
   const [events, setEvents] = useState<VaultEvent[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [signed, setSigned] = useState(false);
+  const loads = useRef(0), calls = useRef(0);
   const [toast, setToast] = useState<Toast | null>(null);
 
   // The companies this account knows, then the demo company.
@@ -54,8 +57,10 @@ export function App() {
 
   const load = useCallback(async () => {
     if (!selected) return;
+    const mine = ++loads.current;
     try {
-      const v = await snapshot(selected);
+      const v = await snapshot(selected, knownPayees(selected));
+      if (mine !== loads.current) return; // a newer read is on its way
       setSnap(v);
       // The on-chain name, if the owners set one, wins over this browser's.
       companyNameOf((deployment as { profile?: string }).profile, selected).then((n) => {
@@ -64,15 +69,28 @@ export function App() {
       setCouncil(v.owner.startsWith("C") ? await councilSnapshot(v.owner).catch(() => undefined) : undefined);
       setLoadErr(null);
     } catch (e) {
-      setLoadErr(refusal(e));
+      if (mine === loads.current) setLoadErr(refusal(e));
     }
   }, [selected]);
 
   const loadEvents = useCallback(async () => {
     if (!selected) return;
     const start = selected === deployment.vault ? deployment.start_ledger : undefined;
-    setEvents(await history(selected, start).catch(() => []));
-  }, [selected]);
+    const ev = await history(selected, start).catch(() => []);
+    setEvents(ev);
+    if (rememberPayees(selected, ev.filter((e) => e.kind === "payee").map((e) => String(e.topic[1])))) await load();
+  }, [selected, load]);
+
+  // Payees approved before the network's event window, from the owner's own transactions.
+  const owner = snap?.owner;
+  useEffect(() => {
+    if (!selected || !owner) return;
+    payeesSetBy(owner, selected)
+      .then(async (a) => {
+        if (rememberPayees(selected, a)) await load();
+      })
+      .catch(() => {});
+  }, [selected, owner, load]);
 
   useEffect(() => {
     setSnap(undefined);
@@ -93,35 +111,54 @@ export function App() {
   const canAct = role === "owner" || (role === "member" && !!council);
 
   /** Sign a call as yourself; `__propose` files a council proposal. */
-  const call: PageProps["call"] = async (label, contractId, method, args = {}) => {
+  const call: PageProps["call"] = async (label, contractId, method, args = {}, onSigned) => {
     if (!signer) {
       setToast({ ok: false, text: "Connect a wallet to sign." });
       return false;
     }
+    const mine = ++calls.current;
+    const free = () => {
+      if (mine === calls.current) setBusy(null);
+    };
     setBusy(label);
+    setSigned(false);
     setToast(null);
+    // Tells a panel to close as soon as the wallet has signed, without waiting for the network.
+    const by: Signer = {
+      ...signer,
+      signTransaction: async (...a) => {
+        const r = await signer.signTransaction(...a);
+        if (r.signedTxXdr) {
+          setSigned(true);
+          onSigned?.();
+        }
+        return r;
+      },
+    };
     try {
       const hash =
         method === "__propose"
-          ? await proposeToCouncil(contractId, signer, args.action as never, String(args.memo))
-          : await act(contractId, signer, method, args);
+          ? await proposeToCouncil(contractId, by, args.action as never, String(args.memo))
+          : await act(contractId, by, method, args);
       setToast({
         ok: true,
         text: method === "__propose" ? `Filed with the council: ${String(args.memo)}. It runs once ${council?.threshold ?? 2} members approve it under Rules.` : `${label}: done.`,
         hash,
       });
-      await reload();
+      if ((method === "set_payee" || method === "block_payee") && args.payee) rememberPayees(contractId, [String(args.payee)]);
+      // The change is made: show the new figures when they arrive, without holding up the next step.
+      void load().finally(free);
+      void loadEvents();
       return true;
     } catch (e) {
       setToast({ ok: false, text: `${label}: ${refusal(e)}` });
+      free();
       return false;
-    } finally {
-      setBusy(null);
     }
   };
 
   /** An owner change on the vault: signed directly by the owner, or filed with the council by a member. */
-  const send: PageProps["send"] = async (label, method, args = {}) => {
+  const send: PageProps["send"] = async (label, method, args = {}, onSigned) => {
     if (!selected || !snap) return false;
     if (role === "member" && council) {
       const raw = vaultCallArgs(method, args, council.id);
@@ -129,14 +166,15 @@ export function App() {
         setToast({ ok: false, text: `${label}: the council cannot file this change.` });
         return false;
       }
-      return call(label, council.id, "__propose", { action: vaultCall(selected, method, raw), memo: label });
+      return call(label, council.id, "__propose", { action: vaultCall(selected, method, raw), memo: label }, onSigned);
     }
-    return call(label, selected, method, args);
+    return call(label, selected, method, args, onSigned);
   };
 
   const status: FiscState | null = snap ? (snap.paused ? "paused" : Number(snap.agentExpires) * 1000 < Date.now() ? "off" : "running") : null;
   const pending = snap ? snap.proposals.filter((x) => proposalStatus(x) === "Open").length + (snap.investment ? 1 : 0) : 0;
   const togglePause = () => (snap?.paused ? send("Resume payments", "unpause") : send("Pause all payments", "pause", { caller: role === "guardian" ? snap?.guardian : snap?.owner }));
+  const problem = toast && !toast.ok ? toast.text : null; // shown inside an open panel, which covers the page
   const signOut = () => {
     setSigner(undefined);
     setViewing(false);
@@ -223,7 +261,7 @@ export function App() {
             </div>
           )}
           {snap?.paused && <div className="banner bad-banner">Payments are paused. Nothing leaves the vault until the owner resumes them.</div>}
-          {busy && <div className="banner waiting" role="status">{busy}: waiting for your signature and the network…</div>}
+          {busy && !toast && <div className="banner waiting" role="status">{busy}: {signed ? "signed, saving it on the network…" : "approve it in your wallet…"}</div>}
           {toast && (
             <div className={`banner ${toast.ok ? "ok-banner" : "bad-banner"}`} role="status">
               {toast.text}{" "}
@@ -276,9 +314,9 @@ export function App() {
           }}
         />
       )}
-      {panel === "limits" && snap && <LimitsPanel snap={snap} send={send} council={role === "member"} onClose={() => setPanel(null)} />}
-      {panel === "bill" && snap && <BillPanel snap={snap} send={send} council={role === "member"} onClose={() => setPanel(null)} />}
-      {panel === "payee" && <PayeePanel send={send} council={role === "member"} onClose={() => setPanel(null)} />}
+      {panel === "limits" && snap && <LimitsPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
+      {panel === "bill" && snap && <BillPanel snap={snap} send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
+      {panel === "payee" && <PayeePanel send={send} problem={problem} council={role === "member"} onClose={() => setPanel(null)} />}
       {panel === "deposit" && selected && snap && <DepositPanel vaultId={selected} token={snap.token} signer={signer} onClose={() => setPanel(null)} onDone={reload} />}
     </>
   );

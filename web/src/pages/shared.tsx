@@ -18,9 +18,9 @@ export interface PageProps {
   signer?: Signer;
   busy: string | null;
   /** Sign one owner change on the vault (or file it with the council). */
-  send: (label: string, method: string, args?: Record<string, unknown>) => Promise<boolean>;
+  send: (label: string, method: string, args?: Record<string, unknown>, onSigned?: () => void) => Promise<boolean>;
   /** Sign a call on another contract as yourself, like a council vote. */
-  call: (label: string, contractId: string, method: string, args?: Record<string, unknown>) => Promise<boolean>;
+  call: (label: string, contractId: string, method: string, args?: Record<string, unknown>, onSigned?: () => void) => Promise<boolean>;
   reload: () => Promise<void>;
   go: (page: Page) => void;
   onSetLimits: () => void;

@@ -4,6 +4,7 @@
 import { Address, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, contract, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import * as freighter from "@stellar/freighter-api";
 import { Buffer } from "buffer";
+import { payeesIn, type HorizonOp } from "./payees";
 import { connectWallet } from "./wallet";
 
 export const NETWORK = {
@@ -75,7 +76,7 @@ async function client(vault: string, signer?: Signer): Promise<AnyClient> {
 
 const view = async <T,>(c: AnyClient, method: string, args?: object): Promise<T> => (await c[method](args)).result as T;
 
-export async function snapshot(vault: string): Promise<Snapshot> {
+export async function snapshot(vault: string, alsoPayees: string[] = []): Promise<Snapshot> {
   const c = await client(vault);
   const [owner, agent, guardian, token, balance, spentToday, paused, policy, bills, proposals] = await Promise.all([
     view<string>(c, "owner"),
@@ -107,7 +108,7 @@ export async function snapshot(vault: string): Promise<Snapshot> {
     }),
   );
   const payees: Record<string, number> = {};
-  const addrs = [...new Set([...bills.map((b) => b.payee), ...proposals.map((p) => p.payee)])];
+  const addrs = [...new Set([...bills.map((b) => b.payee), ...proposals.map((p) => p.payee), ...alsoPayees])];
   await Promise.all(
     addrs.map(async (a) => {
       const v = await view<unknown>(c, "payee", { payee: a });
@@ -115,6 +116,21 @@ export async function snapshot(vault: string): Promise<Snapshot> {
     }),
   );
   return { spare, dueSoon, positions, agentExpires, owner, agent, guardian, token, balance, spentToday, paused, policy, bills, checks, proposals, payees, investment };
+}
+
+/** Payees the owner set on this vault, from the owner's own transactions: the network's events go back only about 7 days. */
+export async function payeesSetBy(owner: string, vault: string): Promise<string[]> {
+  if (!owner.startsWith("G")) return [];
+  const ops: HorizonOp[] = [];
+  let url: string | undefined = `https://horizon-testnet.stellar.org/accounts/${owner}/operations?order=desc&limit=200`;
+  for (let page = 0; page < 5 && url; page++) {
+    const r = await fetch(url);
+    if (!r.ok) break;
+    const body = (await r.json()) as { _embedded: { records: HorizonOp[] }; _links: { next?: { href: string } } };
+    ops.push(...body._embedded.records);
+    url = body._embedded.records.length === 200 ? body._links.next?.href : undefined;
+  }
+  return payeesIn(ops, vault, (v) => scValToNative(xdr.ScVal.fromXDR(v, "base64")));
 }
 
 /** Sign and send one vault call; returns the transaction hash. */

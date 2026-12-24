@@ -235,11 +235,21 @@ export function CreatePanel(props: { signer: Signer; first: boolean; onClose?: (
 
 // ------------------------------------------------------------------- limits
 
-type Send = (label: string, method: string, args?: Record<string, unknown>) => Promise<boolean>;
+type Send = (label: string, method: string, args?: Record<string, unknown>, onSigned?: () => void) => Promise<boolean>;
+/** One signed change from a panel: the button locks while the wallet is open, and the panel closes once it has signed. */
+function useSigning(send: Send, onClose: () => void) {
+  const [state, setState] = useState<"idle" | "wallet" | "failed">("idle");
+  const sign = async (label: string, method: string, args: Record<string, unknown>) => {
+    setState("wallet");
+    setState((await send(label, method, args, onClose)) ? "idle" : "failed");
+  };
+  return { sign, waiting: state === "wallet", failed: state === "failed" };
+}
 
-export function LimitsPanel({ snap, send, onClose, council }: { snap: Snapshot; send: Send; onClose: () => void; council: boolean }) {
+export function LimitsPanel({ snap, send, problem, onClose, council }: { snap: Snapshot; send: Send; problem: string | null; onClose: () => void; council: boolean }) {
   const [perPayment, setPerPayment] = useState(fmt(snap.policy.per_payment_cap).replace(/,/g, ""));
   const [perDay, setPerDay] = useState(fmt(snap.policy.daily_cap).replace(/,/g, ""));
+  const { sign, waiting, failed } = useSigning(send, onClose);
   const [buffer, setBuffer] = useState(fmt(snap.policy.cash_buffer).replace(/,/g, ""));
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
@@ -247,7 +257,7 @@ export function LimitsPanel({ snap, send, onClose, council }: { snap: Snapshot; 
     try {
       const policy = { per_payment_cap: toUnits(perPayment), daily_cap: toUnits(perDay), cash_buffer: toUnits(buffer) };
       if (policy.daily_cap < policy.per_payment_cap) throw new Error("The 24-hour budget must be at least the per-payment cap");
-      if (await send("Change limits", "set_policy", { policy })) onClose();
+      await sign("Change limits", "set_policy", { policy });
     } catch (e) {
       setError(refusal(e));
     }
@@ -270,9 +280,9 @@ export function LimitsPanel({ snap, send, onClose, council }: { snap: Snapshot; 
           <Money label="Per 24 hours" value={perDay} onChange={setPerDay} />
         </div>
         <Money label="Cash buffer" value={buffer} onChange={setBuffer} hint="Fisc never pays if the vault would hold less than this, and never lends it." />
-        {error && <p className="error">{error}</p>}
-        <button className="btn primary lg block" onClick={save}>
-          {council ? "Propose to the council" : "Save limits"}
+        {(error || (failed && problem)) && <p className="error">{error ?? problem}</p>}
+        <button className="btn primary lg block" onClick={save} disabled={waiting}>
+          {waiting ? "Approve it in your wallet…" : council ? "Propose to the council" : "Save limits"}
         </button>
         <p className="muted tiny centered">{council ? "Runs once enough council members approve it under Rules" : "Signed with your wallet and enforced by the vault contract"}</p>
       </section>
@@ -282,9 +292,10 @@ export function LimitsPanel({ snap, send, onClose, council }: { snap: Snapshot; 
 
 // --------------------------------------------------------------------- bill
 
-export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; send: Send; onClose: () => void; council: boolean }) {
+export function BillPanel({ snap, send, problem, onClose, council }: { snap: Snapshot; send: Send; problem: string | null; onClose: () => void; council: boolean }) {
   const known = Object.keys(snap.payees);
   const [f, setF] = useState({ memo: "", payee: "", amount: "", due: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), every: "0" });
+  const { sign, waiting, failed } = useSigning(send, onClose);
   const [batch, setBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
@@ -295,7 +306,7 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
       if (problem) throw new Error(problem);
       const amount = toUnits(f.amount);
       const due = BigInt(Math.floor(new Date(`${f.due}T00:00:00`).getTime() / 1000));
-      if (await send("Add bill", "add_bill", { payee: cleanAddress(f.payee), amount, period: BigInt(Number(f.every) * 86400), first_due: due, memo: f.memo.trim() })) onClose();
+      await sign("Add bill", "add_bill", { payee: cleanAddress(f.payee), amount, period: BigInt(Number(f.every) * 86400), first_due: due, memo: f.memo.trim() });
     } catch (e) {
       setError(refusal(e));
     }
@@ -360,9 +371,9 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
                 <option value="365">Every year</option>
               </select>
             </label>
-            {error && <p className="error">{error}</p>}
-            <button className="btn primary lg block" onClick={save}>
-              {council ? "Propose to the council" : "Add bill"}
+            {(error || (failed && problem)) && <p className="error">{error ?? problem}</p>}
+            <button className="btn primary lg block" onClick={save} disabled={waiting}>
+              {waiting ? "Approve it in your wallet…" : council ? "Propose to the council" : "Add bill"}
             </button>
             <p className="muted tiny centered">Fisc pays it up to 3 days before it is due</p>
           </>
@@ -657,13 +668,14 @@ const Flags = ({ of }: { of: string[] }) => (
 
 // -------------------------------------------------------------------- payee
 
-export function PayeePanel({ send, onClose, council }: { send: Send; onClose: () => void; council: boolean }) {
+export function PayeePanel({ send, problem, onClose, council }: { send: Send; problem: string | null; onClose: () => void; council: boolean }) {
   const [payee, setPayee] = useState("");
+  const { sign, waiting, failed } = useSigning(send, onClose);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setError(null);
-    if (await send("Approve payee", "set_payee", { payee: cleanAddress(payee), status: 1 })) onClose();
+    await sign("Approve payee", "set_payee", { payee: cleanAddress(payee), status: 1 });
   };
   return (
     <Overlay onClose={onClose}>
@@ -687,9 +699,9 @@ export function PayeePanel({ send, onClose, council }: { send: Send; onClose: ()
         <label className="check-row">
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I checked this account with the payee, not only against an email.
         </label>
-        {error && <p className="error">{error}</p>}
-        <button className="btn primary lg block" onClick={save} disabled={!checked || !!accountProblem(payee)}>
-          {council ? "Propose to the council" : "Approve payee"}
+        {(error || (failed && problem)) && <p className="error">{error ?? problem}</p>}
+        <button className="btn primary lg block" onClick={save} disabled={waiting || !checked || !!accountProblem(payee)}>
+          {waiting ? "Approve it in your wallet…" : council ? "Propose to the council" : "Approve payee"}
         </button>
       </section>
     </Overlay>
