@@ -38,7 +38,8 @@ export function LendingCard({ p }: { p: PageProps }) {
     };
   }, [demo]);
   const target = s.positions[0]?.[0];
-  const lent = invested(s);
+  const all = invested(s);
+  const lent = all >= 100_000n ? all : 0n; // interest under a cent, left after a recall, is not a loan
   if (s.token === BLEND_USDC || s.positions.length > 0) {
     const off = s.lending && lendingSteps(s.lending).length > 0;
     return (
