@@ -18,7 +18,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-      - run: |
+      - env:
+          GITHUB_TOKEN: ${{ github.token }} # rzup asks GitHub's API; without it the shared runner IP's rate limit applies
+        run: |
           # RISC Zero's installer, run only if it is the script reviewed (same check as agent.yml).
           curl -sSfL https://risczero.com/install -o rzup-install.sh
           echo "e0a0c1ab3a86ce33efc566a0c9a24ac5eba688769d124d3a510337853b051a3c  rzup-install.sh" | sha256sum -c -

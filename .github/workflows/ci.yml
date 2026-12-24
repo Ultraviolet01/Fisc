@@ -47,7 +47,10 @@ jobs:
           echo "e0a0c1ab3a86ce33efc566a0c9a24ac5eba688769d124d3a510337853b051a3c  rzup-install.sh" | sha256sum -c -
           bash rzup-install.sh
           echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
-      - run: rzup install cargo-risczero 3.2.0
+      - env:
+          GITHUB_TOKEN: ${{ github.token }} # this is the step that asks GitHub's API, so it needs the token too
+        run: |
+          for i in 1 2 3; do rzup install cargo-risczero 3.2.0 && exit 0; sleep $((i * 15)); done; exit 1
       - working-directory: prover
         run: RISC0_SKIP_BUILD=1 cargo build --release -p fisc-prove
       - working-directory: prover
