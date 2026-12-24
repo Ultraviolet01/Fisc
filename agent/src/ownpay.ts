@@ -7,7 +7,7 @@
 // Each payment counts once. The round notes the hash of what it pays (`mine`), so reading that
 // transaction back later does not add it again.
 
-import { historyOf, recordPayment, type State } from "./config.ts";
+import { historyOf, loadState, recordPayment, saveState, type State } from "./config.ts";
 import { historyKey } from "./ledger.ts";
 
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
@@ -26,20 +26,28 @@ const units = (v: string) => {
   return BigInt(m[1]) * 10_000_000n + BigInt((m[2] ?? "").padEnd(7, "0"));
 };
 
+/** Every one of these accounts has been read to its end at least once. Each is tracked by its own address. */
+export const ownComplete = (state: State, agents: string[]) => agents.every((a) => state.own?.done?.[a] === true);
+
 /**
  * Read what these agent accounts did since the last time, and set aside the payments not yet in
- * the history (`takeOwn` adds them). True once everything has been read at least once: until then
- * the history may be incomplete. Needs only public addresses.
+ * the history (`takeOwn` adds them). True once each of these accounts has been read to its end:
+ * until then the history may have holes. Needs only public addresses.
  */
 export async function readOwnPayments(state: State, agents: string[], o: { fetch?: typeof fetch; maxPages?: number } = {}): Promise<boolean> {
   const own = (state.own ??= { cursor: {}, waiting: {}, mine: [] });
-  // A file saved before hashes were noted: match what it already holds by amount, once.
-  const held = new Map<string, string[]>();
+  if (!own.done) {
+    // Saved by the version with one flag for all: it covered the accounts it had read then, and no others.
+    own.done = own.read ? Object.fromEntries(Object.keys(own.cursor).map((a) => [a, true as const])) : {};
+    delete own.read;
+  }
+  // The first read of a file saved before hashes were noted: match what it already holds by amount.
+  // `held` is what is left to match, kept with the state so a read that stops halfway resumes exactly.
+  if (!Object.keys(own.done).length) own.held ??= {};
   let left = o.maxPages ?? 100;
-  let all = true;
   for (const agent of agents) {
     for (;;) {
-      if (left-- <= 0) { all = false; break; }
+      if (left-- <= 0) break;
       const at = own.cursor[agent];
       const r = await (o.fetch ?? fetch)(`${HORIZON}/accounts/${agent}/operations?order=asc&limit=${PAGE}${at ? `&cursor=${at}` : ""}`, { signal: AbortSignal.timeout(15_000) });
       if (!r.ok) throw new Error(`Horizon answered ${r.status}`);
@@ -47,29 +55,40 @@ export async function readOwnPayments(state: State, agents: string[], o: { fetch
       if (!Array.isArray(ops)) throw new Error("Horizon's answer was not a list of operations");
       for (const op of ops) {
         // From a contract to an account, in a transaction this account sent: a vault paying a bill.
-        const paid = op.transaction_successful ? (op.asset_balance_changes ?? []).filter((c) => c.type === "transfer" && c.from?.startsWith("C") && c.to?.startsWith("G")) : [];
+        const paid = op.transaction_successful ? (op.asset_balance_changes ?? []).filter((c) => c.type === "transfer" && c.from?.startsWith("C") && c.to?.startsWith("G")).map((c) => ({ vault: c.from!, payee: c.to!, amount: String(units(c.amount)) })) : [];
         const noted = own.mine.indexOf(op.transaction_hash);
         if (noted >= 0) own.mine.splice(noted, 1);
-        else for (const c of paid) {
-          const key = historyKey(c.from!, c.to!), amount = String(units(c.amount));
-          if (!own.read) {
-            if (!held.has(key)) held.set(key, historyOf(state, key).map(String));
-            const i = held.get(key)!.indexOf(amount);
-            if (i >= 0) { held.get(key)!.splice(i, 1); continue; }
+        else for (const { vault, payee, amount } of paid) {
+          if (own.held) {
+            const key = historyKey(vault, payee), left = (own.held[key] ??= historyOf(state, key).map(String)), i = left.indexOf(amount);
+            if (i >= 0) { left.splice(i, 1); continue; }
           }
-          (own.waiting[c.from!] ??= []).push([c.to!, amount]);
+          (own.waiting[vault] ??= []).push([payee, amount]);
         }
         own.cursor[agent] = op.paging_token;
       }
-      if (ops.length < PAGE) break;
+      if (ops.length < PAGE) { own.done[agent] = true; break; }
     }
   }
-  if (all) own.read = true;
-  return own.read === true;
+  const complete = ownComplete(state, agents);
+  if (complete) delete own.held;
+  return complete;
 }
 
 /**
- * Add this vault's read-back payments to its history. Called after the owners' approvals, so after
+ * Bring the saved history up to date. False if any of these accounts was never read to its end:
+ * then the history may have holes, and nothing is paid on it. If Horizon is down but every
+ * account was read before, the saved copy is used.
+ */
+export async function syncOwn(agents: string[], o: { fetch?: typeof fetch; maxPages?: number } = {}): Promise<boolean> {
+  const state = loadState();
+  await readOwnPayments(state, agents, o).catch((e) => console.log(`own payments not read from Horizon: ${(e as Error).message.split("\n")[0]}`));
+  saveState(state);
+  return ownComplete(state, agents);
+}
+
+/**
+ * Add this vault's read-back payments to its history. Only once every account is read. Called after the owners' approvals, so after
  * a full rebuild the newest entries, which "usual amount" compares with, are the agent's own.
  */
 export function takeOwn(state: State, vault: string) {

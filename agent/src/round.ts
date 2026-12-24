@@ -75,7 +75,7 @@ export async function round(vault: Vault, known: KnownPayee[], opts: RoundOption
   const rejected = rejectedDues(proposals);
   // What the owners paid by approving, from the vault itself. If it cannot be read the round stops here, before any payment.
   const approved = await approvedPayments(vault, proposals, state);
-  takeOwn(state, vault.id);
+  if (!opts.historyUnread) takeOwn(state, vault.id);
   // Closed bills older than the vault's list, read once a round and only if something is about to be paid.
   let olderBills: Promise<typeof listed> | undefined;
   for (const b of bills) {

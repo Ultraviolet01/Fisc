@@ -10,7 +10,7 @@ process.env.FISC_STATE = STATE; // read when config.ts loads
 delete process.env.TELEGRAM_BOT_TOKEN;
 delete process.env.FISC_ALERT_URL;
 const { round } = await import("./round.ts");
-const { readOwnPayments, takeOwn, noteOwn } = await import("./ownpay.ts");
+const { readOwnPayments, syncOwn, takeOwn, noteOwn } = await import("./ownpay.ts");
 const { historyOf, loadState, saveState } = await import("./config.ts");
 const { Check } = await import("./guard.ts");
 type State = ReturnType<typeof loadState>;
@@ -92,7 +92,7 @@ test("a history that could not be read to the end is not called complete, and pi
   for (const [name, fetch] of bad) {
     const fresh: State = { history: {} };
     await assert.rejects(readOwnPayments(fresh, ["GAGENT"], { fetch }), Error, name);
-    assert.notEqual(fresh.own?.read, true, name);
+    assert.deepEqual(fresh.own?.done, {}, name);
   }
 });
 
@@ -128,4 +128,45 @@ test("with the history unread, a round pays nothing; once read, it pays and note
   assert.equal((await round(vault(paid), [], {}))[0].action, "pay");
   assert.deepEqual(paid, [2]);
   assert.deepEqual(loadState().own!.mine, ["paid"]);
+});
+
+const down = (async () => new Response("busy", { status: 503 })) as typeof fetch;
+/** Horizon that answers for some accounts and fails for the rest. */
+const failingFor = (bad: string, web: typeof fetch) => ((u: any, i: any) => (String(u).includes(`/${bad}/`) ? down(u, i) : web(u, i))) as typeof fetch;
+
+test("a past key added later must be read to its end itself: an error or a page limit leaves the history unread, and nothing is paid", async () => {
+  forget();
+  const web = horizon({ GAGENT: [op("CV", "GN", "10.0")], GOLD: Array.from({ length: 250 }, () => op("CV", "GN", "10.0")) });
+  assert.equal(await syncOwn(["GAGENT"], { fetch: web }), true);
+  assert.equal(await syncOwn(["GAGENT"], { fetch: down }), true, "Horizon down, all read before: the saved copy will do");
+  assert.equal(await syncOwn(["GAGENT", "GOLD"], { fetch: failingFor("GOLD", web) }), false, "the new key could not be read");
+  const paid: number[] = [];
+  assert.equal((await round(vault(paid), [], { historyUnread: true }))[0].action, "error");
+  assert.deepEqual(paid, []);
+  assert.equal(await syncOwn(["GAGENT", "GOLD"], { fetch: web, maxPages: 2 }), false, "the new key was read only in part");
+  assert.equal(await syncOwn(["GAGENT", "GOLD"], { fetch: down }), false, "and stays incomplete while Horizon is down");
+  assert.equal(await syncOwn(["GAGENT"], { fetch: down }), true, "the first key alone is still complete");
+  assert.equal(await syncOwn(["GAGENT", "GOLD"], { fetch: web }), true);
+  assert.equal(loadState().own!.waiting.CV.length, 251, "every payment of both keys, once");
+});
+
+test("a file from the version with one flag for all vouches only for the accounts it had read", async () => {
+  forget();
+  saveState({ history: {}, own: { cursor: { GAGENT: "1" }, waiting: {}, mine: [], read: true } });
+  assert.equal(await syncOwn(["GAGENT", "GOLD"], { fetch: down }), false);
+  assert.equal(await syncOwn(["GAGENT"], { fetch: down }), true);
+  assert.equal("read" in loadState().own!, false);
+});
+
+test("a first read that stops halfway resumes exactly: nothing lost or doubled, even with rounds in between", async () => {
+  forget();
+  // The file holds one payment of 1. The chain has 250 of 1, over two pages.
+  saveState({ history: { "CV/GN": ["10000000"] } });
+  const web = horizon({ GAGENT: Array.from({ length: 250 }, () => op("CV", "GN", "1.0")) });
+  assert.equal(await syncOwn(["GAGENT"], { fetch: web, maxPages: 1 }), false);
+  await round(vault([]), [], { historyUnread: true });
+  assert.equal(loadState().own!.waiting.CV.length, 199, "a round on an unread history leaves these waiting");
+  assert.equal(await syncOwn(["GAGENT"], { fetch: web }), true);
+  assert.equal(loadState().own!.waiting.CV.length, 249);
+  assert.equal(loadState().own!.held, undefined);
 });

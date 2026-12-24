@@ -3,8 +3,8 @@
 // `status`, and `attack` (a hijacked agent key against the live vault).
 
 import { BLEND_ADAPTER } from "./risk-config.ts";
-import { knownPayees, loadState, need, saveState } from "./config.ts";
-import { readOwnPayments } from "./ownpay.ts";
+import { knownPayees, need } from "./config.ts";
+import { syncOwn } from "./ownpay.ts";
 import { review, readInvoice } from "./invoice.ts";
 import { investRound, prepareProof, round } from "./round.ts";
 import { defaultReviewer } from "./review.ts";
@@ -31,7 +31,7 @@ switch (cmd) {
     if (arg !== "--all") {
       const vault = await Vault.connect(vaultId(), need("AGENT_SECRET"));
       alertsFor(vault.id);
-      const historyUnread = !(await syncOwn(Keypair.fromSecret(need("AGENT_SECRET")).publicKey()));
+      const historyUnread = !(await syncOwn(agentKeys(Keypair.fromSecret(need("AGENT_SECRET")).publicKey())));
       console.table(await round(vault, knownPayees(), { historyUnread, reviewer: defaultReviewer(), savings: process.env.FISC_SAVINGS }));
       break;
     }
@@ -41,7 +41,7 @@ switch (cmd) {
     const billsOnly = rest.includes("--bills");
     const main = process.env.FISC_VAULT;
     const serve = await served(Keypair.fromSecret(secret).publicKey(), main);
-    const historyUnread = !(await syncOwn(Keypair.fromSecret(secret).publicKey()));
+    const historyUnread = !(await syncOwn(agentKeys(Keypair.fromSecret(secret).publicKey())));
     await dailyKeepAlive(secret, serve, main).catch((e) => console.log(`keep-alive failed: ${(e as Error).message.split("\n")[0]}`));
     for (const id of serve.slice(0, Number(process.env.FISC_MAX_VAULTS ?? 25))) {
       console.log(`\n== vault ${id}`);
@@ -173,19 +173,9 @@ switch (cmd) {
   process.exitCode = 1;
 }
 
-/**
- * Read the agent's own payments back from the chain. False if its history may have holes: then nothing is paid.
- * A replaced key's payments are under its old address: list those in FISC_PAST_AGENTS.
- */
-async function syncOwn(me: string): Promise<boolean> {
-  const state = loadState();
-  const past = (process.env.FISC_PAST_AGENTS ?? "").split(",").map((a) => a.trim()).filter(Boolean);
-  const ok = await readOwnPayments(state, [me, ...past]).catch((e) => {
-    console.log(`own payments not read from Horizon: ${(e as Error).message.split("\n")[0]}${state.own?.read ? "; using the saved copy" : ""}`);
-    return state.own?.read === true;
-  });
-  saveState(state);
-  return ok;
+/** This key, and any it replaced: their payments are under the old addresses. */
+function agentKeys(me: string): string[] {
+  return [...new Set([me, ...(process.env.FISC_PAST_AGENTS ?? "").split(",").map((a) => a.trim()).filter(Boolean)])];
 }
 
 /** The registered vaults that gave their agent role to `me` and run code this agent knows, the main vault first. */
