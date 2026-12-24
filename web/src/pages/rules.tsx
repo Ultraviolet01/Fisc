@@ -1,6 +1,7 @@
 // Payees and Rules. The vault's settings live here: limits, payees,
 // the agent's key (pause, renew, switch off) and the owners' council.
 
+import { Buffer } from "buffer";
 import { useEffect, useState } from "react";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import deployment from "../../../deployments/testnet.json";
@@ -196,7 +197,7 @@ export function Rules(p: PageProps) {
         )}
       </section>
 
-      <TelegramCard p={p} />
+      <TelegramCard key={p.vaultId} p={p} />
 
       {p.council && <CouncilCard p={p} />}
     </>
@@ -204,12 +205,12 @@ export function Rules(p: PageProps) {
 }
 
 const LINK = (deployment as { alert_link?: string }).alert_link;
-const BOT_KEY = "fisc.telegram.bot";
+const BOT = (deployment as { telegram_bot?: string }).telegram_bot;
+const BOT_KEY = (deployment as { guardian?: string }).guardian;
 
 /** Connect Telegram: the owner signs the hash of a one-time code on chain, then opens the bot with the code. */
 function TelegramCard({ p }: { p: PageProps }) {
   const [linked, setLinked] = useState<{ hash: string; at: number } | null | undefined>(undefined);
-  const [bot, setBot] = useState(() => localStorage.getItem(BOT_KEY) ?? (deployment as { telegram_bot?: string }).telegram_bot ?? "");
   const [pending, setPending] = useState(() => loadPending(p.vaultId));
   const [pendingHash, setPendingHash] = useState<string>();
   const [err, setErr] = useState("");
@@ -224,32 +225,28 @@ function TelegramCard({ p }: { p: PageProps }) {
     if (pending) sha256(pending).then((h) => setPendingHash(hex(h)));
   }, [pending]);
 
-  if (!LINK) return null;
+  if (!LINK || !BOT) return null;
+  const signing = p.busy === "Link Telegram";
   const ready = !!pending && !!linked && linked.hash === pendingHash; // signed on chain: the link can be opened
-  let url = "";
-  try {
-    url = pending && bot ? telegramUrl(bot, pending) : "";
-  } catch {}
 
   const connect = async () => {
     setErr("");
+    let ok = false;
     try {
-      telegramUrl(bot, "x");
+      const code = newLinkCode();
+      const h = Buffer.from(await sha256(code));
+      savePending(p.vaultId, code);
+      setPending(code);
+      ok =
+        p.role === "member" && p.council
+          ? await p.call("Link Telegram", p.council.id, "__propose", {
+              action: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Call"), new Address(LINK).toScVal(), xdr.ScVal.scvSymbol("link"), xdr.ScVal.scvVec([new Address(p.vaultId).toScVal(), xdr.ScVal.scvBytes(h)])]),
+              memo: "Link the owners' Telegram chat for alerts and the guardian",
+            })
+          : await p.call("Link Telegram", LINK, "link", { vault: p.vaultId, code_hash: h });
     } catch (e) {
-      return setErr("Enter your bot's username, e.g. @FiscGuardBot");
+      setErr(e instanceof Error ? e.message : String(e));
     }
-    localStorage.setItem(BOT_KEY, bot);
-    const code = newLinkCode();
-    const h = await sha256(code);
-    savePending(p.vaultId, code);
-    setPending(code);
-    const ok =
-      p.role === "member" && p.council
-        ? await p.call("Link Telegram", p.council.id, "__propose", {
-            action: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Call"), new Address(LINK).toScVal(), xdr.ScVal.scvSymbol("link"), xdr.ScVal.scvVec([new Address(p.vaultId).toScVal(), xdr.ScVal.scvBytes(Buffer.from(h))])]),
-            memo: "Link the owners' Telegram chat for alerts and the guardian",
-          })
-        : await p.call("Link Telegram", LINK, "link", { vault: p.vaultId, code_hash: Buffer.from(h) });
     if (!ok) {
       clearPending(p.vaultId);
       setPending(null);
@@ -271,21 +268,29 @@ function TelegramCard({ p }: { p: PageProps }) {
       {linked && <p className="muted small">Link signed {new Date(linked.at).toLocaleString("en-GB")}. A new link replaces it and disconnects the old chat.</p>}
       {p.canAct ? (
         <div className="tg-row">
-          <input value={bot} onChange={(e) => setBot(e.target.value)} placeholder="@YourFiscBot" aria-label="Bot username" />
-          <button className="btn primary" disabled={!!p.busy} onClick={connect}>
-            {linked ? "Link a new chat" : "Connect Telegram"}
-          </button>
-          {pending && url && (
-            <a className={`btn ${ready ? "" : "disabled"}`} href={ready ? url : undefined} target="_blank" rel="noreferrer" onClick={() => ready && clearPending(p.vaultId)}>
-              {ready ? "Open Telegram and press Start" : p.council ? "Open Telegram (once the council approves)" : "Waiting for the signature…"}
+          {ready && (
+            <a className="btn primary" href={telegramUrl(BOT, pending)} target="_blank" rel="noreferrer" onClick={() => clearPending(p.vaultId)}>
+              Open Telegram and press Start
             </a>
+          )}
+          <button className={`btn ${ready || linked ? "" : "primary"}`} disabled={!!p.busy} onClick={connect}>
+            {signing ? "Approve it in your wallet…" : linked ? "Link a new chat" : "Connect Telegram"}
+          </button>
+          {linked && !p.snap.guardian && BOT_KEY && (
+            <button className="btn" disabled={!!p.busy} onClick={() => p.send("Let the bot stop payments", "set_guardian", { guardian: BOT_KEY })}>
+              Let the bot stop payments
+            </button>
           )}
         </div>
       ) : (
         <p className="muted small">Only the vault's owners can link a chat.</p>
       )}
       {err && <p className="err small">{err}</p>}
-      {ready && <p className="muted small">The bot replies "Connected" on its next run (within 15 minutes when it runs on GitHub's schedule).</p>}
+      {ready && <p className="muted small">Signed. Open @{BOT} from here and press Start: it answers at once.</p>}
+      {pending && !ready && !signing && p.council && <p className="muted small">Waiting for the council to approve the link.</p>}
+      {linked && !p.snap.guardian && p.canAct && (
+        <p className="muted small">Alerts need nothing more. To let the bot pause, block a payee or reject a payment for you, allow it with one more signature. It can never send money or loosen a rule.</p>
+      )}
     </section>
   );
 }
