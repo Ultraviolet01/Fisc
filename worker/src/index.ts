@@ -4,13 +4,15 @@
 // sends its alerts through POST /alert.
 //
 // Secrets (set in Cloudflare, never in the repo): TELEGRAM_BOT_TOKEN, GUARDIAN_SECRET.
-// KV binding FISC: chat:<chat> -> vault, vault:<vault> -> chat, link:<vault> -> used code hash.
+// KV binding FISC: in:<chat>:<vault> (a chat follows up to MAX_COMPANIES), vault:<vault> -> chat,
+// who:<vault> -> the person who linked it, link:<vault> -> used code hash. chat:<chat> -> vault is
+// how a chat's one company was stored before, and is still read.
 // Vars: FISC_VAULT (the main vault), ALERT_LINK, PROFILE (names and the vault register), LENDING_VAULT, RPC_URL.
 // To point the bot at this Worker (already done; only needed for a new bot token), visit
 // GET /setup?key=<key>, where key = the first 48 hex characters of
 // sha256("fisc-webhook:" + TELEGRAM_BOT_TOKEN). Without the key /setup is refused.
 
-import { Keypair, contract } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, contract, rpc as stellarRpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { COMMANDS, helpLine, parseCommand } from "../../agent/src/commands.ts";
 
 export interface Env {
@@ -40,11 +42,8 @@ export const fmt = (v: bigint) => {
 const day = (t: bigint) => new Date(Number(t) * 1000).toISOString().slice(0, 10);
 const isOpen = (p: { status: unknown }) => (typeof p.status === "number" ? p.status === 0 : (p.status as { tag: string }).tag === "Open");
 
-export async function sha256hex(s: string): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-  return Array.from(d, (x) => x.toString(16).padStart(2, "0")).join("");
-}
-/** Telegram's webhook secret and the agent's /alert key, both derived from the bot token. */
+const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+export const sha256hex = async (s: string) => hexOf(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 /** Compare two secrets without stopping at the first differing character. */
 export function sameSecret(a: string | null, b: string): boolean {
   if (a === null || a.length !== b.length) return false;
@@ -53,6 +52,7 @@ export function sameSecret(a: string | null, b: string): boolean {
   return d === 0;
 }
 
+/** Telegram's webhook secret and the agent's /alert key, both derived from the bot token. */
 export const hookSecret = async (token: string) => (await sha256hex(`fisc-webhook:${token}`)).slice(0, 48);
 
 async function tg(env: Env, method: string, body: unknown) {
@@ -65,110 +65,204 @@ type Button = { text: string; data: string };
 const rows = (b: Button[]) => b.reduce<{ text: string; callback_data: string }[][]>((r, x, i) => (i % 2 ? r[r.length - 1].push({ text: x.text, callback_data: x.data }) : r.push([{ text: x.text, callback_data: x.data }]), r), []);
 const send = (env: Env, chat: string, text: string, buttons: Button[] = []) =>
   tg(env, "sendMessage", { chat_id: chat, text, disable_web_page_preview: true, reply_markup: buttons.length ? { inline_keyboard: rows(buttons) } : undefined });
+/** Telegram refuses messages over 4096 characters: cut between lines, the buttons under the last part. */
+export function parts(text: string, max = 4000): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const l of text.split("\n").flatMap((x) => x.match(new RegExp(`.{1,${max}}`, "gsu")) ?? [""])) {
+    if (cur && cur.length + l.length + 1 > max) out.push(cur), (cur = l);
+    else cur = cur ? `${cur}\n${l}` : l;
+  }
+  return [...out, cur];
+}
 
-async function client(env: Env, id: string, signed = false): Promise<any> {
+const specs = new Map<string, contract.Spec>();
+/**
+ * Clients for many contracts at once: one request for all their records and one per
+ * different contract code, since a Worker may only make 50 requests per message.
+ */
+async function clients(env: Env, ids: string[], signed = false): Promise<any[]> {
+  const server = new stellarRpc.Server(rpc(env));
   const kp = signed ? Keypair.fromSecret(env.GUARDIAN_SECRET) : undefined;
   const s = kp ? contract.basicNodeSigner(kp, PASSPHRASE) : undefined;
-  return contract.Client.from({ contractId: id, rpcUrl: rpc(env), networkPassphrase: PASSPHRASE, publicKey: kp?.publicKey(), signTransaction: s?.signTransaction });
+  const { entries } = await server.getLedgerEntries(...[...new Set(ids)].map((id) => new Contract(id).getFootprint()));
+  const code = new Map<string, string>();
+  for (const e of entries) {
+    if (e.val.type !== "contractData" || e.val.contractData.val.type !== "scvContractInstance") continue;
+    const x = e.val.contractData.val.instance.executable;
+    if (x.type === "contractExecutableWasm") code.set(Address.fromScAddress(e.val.contractData.contract).toString(), hexOf(x.wasmHash.value));
+  }
+  const missing = [...new Set(code.values())].filter((h) => !specs.has(h));
+  await Promise.all(missing.map(async (h) => specs.set(h, await contract.Spec.fromWasm(await server.getContractWasmByHash(h, "hex")))));
+  return ids.map((id) => {
+    const h = code.get(id);
+    if (!h) throw new Error(`no contract at ${short(id)}`);
+    return new contract.Client(specs.get(h)!, { contractId: id, rpcUrl: rpc(env), networkPassphrase: PASSPHRASE, publicKey: kp?.publicKey(), signTransaction: s?.signTransaction });
+  });
 }
+const client = async (env: Env, id: string, signed = false) => (await clients(env, [id], signed))[0];
 const read = async (c: any, m: string, a?: object) => (await c[m](a)).result;
-async function guardianSend(env: Env, method: string, args: object): Promise<string> {
-  const c = await client(env, env.FISC_VAULT, true);
+async function guardianSend(env: Env, vault: string, method: string, args: object): Promise<string> {
+  const c = await client(env, vault, true);
   const sent = await (await c[method]({ caller: Keypair.fromSecret(env.GUARDIAN_SECRET).publicKey(), ...args })).signAndSend();
   return sent.sendTransactionResponse?.hash ?? "";
 }
 function refusal(e: unknown) {
-  const t = e instanceof Error ? e.message : String(e);
+  const t = String((e as { message?: unknown })?.message ?? e);
   const m = t.match(/Error\(Contract, #(\d+)\)/);
   return m ? `vault error #${m[1]}` : t.split("\n")[0].slice(0, 160);
 }
 
 const HELP =
-  "Fisc guardian. I can only make the vault stricter.\n" + COMMANDS.map(helpLine).join("\n") + "\nUnpausing, approving and withdrawing are the owners' alone.";
+  "Fisc guardian. I can only make a vault stricter.\n" + COMMANDS.map(helpLine).join("\n") + "\nUnpausing, approving and withdrawing are the owners' alone.";
 
-/** The company name the owners signed into contracts/profile, if any. */
-async function companyName(env: Env, vault: string): Promise<string | null> {
-  if (!env.PROFILE) return null;
-  try {
-    return ((await read(await client(env, env.PROFILE), "name", { vault })) as string | undefined) ?? null;
-  } catch {
-    return null;
+/** One stored value per vault, `Key::<kind>(vault)`, for any number of vaults in few requests. */
+async function perVault(env: Env, contractId: string, kind: string, vaults: string[]): Promise<Map<string, any>> {
+  const server = new stellarRpc.Server(rpc(env));
+  const out = new Map<string, any>();
+  for (let i = 0; i < vaults.length; i += 200) {
+    const keys = vaults.slice(i, i + 200).map((v) =>
+      xdr.LedgerKey.contractData(
+        new xdr.LedgerKeyContractData({ contract: new Address(contractId).toScAddress(), key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(kind), new Address(v).toScVal()]), durability: xdr.ContractDataDurability.persistent }),
+      ),
+    );
+    for (const e of (await server.getLedgerEntries(...keys)).entries) {
+      if (e.val.type !== "contractData") continue;
+      const { key, val } = e.val.contractData;
+      out.set(scValToNative(key)[1], scValToNative(val));
+    }
   }
+  return out;
+}
+/** The company names the owners signed into contracts/profile. */
+const names = async (env: Env, vaults: string[]): Promise<Map<string, string>> => (env.PROFILE ? perVault(env, env.PROFILE, "Name", vaults).catch(() => new Map()) : new Map());
+
+/** How a button names its company: Telegram allows 64 bytes, and "b:<account>@" leaves five. */
+export const tag = (vault: string) => vault.slice(-5);
+/** An alert's buttons, tied to the company the alert is about. */
+export const tagged = (buttons: Button[], vault: string): Button[] =>
+  buttons.map((b) => (/^(approve|reject|rejectinv):\d+$|^block:G[A-Z2-7]{55}$/.test(b.data) ? { ...b, data: `${b.data.replace(/^block:/, "b:")}@${tag(vault)}` } : b));
+
+/**
+ * What a message or button means, and for which company. A button says its company.
+ * One without it was sent when the chat followed one company: with several it could
+ * mean any of them, so it is refused, never guessed.
+ */
+export function aim(text: string, button: boolean, linked: string[]): { text: string; vault: string | null; error?: string } {
+  if (!button) return { text, vault: linked.length === 1 ? linked[0] : null };
+  const [, data, t] = text.match(/^(.*?)(?:@([A-Z2-7]{5}))?$/s)!;
+  const cmd = data.replace(/^b:/, "block:");
+  if (!t) return linked.length === 1 ? { text: cmd, vault: linked[0] } : { text: cmd, vault: null, error: "That button is from before this chat followed several companies. Send /pending for new ones." };
+  const hits = linked.filter((v) => tag(v) === t);
+  return hits.length === 1 ? { text: cmd, vault: hits[0] } : { text: cmd, vault: null, error: "That company is no longer linked to this chat." };
 }
 
-async function vaults(env: Env) {
-  const v = [{ id: env.FISC_VAULT, kind: "bills (Circle USDC)" }];
-  if (env.LENDING_VAULT && env.LENDING_VAULT !== env.FISC_VAULT) v.push({ id: env.LENDING_VAULT, kind: "lending (Blend)" });
-  return Promise.all(v.map(async (x) => ({ ...x, company: await companyName(env, x.id) })));
-}
-const label = (v: { kind: string; company: string | null }) => (v.company ? `${v.company}, ${v.kind}` : v.kind);
-
-export async function handle(env: Env, text: string): Promise<{ text: string; buttons?: Button[] }> {
+/** Answer one message for the companies this person linked to this chat. */
+export async function handle(env: Env, message: string, linked: string[], o: { button?: boolean; unlink?: (vault: string) => Promise<void> } = {}): Promise<{ text: string; buttons?: Button[] }> {
+  const { text, vault, error } = aim(message, !!o.button, linked);
+  if (error) return { text: error };
   const cmd = parseCommand(text);
+  if (cmd.kind === "error") return { text: cmd.message };
+  if (cmd.kind === "help") return { text: HELP };
+  if (cmd.kind === "approve") return { text: `Approving #${cmd.proposal} moves money, so only the owners can: in the Fisc dashboard (Approvals). This bot can only make the vault stricter.` };
   try {
+    const name = await names(env, linked);
+    // Two companies can carry one name: then the address tells them apart.
+    const twins = (v: string) => linked.filter((x) => name.get(x) === name.get(v)).length > 1;
+    const label = (v: string) => (!name.get(v) ? `Vault ${short(v)}` : twins(v) ? `${name.get(v)!.slice(0, 30)} …${v.slice(-4)}` : name.get(v)!);
+    const asked = vault ? [vault] : linked;
+    const many = asked.length > 1;
+    const title = (v: string) => (linked.length > 1 ? `${label(v)}\n` : "");
+    const which = (question: string, data: (v: string) => string) => ({ text: question, buttons: linked.map((v) => ({ text: label(v).slice(0, 40), data: `${data(v)}@${tag(v)}` })) });
+    /** One answer per company; a company that cannot be read says so and hides no other. */
+    const each = async (f: (c: any, v: string) => Promise<string>) => {
+      const cs = await clients(env, asked);
+      return (await Promise.all(asked.map((v, i) => f(cs[i], v).catch((e) => `${label(v)}: could not be read (${refusal(e)})`)))).join(many ? "\n\n" : "\n");
+    };
     switch (cmd.kind) {
-      case "error":
-        return { text: cmd.message };
-      case "help":
-        return { text: HELP };
       case "vaults":
-        {
-        const list = await vaults(env);
-        return { text: ["Companies linked to this chat:", ...list.map((v) => `${label(v)}: ${short(v.id)}`), `The guardian acts on ${label(list[0])}.`].join("\n") };
-      }
+        return { text: [`Companies linked to this chat (${linked.length} of ${MAX_COMPANIES}):`, ...linked.map((v) => `${label(v)}: ${short(v)}`), "To add one, use Connect Telegram in its Rules on the Fisc dashboard."].join("\n") };
+      case "unlink":
+        if (!o.button) return which("Stop following which company here? Its alerts will stop, and I can no longer pause it from this chat.", () => "unlink");
+        if (!vault || !o.unlink) return { text: "That company is no longer linked to this chat." };
+        await o.unlink(vault);
+        return { text: `This chat no longer follows ${label(vault)}. To follow it again, use Connect Telegram in its Rules on the Fisc dashboard.` };
       case "balance": {
+        const ids = asked.flatMap((v) => (v === env.FISC_VAULT && env.LENDING_VAULT && env.LENDING_VAULT !== v ? [v, env.LENDING_VAULT] : [v]));
+        const cs = await clients(env, ids);
         const lines = await Promise.all(
-          (await vaults(env)).map(async (v) => {
-            const c = await client(env, v.id);
-            const [bal, pos] = await Promise.all([read(c, "balance"), read(c, "positions").catch(() => [])]);
-            const lent = (pos as [string, bigint][]).reduce((a, p) => a + BigInt(p[1]), 0n);
-            return `${label(v)} ${short(v.id)}: ${fmt(BigInt(bal))} in the vault${lent > 0n ? `, ${fmt(lent)} lent out` : ""}`;
+          ids.map(async (v, i) => {
+            const at = v === env.LENDING_VAULT ? `${label(env.FISC_VAULT)}, lending ${short(v)}` : `${label(v)} ${short(v)}`;
+            try {
+              const [bal, pos] = await Promise.all([read(cs[i], "balance"), read(cs[i], "positions").catch(() => [])]);
+              const lent = (pos as [string, bigint][]).reduce((a, p) => a + BigInt(p[1]), 0n);
+              return `${at}: ${fmt(BigInt(bal))} in the vault${lent > 0n ? `, ${fmt(lent)} lent out` : ""}`;
+            } catch (e) {
+              return `${at}: could not be read (${refusal(e)})`;
+            }
           }),
         );
         return { text: lines.join("\n") };
       }
-      case "status": {
-        const c = await client(env, env.FISC_VAULT);
-        const [bal, spent, paused, policy, proposals] = await Promise.all(["balance", "spent_today", "paused", "policy", "proposals"].map((m) => read(c, m)));
-        const open = (proposals as any[]).filter(isOpen);
+      case "status":
         return {
-          text: [
-            `Vault ${short(env.FISC_VAULT)}${paused ? " (PAUSED)" : ""}`,
-            `Balance ${fmt(BigInt(bal))}, buffer ${fmt(BigInt(policy.cash_buffer))}`,
-            `Agent spent ${fmt(BigInt(spent))} of ${fmt(BigInt(policy.daily_cap))} in 24h`,
-            open.length ? `Open proposals: ${open.map((p) => `#${p.id}`).join(", ")} (see /pending)` : "No open proposals",
-          ].join("\n"),
+          text: await each(async (c, v) => {
+            // Ten companies must fit the Worker's request limit: the day's spending is for one at a time.
+            const [bal, paused, proposals, spent, policy] = await Promise.all(["balance", "paused", "proposals", ...(many ? [] : ["spent_today", "policy"])].map((m) => read(c, m)));
+            const open = (proposals as any[]).filter(isOpen);
+            return [
+              `${label(v)} ${short(v)}${paused ? " (PAUSED)" : ""}`,
+              many ? `Balance ${fmt(BigInt(bal))}` : `Balance ${fmt(BigInt(bal))}, buffer ${fmt(BigInt(policy.cash_buffer))}`,
+              ...(many ? [] : [`Agent spent ${fmt(BigInt(spent))} of ${fmt(BigInt(policy.daily_cap))} in 24h`]),
+              open.length ? `Open proposals: ${open.map((p) => `#${p.id}`).join(", ")} (see /pending)` : "No open proposals",
+            ].join("\n");
+          }),
         };
-      }
       case "pending": {
-        const open = ((await read(await client(env, env.FISC_VAULT), "proposals")) as any[]).filter(isOpen);
-        if (!open.length) return { text: "Nothing is waiting for the owners." };
+        const found = new Map<string, any[]>();
+        const text = await each(async (c, v) => {
+          const open = ((await read(c, "proposals")) as any[]).filter(isOpen);
+          found.set(v, open);
+          if (!open.length) return `${title(v)}Nothing is waiting for the owners.`;
+          return `${title(v)}Waiting for the owners:\n${open.map((p) => `#${p.id}: ${fmt(BigInt(p.amount))} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`).join("\n")}`;
+        });
+        const buttons = asked.flatMap((v) =>
+          (found.get(v) ?? []).slice(0, many ? 3 : 6).flatMap((p) => {
+            const at = linked.length > 1 ? `${label(v).slice(0, 20)} ` : "";
+            return [
+              { text: `Approve ${at}#${p.id}`, data: `approve:${p.id}@${tag(v)}` },
+              { text: `Reject ${at}#${p.id}`, data: `reject:${p.id}@${tag(v)}` },
+            ];
+          }),
+        );
+        return { text, buttons };
+      }
+      case "bills":
         return {
-          text: `Waiting for the owners:\n${open.map((p) => `#${p.id}: ${fmt(BigInt(p.amount))} to ${short(p.payee)} (bill ${p.bill_id}). Why held: ${p.reason}`).join("\n")}`,
-          buttons: open.slice(0, 6).flatMap((p) => [
-            { text: `Approve #${p.id}`, data: `approve:${p.id}` },
-            { text: `Reject #${p.id}`, data: `reject:${p.id}` },
-          ]),
+          text: await each(async (c, v) => {
+            const bills = ((await read(c, "bills")) as any[]).filter((b) => b.active);
+            if (!bills.length) return `${title(v)}No active bills.`;
+            return `${title(v)}Bills Fisc may pay:\n${bills.map((b) => `${b.id}. ${b.memo}: ${fmt(BigInt(b.amount))} to ${short(b.payee)}, next due ${day(BigInt(b.next_due))}${BigInt(b.period) > 0n ? `, every ${Number(b.period) / 86400} days` : ""}`).join("\n")}`;
+          }),
         };
-      }
-      case "bills": {
-        const bills = ((await read(await client(env, env.FISC_VAULT), "bills")) as any[]).filter((b) => b.active);
-        if (!bills.length) return { text: "No active bills." };
-        return { text: `Bills Fisc may pay:\n${bills.map((b) => `${b.id}. ${b.memo}: ${fmt(BigInt(b.amount))} to ${short(b.payee)}, next due ${day(BigInt(b.next_due))}${BigInt(b.period) > 0n ? `, every ${Number(b.period) / 86400} days` : ""}`).join("\n")}` };
-      }
-      case "approve":
-        return { text: `Approving #${cmd.proposal} moves money, so only the owners can: in the Fisc dashboard (Approvals). This bot can only make the vault stricter.` };
       case "pause":
-        return { text: `Paused. No payment leaves the vault until the owners unpause.\n${explorer(await guardianSend(env, "pause", {}))}` };
+        if (!vault) return which("Pause which company?", () => "pause");
+        return { text: `Paused ${label(vault)}. No payment leaves the vault until the owners unpause.\n${explorer(await guardianSend(env, vault, "pause", {}))}` };
       case "block":
-        return { text: `Blocked ${short(cmd.payee)}${cmd.reason ? ` (${cmd.reason})` : ""}. Nobody can pay it now, until the owners unblock it.\n${explorer(await guardianSend(env, "block_payee", { payee: cmd.payee }))}` };
+        if (!vault) return which(`Block ${short(cmd.payee)} at which company?`, () => `b:${cmd.payee}`);
+        return { text: `Blocked ${short(cmd.payee)} at ${label(vault)}${cmd.reason ? ` (${cmd.reason})` : ""}. Nobody can pay it now, until the owners unblock it.\n${explorer(await guardianSend(env, vault, "block_payee", { payee: cmd.payee }))}` };
       case "rejectinv":
-        return { text: `Rejected investment #${cmd.proposal}. The cash stays in the vault.\n${explorer(await guardianSend(env, "reject_invest", { id: cmd.proposal }))}` };
+        if (!vault) return which(`Reject investment #${cmd.proposal} at which company?`, () => `rejectinv:${cmd.proposal}`);
+        return { text: `Rejected ${label(vault)}'s investment #${cmd.proposal}. The cash stays in the vault.\n${explorer(await guardianSend(env, vault, "reject_invest", { id: cmd.proposal }))}` };
       case "reject":
-        return { text: `Rejected proposal #${cmd.proposal}.\n${explorer(await guardianSend(env, "reject", { proposal_id: cmd.proposal }))}` };
+        if (!vault) return which(`Reject payment #${cmd.proposal} at which company?`, () => `reject:${cmd.proposal}`);
+        return { text: `Rejected ${label(vault)}'s proposal #${cmd.proposal}.\n${explorer(await guardianSend(env, vault, "reject", { proposal_id: cmd.proposal }))}` };
     }
   } catch (e) {
-    return { text: `The vault refused: ${refusal(e)}` };
+    const why = refusal(e);
+    // The vault's NotGuardian: its owner has not given this bot permission.
+    if (why === "vault error #17") return { text: "This company has not let me stop payments yet. Its owner allows it once with Let the bot stop payments, in Rules on the Fisc dashboard." };
+    return { text: `The vault refused: ${why}` };
   }
 }
 
@@ -187,9 +281,23 @@ async function registered(env: Env): Promise<string[]> {
   return [...new Set(out)];
 }
 
-/** The vault a chat is linked to. Before per-chat links, the one chat was the main vault's. */
-export async function chatVault(env: Env, chat: string): Promise<string | null> {
-  return (await env.FISC.get(`chat:${chat}`)) ?? ((await env.FISC.get("chat")) === chat ? env.FISC_VAULT : null);
+/** How many companies one chat may follow. */
+export const MAX_COMPANIES = 10;
+/** The companies a chat follows, including one linked before a chat could follow several. */
+export async function chatVaults(env: Env, chat: string): Promise<string[]> {
+  const prefix = `in:${chat}:`;
+  const [many, one, main] = await Promise.all([env.FISC.list({ prefix }), env.FISC.get(`chat:${chat}`), env.FISC.get("chat")]);
+  const ids = new Set([...(main === chat ? [env.FISC_VAULT] : []), ...(one ? [one] : []), ...many.keys.map((k) => k.name.slice(prefix.length))]);
+  // A company moved to another chat since then belongs there.
+  const at = await Promise.all([...ids].map(async (v) => [v, await vaultChat(env, v)] as const));
+  return at.filter(([, c]) => c === null || c === chat).map(([v]) => v);
+}
+/** Stop following a company. Who linked it and the used code stay, so nobody else can replay that link. */
+export async function unlink(env: Env, chat: string, vault: string): Promise<void> {
+  await env.FISC.delete(`in:${chat}:${vault}`);
+  await env.FISC.delete(`vault:${vault}`);
+  if ((await env.FISC.get(`chat:${chat}`)) === vault) await env.FISC.delete(`chat:${chat}`);
+  if (vault === env.FISC_VAULT) await env.FISC.delete("chat");
 }
 /**
  * Whether this Telegram user may command the vault from this chat: the person who
@@ -205,9 +313,6 @@ export async function vaultChat(env: Env, vault?: string): Promise<string | null
   const v = vault ?? env.FISC_VAULT;
   return (await env.FISC.get(`vault:${v}`)) ?? (v === env.FISC_VAULT ? await env.FISC.get("chat") : null);
 }
-/** The same Worker, acting on one vault: the main vault keeps its lending vault alongside. */
-export const forVault = (env: Env, vault: string): Env => ({ ...env, FISC_VAULT: vault, LENDING_VAULT: vault === env.FISC_VAULT ? env.LENDING_VAULT : undefined });
-
 /**
  * Whether a /start with a valid code may (re)link. A used code belongs to the chat
  * and the person who used it: nobody else can replay it, in that chat or any other.
@@ -228,23 +333,20 @@ export function linkRefusal(a: { used: string | null; code: string; linkedChat: 
 export async function link(env: Env, chat: string, code: string, vaults?: string[], from?: string): Promise<string> {
   const h = await sha256hex(code);
   const ids = vaults ?? (await registered(env));
-  const links = await Promise.all(
-    ids.map(async (v) => {
-      const l = await read(await client(env, env.ALERT_LINK), "get", { vault: v }).catch(() => null);
-      const hex = l ? Array.from(new Uint8Array(l.code_hash), (x: number) => x.toString(16).padStart(2, "0")).join("") : "";
-      return { v, hex };
-    }),
-  );
+  const signed = await perVault(env, env.ALERT_LINK, "Link", ids);
+  const links = ids.map((v) => ({ v, hex: signed.has(v) ? hexOf(new Uint8Array(signed.get(v).code_hash)) : "" }));
   const hit = links.find((l) => l.hex === h);
   if (!hit) return links.some((l) => l.hex) ? "That link does not match one the owners signed. Make a new one in the Fisc dashboard." : "No vault has linked Telegram yet: use Connect Telegram in the Fisc dashboard (Rules).";
   const vault = hit.v;
   const used = (await env.FISC.get(`link:${vault}`)) ?? (vault === env.FISC_VAULT ? await env.FISC.get("link") : null);
-  const refused = linkRefusal({ used, code: h, linkedChat: await vaultChat(env, vault), chat, who: await env.FISC.get(`who:${vault}`), from });
+  const linkedChat = await vaultChat(env, vault);
+  const refused = linkRefusal({ used, code: h, linkedChat, chat, who: await env.FISC.get(`who:${vault}`), from });
   if (refused) return refused;
-  // A chat follows one vault: drop its earlier one, if any.
-  const before = await chatVault(env, chat);
-  if (before && before !== vault) await env.FISC.delete(`vault:${before}`);
-  await env.FISC.put(`chat:${chat}`, vault);
+  const others = (await chatVaults(env, chat)).filter((v) => v !== vault);
+  if (others.length >= MAX_COMPANIES) return `This chat already follows ${MAX_COMPANIES} companies, the most it can. Send /unlink to drop one, then open the link again.`;
+  if (linkedChat && linkedChat !== chat) await env.FISC.delete(`in:${linkedChat}:${vault}`);
+  // One key per company, so linking two in a row cannot lose either.
+  await env.FISC.put(`in:${chat}:${vault}`, "1");
   await env.FISC.put(`vault:${vault}`, chat);
   await env.FISC.put(`link:${vault}`, h);
   // Only the person who used the owners' link may command the vault from this chat,
@@ -254,8 +356,9 @@ export async function link(env: Env, chat: string, code: string, vaults?: string
     await env.FISC.put("chat", chat);
     await env.FISC.put("link", h);
   }
-  const name = await companyName(env, vault);
-  return `Connected to ${name ? `${name}, ` : ""}Fisc vault ${short(vault)}. Alerts come here, and I answer at once.\n\n${HELP}`;
+  const name = (await names(env, [vault])).get(vault);
+  const count = others.length ? ` This chat now follows ${others.length + 1} of ${MAX_COMPANIES} companies: every answer names its company, and /pause asks which one.` : "";
+  return `Connected to ${name ? `${name}, ` : ""}Fisc vault ${short(vault)}. Alerts come here, and I answer at once.${count}\n\n${HELP}`;
 }
 
 async function onUpdate(env: Env, u: any) {
@@ -264,20 +367,28 @@ async function onUpdate(env: Env, u: any) {
   const text: string = u.message?.text ?? u.callback_query?.data ?? "";
   if (!chat) return;
   const start = text.match(/^\/start\s+([A-Za-z0-9_-]{16,64})$/);
-  if (start) return send(env, chat, await link(env, chat, start[1], undefined, from));
-  const vault = await chatVault(env, chat);
-  if (!vault) {
+  if (start) {
+    await send(env, chat, await link(env, chat, start[1], undefined, from));
+    // The "/" menu follows the commands without another visit to /setup.
+    return tg(env, "setMyCommands", { commands: COMMANDS.map(([command, description]) => ({ command, description })) }).catch(() => {});
+  }
+  const linked = await chatVaults(env, chat);
+  if (!linked.length) {
     if (u.message) await send(env, chat, "This chat is not linked to a Fisc vault. The owners link it with Connect Telegram in the Fisc dashboard.");
     return;
   }
-  if (!(await mayCommand(env, chat, vault, from))) {
+  // In a group, each person commands only the companies they linked.
+  const may = await Promise.all(linked.map((v) => mayCommand(env, chat, v, from)));
+  const mine = linked.filter((_, i) => may[i]);
+  if (!mine.length) {
     if (u.callback_query) await tg(env, "answerCallbackQuery", { callback_query_id: u.callback_query.id, text: "Only the person who linked Fisc here can use it." }).catch(() => {});
     else await send(env, chat, "Only the person who linked Fisc to this chat can use its commands.");
     return;
   }
-  const r = await handle(forVault(env, vault), text);
+  const r = await handle(env, text, mine, { button: !!u.callback_query, unlink: (v) => unlink(env, chat, v) });
   if (u.callback_query) await tg(env, "answerCallbackQuery", { callback_query_id: u.callback_query.id, text: r.text.split("\n")[0].slice(0, 190) }).catch(() => {});
-  await send(env, chat, r.text, r.buttons ?? []);
+  const out = parts(r.text);
+  for (const [i, t] of out.entries()) await send(env, chat, t, i === out.length - 1 ? (r.buttons ?? []) : []);
 }
 
 /** Start one agent round on GitHub. Cloudflare's cron keeps time; GitHub's own schedule can run late. */
@@ -317,7 +428,11 @@ export default {
       // Each vault's alerts go to the chat its owners linked.
       const chat = await vaultChat(env, vault);
       if (!chat) return new Response("no chat linked for this vault", { status: 409 });
-      await send(env, chat, String(text).slice(0, 4000), buttons ?? []);
+      const about = vault ?? env.FISC_VAULT;
+      // A chat with several companies is told which one each alert is about.
+      const several = (await chatVaults(env, chat)).length > 1;
+      const name = several ? `${(await names(env, [about])).get(about) ?? `Vault ${short(about)}`}\n` : "";
+      await send(env, chat, (name + String(text)).slice(0, 4000), tagged(buttons ?? [], about));
       return new Response("sent");
     }
     if (url.pathname === "/setup") {

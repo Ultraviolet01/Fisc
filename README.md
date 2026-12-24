@@ -14,7 +14,7 @@ Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's lo
 |---|---|
 | **It works, live** | `npm run tour` (one command, no keys, about a minute) checks the live vaults and every transaction behind each capability, then ends `TOUR PASSED`. Both loops ran on testnet by the scheduled agent: [savings](#the-demo-company-in-one-picture) (prove, propose, owner approves, cash into Blend) and bills (pay, hold, Telegram reject and block). |
 | **Why a company would use it** | Small companies lose real money to "new bank details" invoices and have no treasury team. Fisc pays only bills the owners listed, flags lookalikes, poisoned addresses and pressure text, earns yield on spare cash, and a stolen agent key still cannot pay anyone else. |
-| **Code quality** | 220 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
+| **Code quality** | 224 tests, plus fuzz and mutation tests (the mutation tests found and fixed a real decoder weakness). An internal security review with every finding fixed or answered. CI runs everything and proves a real price window on every push. [Details](#security-status-not-audited). |
 | **Stellar pieces used** | Soroban contracts (vault, 2-of-3 council, risk gate, Blend adapter, register), Reflector prices, Blend's lending pool, RISC Zero's Groth16 verifier on Soroban, Circle CCTP V2 with Ethereum, Arbitrum and Base Sepolia. |
 
 ## See it in one command
@@ -134,7 +134,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 | Bills: pay, defer, check, Claude review, propose, Telegram alerts | **The live system.** The scheduled agent, every 15 minutes, on every registered vault. |
 | Savings: record prices, prove, propose; then the owner approves | **The live system.** Same agent, same run: proving is a step of the normal round ([`round.ts`](agent/src/round.ts)), not a separate tool. On GitHub the round builds the RISC Zero prover once (cached) and runs the final Groth16 step in Docker. The owner approves from the dashboard's Approvals page or with the council; the guardian can reject from Telegram. `demo-proof-invest` and its proving workflow exist only to show the attacks being refused. The guest program is built reproducibly in RISC Zero's Docker builder ([`build-guest.yml`](.github/workflows/build-guest.yml)), so anyone can rebuild it and get the image ID the vault trusts. |
 | Storage renewal (keeps every vault's data from expiring) | **The live system**, once a day in the same run. |
-| Telegram guardian | **Live.** A Cloudflare Worker answers commands at once. Only the person who linked a chat can command it; its webhook, alert and setup routes each need a secret derived from the bot token. |
+| Telegram guardian | **Live.** A Cloudflare Worker answers commands at once, for up to ten companies per chat. Only the person who linked a chat can command it; its webhook, alert and setup routes each need a secret derived from the bot token. |
 | Cross-chain USDC (Circle CCTP) with Ethereum, Arbitrum and Base Sepolia | **Run on its own**, both directions, with `npm run cctp`. The agent does not start transfers. |
 | Council handover, multisig to council, invoice reader, CSV import, stolen-key attack suite | **Run on their own** on testnet ([details](docs/DETAILS.md)). |
 
@@ -142,7 +142,7 @@ Before paying alone, the agent also runs off-chain checks: lookalike names, addr
 
 Fisc has **not had a security audit**. What exists:
 
-- **Tests (220):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 94 agent (including the CCTP evidence decoders, on the real receipts), 35 dashboard, 7 Worker, and 12 for the proof's maths.
+- **Tests (224):** 72 contract tests (vault 42, council 8, risk gate 12, Blend adapter 4, alert link 2, profile 4), 94 agent (including the CCTP evidence decoders, on the real receipts), 35 dashboard, 11 Worker, and 12 for the proof's maths.
 - **Fuzz and mutation tests** (seeded, so any failure replays):
   - *Vault:* 300 random sequences of bills, payments, time jumps, withdrawals, deposits and pauses. After every step, a payment that went through kept every limit and a refused one moved nothing (353 paid, 3,823 refused).
   - *Agent:* 20,000 generated bills: it pays alone only when the vault says Ok and no warning sign is present, and every disguised payee name, poisoned address and pressure phrase is caught. 20,000 savings states: it never invests cash that bills need, and never recalls more than is needed or held. 5,000 random signing requests: it signs exactly those that are one allowed call to its own vault.

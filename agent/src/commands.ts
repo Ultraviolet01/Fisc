@@ -9,6 +9,7 @@ export type GuardianAction =
   | { kind: "pending" }
   | { kind: "bills" }
   | { kind: "vaults" }
+  | { kind: "unlink" }
   | { kind: "reject"; proposal: number }
   | { kind: "rejectinv"; proposal: number }
   | { kind: "status" }
@@ -45,6 +46,8 @@ export function parseCommand(text: string): GuardianAction | { kind: "error"; me
       return { kind: "bills" };
     case "vaults":
       return { kind: "vaults" };
+    case "unlink":
+      return { kind: "unlink" };
     case "start":
     case "help":
       return { kind: "help" };
@@ -74,6 +77,7 @@ export const COMMANDS = [
   ["rejectinv", "<n>: reject a proposed investment"],
   ["vaults", "the companies linked to this chat"],
   ["status", "balance, today's spending, open proposals"],
+  ["unlink", "stop following a company here"],
 ] as const;
 
 /** One help line: "/reject <n>: …" for commands that take arguments, "/pause: …" otherwise. */

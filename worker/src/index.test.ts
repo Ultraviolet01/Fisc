@@ -22,22 +22,65 @@ test("cron starts agent.yml on GitHub, and skips without a token", async () => {
   assert.equal(await dispatchRound({} as any, f), "skipped: no GH_DISPATCH_TOKEN");
 });
 
-import { chatVault, vaultChat, forVault } from "./index.ts";
+import { aim, chatVaults, MAX_COMPANIES, parts, tag, tagged, unlink, vaultChat } from "./index.ts";
 const kv = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
-  return { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => void m.set(k, v), delete: async (k: string) => void m.delete(k) } as any;
+  return {
+    get: async (k: string) => m.get(k) ?? null,
+    put: async (k: string, v: string) => void m.set(k, v),
+    delete: async (k: string) => void m.delete(k),
+    list: async ({ prefix }: { prefix: string }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }),
+  } as any;
 };
-test("each chat follows its own vault; the main vault keeps its old link", async () => {
-  const env = { FISC_VAULT: "MAIN", LENDING_VAULT: "LEND", FISC: kv({ chat: "100", "chat:200": "FOUNDER", "vault:FOUNDER": "200" }) } as any;
-  assert.equal(await chatVault(env, "100"), "MAIN");
-  assert.equal(await chatVault(env, "200"), "FOUNDER");
-  assert.equal(await chatVault(env, "300"), null);
+test("a chat follows several companies, and keeps the one linked the old way", async () => {
+  const env = { FISC_VAULT: "MAIN", FISC: kv({ chat: "100", "chat:200": "OLD", "vault:OLD": "200", "in:200:NEW": "1", "vault:NEW": "200", "in:200:MOVED": "1", "vault:MOVED": "300", "in:2001:OTHER": "1" }) } as any;
+  assert.deepEqual(await chatVaults(env, "100"), ["MAIN"]);
+  assert.deepEqual(await chatVaults(env, "200"), ["OLD", "NEW"]); // MOVED belongs to chat 300 now
+  assert.deepEqual(await chatVaults(env, "400"), []);
   assert.equal(await vaultChat(env, undefined), "100");
-  assert.equal(await vaultChat(env, "MAIN"), "100");
-  assert.equal(await vaultChat(env, "FOUNDER"), "200");
   assert.equal(await vaultChat(env, "STRANGER"), null);
-  assert.equal(forVault(env, "FOUNDER").LENDING_VAULT, undefined);
-  assert.equal(forVault(env, "MAIN").LENDING_VAULT, "LEND");
+  await unlink(env, "200", "OLD");
+  assert.deepEqual(await chatVaults(env, "200"), ["NEW"]);
+  await unlink(env, "100", "MAIN");
+  assert.deepEqual(await chatVaults(env, "100"), []);
+  assert.equal(await vaultChat(env, undefined), null); // and its alerts stop
+  assert.equal(MAX_COMPANIES, 10);
+});
+
+const A = "C" + "A".repeat(50) + "FELIX", B = "C" + "A".repeat(50) + "ORBIT", G = "G" + "A".repeat(55);
+test("a button acts on its own company, and is never guessed", () => {
+  assert.deepEqual(aim(`reject:3@${tag(B)}`, true, [A, B]), { text: "reject:3", vault: B });
+  assert.deepEqual(aim(`b:${G}@${tag(A)}`, true, [A, B]), { text: `block:${G}`, vault: A });
+  assert.match(aim("reject:3", true, [A, B]).error!, /before this chat followed several/);
+  assert.equal(aim("reject:3", true, [A]).vault, A); // one company: an old button still works
+  assert.match(aim(`pause@${tag(B)}`, true, [A]).error!, /no longer linked/);
+  assert.equal(aim("/pause", false, [A, B]).vault, null); // typed with several: must be asked
+  assert.equal(aim("/pause@Fiscx_bot", false, [A]).vault, A);
+});
+test("alert buttons carry the company and fit Telegram's 64 bytes", () => {
+  const out = tagged([{ text: "Reject", data: "reject:12" }, { text: "Block", data: `block:${G}` }, { text: "Inv", data: "rejectinv:2" }], A);
+  assert.deepEqual(out.map((b) => b.data), ["reject:12@FELIX", `b:${G}@FELIX`, "rejectinv:2@FELIX"]);
+  assert.ok(out.every((b) => b.data.length <= 64));
+});
+test("with several companies, stopping something asks which one first", async () => {
+  const env = {} as any;
+  for (const [c, d] of [["/pause", "pause"], ["/reject 3", "reject:3"], ["/rejectinv 2", "rejectinv:2"], [`/block ${G}`, `b:${G}`], ["/unlink", "unlink"]]) {
+    const r = await handle(env, c, [A, B]);
+    assert.deepEqual(r.buttons!.map((b) => b.data), [`${d}@FELIX`, `${d}@ORBIT`], c);
+    assert.ok(r.buttons!.every((b) => b.data.length <= 64));
+  }
+  const gone: string[] = [];
+  await handle(env, "/unlink", [A, B], { unlink: async (v) => void gone.push(v) });
+  assert.deepEqual(gone, []);
+  await handle(env, `unlink@${tag(B)}`, [A, B], { button: true, unlink: async (v) => void gone.push(v) });
+  assert.deepEqual(gone, [B]);
+});
+test("long answers are cut between lines", () => {
+  const text = Array.from({ length: 300 }, (_, i) => `line ${i} ${"x".repeat(20)}`).join("\n");
+  const p = parts(text);
+  assert.ok(p.length > 1 && p.every((x) => x.length <= 4000));
+  assert.equal(p.join("\n"), text);
+  assert.deepEqual(parts("a\n\nb"), ["a\n\nb"]);
 });
 
 import { handle, mayCommand } from "./index.ts";
@@ -54,13 +97,13 @@ test("only the person who linked the chat may command it, even in a group", asyn
 
 test("commands that need no chain: help, unknown commands and bad arguments", async () => {
   const env = {} as any;
-  const help = await handle(env, "/help");
+  const help = await handle(env, "/help", ["V"]);
   assert.match(help.text, /\/reject <n>: reject a waiting payment/);
   assert.match(help.text, /\/rejectinv <n>: reject a proposed investment/);
   assert.match(help.text, /\/block G… reason: block a payee for good/);
-  assert.match((await handle(env, "/reject x")).text, /usage: \/reject <proposal number>/);
-  assert.match((await handle(env, "/rejectinv 0")).text, /usage: \/rejectinv <investment number>/);
-  assert.match((await handle(env, "/block nobody")).text, /usage: \/block G/);
+  assert.match((await handle(env, "/reject x", ["V"])).text, /usage: \/reject <proposal number>/);
+  assert.match((await handle(env, "/rejectinv 0", ["V"])).text, /usage: \/rejectinv <investment number>/);
+  assert.match((await handle(env, "/block nobody", ["V"])).text, /usage: \/block G/);
 });
 
 import { linkRefusal } from "./index.ts";

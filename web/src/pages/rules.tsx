@@ -259,8 +259,8 @@ function TelegramCard({ p }: { p: PageProps }) {
         <div>
           <h2>Telegram alerts</h2>
           <p className="sub">
-            Held payments reach your chat, and the guardian answers /balance, /pending, /bills, /pause, /block. Linking is signed on chain, so only a chat you
-            open from here is accepted.
+            Held payments reach your chat, and the guardian answers /balance, /pending, /bills, /pause, /block. One chat can follow up to 10
+            companies: link each from its own Rules. Linking is signed on chain, so only a chat you open from here is accepted.
           </p>
         </div>
         <span className={`pill ${linked ? "ok" : "muted"}`}>{linked === undefined ? "…" : linked ? "Linked" : "Not linked"}</span>

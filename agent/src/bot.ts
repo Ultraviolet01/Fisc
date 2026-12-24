@@ -144,6 +144,8 @@ export async function handle(vault: Vault, text: string): Promise<Reply> {
         return HELP;
       case "status":
         return await status(vault);
+      case "unlink":
+        return "Unlinking is for the hosted bot; this one follows one vault.";
       case "vaults":
         return ["Companies linked to this chat:", ...linkedVaults(vault.id).map((v) => `${v.name}: ${v.id}`), `The guardian acts on ${short(vault.id)}.`].join("\n");
       case "balance": {
