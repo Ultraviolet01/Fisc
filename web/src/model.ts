@@ -21,6 +21,9 @@ export function toUnits(text: string, decimals = DECIMALS): bigint {
   return v;
 }
 
+/** The ledger an event cursor points at ("<ledger << 32 | position>-<index>"). */
+export const cursorLedger = (cursor: string) => Number(BigInt(cursor.split("-")[0]) >> 32n);
+
 /** A cash buffer may be zero; any other amount may not. */
 export const bufferUnits = (text: string) => (/^0+(\.0*)?$/.test(text.trim()) ? 0n : toUnits(text));
 

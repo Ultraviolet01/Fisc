@@ -316,21 +316,27 @@ function Forecast({ p }: { p: PageProps }) {
   const s = p.snap;
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("7D");
   const [hover, setHover] = useState<number | null>(null);
-  const [flows, setFlows] = useState<{ at: number; delta: bigint }[] | null>(null);
+  const [moves, setMoves] = useState<Awaited<ReturnType<typeof cashFlows>> | null>(null);
+  const [failed, setFailed] = useState(false);
   const [tabsRef, tabsInd] = useSlider<HTMLDivElement>(range);
   const ms = RANGES.find((r) => r.key === range)!.ms;
+  // Money lent and brought back is still the company's: leave it out, once the vault's own events say which moves those are.
+  const savingsTx = useMemo(() => p.events && new Set(p.events.filter((e) => e.kind === "invest" || e.kind === "recall").map((e) => e.tx)), [p.events]);
+  const flows = useMemo(() => (moves && savingsTx ? moves.filter((x) => !savingsTx.has(x.tx)) : null), [moves, savingsTx]);
   const now = useMemo(() => Date.now(), [s, flows]);
-  const savingsTx = useMemo(() => new Set((p.events ?? []).filter((e) => e.kind === "invest" || e.kind === "recall").map((e) => e.tx)), [p.events]);
-  const lastTx = (p.events ?? []).at(-1)?.tx;
   useEffect(() => {
     let live = true;
     cashFlows(s.token, p.vaultId)
-      .then((f) => live && setFlows(f.filter((x) => !savingsTx.has(x.tx))))
-      .catch(() => live && setFlows([]));
+      .then((f) => {
+        if (!live) return;
+        setMoves(f);
+        setFailed(false);
+      })
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [p.vaultId, s.token, savingsTx, lastTx, s.balance]);
+  }, [p.vaultId, s.token, s.balance]);
   const total = s.balance + invested(s);
   const pts = useMemo(() => balanceSamples(total, flows ?? [], ms, now, 60), [total, flows, ms, now]);
   const first = pts[0].v;
@@ -377,7 +383,7 @@ function Forecast({ p }: { p: PageProps }) {
     <div className="pchart">
       <div className="pchart-head">
         <span className={`pchart-change ${change === 0n ? "flat" : change > 0n ? "up" : "down"}`}>
-          {flows === null ? "Reading transfers…" : change === 0n ? "No change" : `${change > 0n ? "+" : "−"}${usd(change > 0n ? change : -change)} USDC`}
+          {flows === null ? (failed ? "Could not read the transfers; today's balance only" : "Reading transfers…") : change === 0n ? "No change" : `${change > 0n ? "+" : "−"}${usd(change > 0n ? change : -change)} USDC`}
           <span className="muted"> · past {range}</span>
         </span>
         <div className="pchart-tabs" role="tablist" aria-label="Range" ref={tabsRef}>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits, paidByAgent, balanceSamples } from "./model.ts";
+import { checkLabel, dueText, enumIndex, fmt, isFraudSignal, refusal, roleOf, toUnits, paidByAgent, balanceSamples, cursorLedger } from "./model.ts";
 
 test("amounts round-trip and format", () => {
   assert.equal(toUnits("1,240.5"), 12_405_000_000n);
@@ -62,4 +62,10 @@ test("errors thrown as plain objects read as text", () => {
   assert.equal(refusal({ message: "Request failed with status code 429" }), "Request failed with status code 429");
   assert.equal(refusal({ code: 500, error: { message: "rpc down" } }), "rpc down");
   assert.equal(refusal({ code: -32600 }), '{"code":-32600}');
+});
+
+test("an event cursor names its ledger, so reading can stop at the present", () => {
+  const at = (ledger: number, pos: number) => `${(BigInt(ledger) << 32n) | BigInt(pos)}-0000000001`;
+  assert.equal(cursorLedger(at(1_234_567, 0)), 1_234_567);
+  assert.equal(cursorLedger(at(1_234_567, 4_294_967_295)), 1_234_567);
 });

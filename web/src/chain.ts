@@ -6,6 +6,7 @@ import * as freighter from "@stellar/freighter-api";
 import { Buffer } from "buffer";
 import { payeesIn, type HorizonOp } from "./payees";
 import { BLEND_USDC, LEND_TARGET, type LendingSetup } from "./savings";
+import { cursorLedger } from "./model";
 import { connectWallet } from "./wallet";
 
 export const NETWORK = {
@@ -253,20 +254,26 @@ export interface VaultEvent {
   value: unknown;
 }
 
+/**
+ * Every matching event from `start` to `latest`. Each call scans a few thousand ledgers and always
+ * returns a cursor, even at the end, so stop once the cursor has reached `latest`.
+ */
+async function eventsUpTo(filters: rpc.Api.EventFilter[], start: number, latest: number): Promise<rpc.Api.EventResponse[]> {
+  let r = await server.getEvents({ startLedger: start, filters, limit: 200 });
+  const out = [...r.events];
+  for (let i = 0; i < 100 && r.cursor && cursorLedger(r.cursor) < latest; i++) {
+    r = await server.getEvents({ cursor: r.cursor, filters, limit: 200 });
+    out.push(...r.events);
+  }
+  return out;
+}
+
 /** Everything the vault announced on chain since `startLedger`, oldest first. The network keeps about 7 days. */
 export async function history(vault: string, startLedger?: number): Promise<VaultEvent[]> {
   const latest = (await server.getLatestLedger()).sequence;
   const floor = latest - 120_000;
   const filters = [{ type: "contract" as const, contractIds: [vault] }];
-  let r = await server.getEvents({ startLedger: Math.max(floor, startLedger ?? floor), filters, limit: 200 });
-  const out = [...r.events];
-  // Each call scans a window of a few thousand ledgers: follow the cursor up to now.
-  const from = Math.max(floor, startLedger ?? floor);
-  const pages = Math.min(60, Math.ceil((latest - from) / 2500) + 2);
-  for (let i = 0; i < pages && r.cursor; i++) {
-    r = await server.getEvents({ cursor: r.cursor, filters, limit: 200 });
-    out.push(...r.events);
-  }
+  const out = await eventsUpTo(filters, Math.max(floor, startLedger ?? floor), latest);
   return out.map((e) => {
     const topic = e.topic.map((t) => scValToNative(t));
     return { kind: String(topic[0]), at: Date.parse(e.ledgerClosedAt), tx: e.txHash, topic, value: scValToNative(e.value) };
@@ -298,13 +305,7 @@ export async function cashFlows(token: string, vault: string): Promise<{ at: num
   const filters = [
     { type: "contract" as const, contractIds: [token], topics: [[sym("transfer"), v, "*", "**"], [sym("transfer"), "*", v, "**"], [sym("mint"), v, "**"], [sym("burn"), v, "**"], [sym("clawback"), v, "**"]] },
   ];
-  let r = await server.getEvents({ startLedger: start, filters, limit: 200 });
-  const all = [...r.events];
-  const pages = Math.ceil((latest - start) / 2500) + 2;
-  for (let i = 0; i < pages && r.cursor; i++) {
-    r = await server.getEvents({ cursor: r.cursor, filters, limit: 200 });
-    all.push(...r.events);
-  }
+  const all = await eventsUpTo(filters, start, latest);
   const out: { at: number; delta: bigint; peer: string; tx: string }[] = [];
   for (const e of all) {
     const t = e.topic.map((x) => scValToNative(x));
