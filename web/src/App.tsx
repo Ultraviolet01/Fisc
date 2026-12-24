@@ -247,7 +247,12 @@ export function App() {
           onDeposit: () => setPanel("deposit"),
           onWithdraw: role === "owner" ? () => setPanel("withdraw") : undefined,
           partner,
-          onOpenPartner: partnerId ? () => setSelected(partnerId) : undefined,
+          onOpenPartner: partnerId
+            ? () => {
+                setSelected(partnerId);
+                window.scrollTo({ top: 0 });
+              }
+            : undefined,
           onAddSavings: signer && !group?.savings ? () => setPanel("savings") : undefined,
           onPauseToggle: togglePause,
           onSignOut: signOut,
