@@ -180,7 +180,8 @@ export function App() {
     <>
       <div className={`app ${gate ? "behind gated" : panel ? "behind" : ""}`} inert={!!gate}>
         <Sidebar
-          companies={companies}
+          companies={own.length && !demoMember && selected !== DEMO.vault ? own : companies}
+          demo={demoMember ? undefined : DEMO.vault}
           selected={selected}
           page={page}
           pendingCount={pending}

@@ -24,6 +24,8 @@ const STATUS: Record<FiscState, { title: string; note: string; dot: string }> = 
 
 export function Sidebar(props: {
   companies: Company[];
+  /** The demo company's vault, listed apart; unset for someone on its council. */
+  demo?: string;
   selected: string | null;
   page: Page;
   pendingCount: number;
@@ -72,6 +74,27 @@ export function Sidebar(props: {
   }, [open]);
 
   const current = props.companies.find((c) => c.vault === props.selected) ?? null;
+  const mine = props.companies.filter((c) => c.vault !== props.demo);
+  const demo = props.companies.filter((c) => c.vault === props.demo);
+  const option = (c: Company) => (
+    <button
+      key={c.vault}
+      role="option"
+      aria-selected={c.vault === props.selected}
+      className={`opt ${c.vault === props.selected ? "on" : ""}`}
+      onClick={() => {
+        props.onSelect(c.vault);
+        setOpen(false);
+      }}
+    >
+      <span className="mark">{c.name.charAt(0).toUpperCase()}</span>
+      <span className="txt">
+        <b>{c.name}</b>
+        <span className="mono">{short(c.vault)}</span>
+      </span>
+      {c.vault === props.selected && <Check className="teal" />}
+    </button>
+  );
   const status = props.status ? STATUS[props.status] : null;
 
   return (
@@ -99,26 +122,10 @@ export function Sidebar(props: {
 
         {open && (
           <div className="switcher" role="listbox">
-            <div className="switcher-label">Your companies</div>
-            {props.companies.map((c) => (
-              <button
-                key={c.vault}
-                role="option"
-                aria-selected={c.vault === props.selected}
-                className={`opt ${c.vault === props.selected ? "on" : ""}`}
-                onClick={() => {
-                  props.onSelect(c.vault);
-                  setOpen(false);
-                }}
-              >
-                <span className="mark">{c.name.charAt(0).toUpperCase()}</span>
-                <span className="txt">
-                  <b>{c.name}</b>
-                  <span className="mono">{short(c.vault)}</span>
-                </span>
-                {c.vault === props.selected && <Check className="teal" />}
-              </button>
-            ))}
+            {mine.length > 0 && <div className="switcher-label">Your companies</div>}
+            {mine.map(option)}
+            {demo.length > 0 && <div className="switcher-label">Demo company, view only</div>}
+            {demo.map(option)}
             {props.onAdd && (
               <>
                 <div className="divider" />
