@@ -542,11 +542,8 @@ export function InvoiceReader({ snap, send, council, onDraft, onBatch, onDone }:
         accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt"
         disabled={locked}
         aria-label="Invoice files"
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])];
-          e.target.value = ""; // so the same file can be chosen again
-          void choose(files);
-        }}
+        onClick={(e) => (e.currentTarget.value = "")} // so the same file can be chosen again
+        onChange={(e) => void choose([...(e.target.files ?? [])])}
       />
       <span className="hint" role="status">
         {busy
