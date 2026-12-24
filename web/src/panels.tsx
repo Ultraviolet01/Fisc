@@ -846,7 +846,7 @@ export function DepositPanel(props: { name: string; vaults: { bills?: string; sa
                   {TOKENS[k].label} <span className="muted">{TOKENS[k].use}{kinds.length > 1 ? " (optional)" : ""}</span>
                 </span>
                 <span className="input-group">
-                  <input className="num" inputMode="decimal" aria-label={`${TOKENS[k].label} amount`} placeholder="0.00" disabled={!!step} value={amounts[k]} onChange={(e) => setAmounts({ ...amounts, [k]: e.target.value })} />
+                  <input className="num" inputMode="decimal" aria-label={`${TOKENS[k].label} amount`} placeholder="0.00" disabled={!!step} value={amounts[k]} onChange={(e) => { setAmounts({ ...amounts, [k]: e.target.value }); setError(null); }} />
                   <span className="suffix">USDC</span>
                 </span>
                 <span className="hint">
@@ -872,7 +872,7 @@ export function DepositPanel(props: { name: string; vaults: { bills?: string; sa
         ) : (
           <p className="muted small">Connect a wallet to deposit from it.</p>
         )}
-        <details className="small">
+        <details className="small" style={{ marginTop: 12 }}>
           <summary className="muted">Send from another wallet instead</summary>
           {(["bills", "savings"] as const).filter((k) => vaults[k]).map((k) => (
             <label className="field" key={k} style={{ marginTop: 12 }}>
