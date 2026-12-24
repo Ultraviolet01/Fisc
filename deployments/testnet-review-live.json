@@ -1,0 +1,33 @@
+{
+  "network": "testnet",
+  "vault": "CAFGKB3TQZDBS36V27JCBK6CPZDUXGW32IL3VQWQWA6KHQMPC6OPW3RZ",
+  "council": "CAWJWZJIHMELTVR2S4KULF43L3KPG7SZ2UKDWHYZODXILAMLNCRQNHXU",
+  "fund": "5921f4cd134d3167db62c507ed75aca13df35b14e072953b25efcb03113bc239",
+  "northwind": {
+    "propose": "6410ee014091749622071f14433dc4ce7734a6eb4944bcbc2abdfba4e6db0470",
+    "id": 24,
+    "approve": "e6c17c390af72d709300ad5be759107f232985e30eddd43b92415bae95c29874",
+    "execute": "0bcc83f7276e95f4c332b398a1c06082dd1affc449f70509b7440cb17d74204d"
+  },
+  "test_bill": {
+    "propose": "f3e0f0d4b3ff49c09507332acfccf407f2691e069ea4f306543587df7eeed5ab",
+    "id": 25,
+    "approve": "4671d1dfd47d3d375b7d9e0ca5cd4e4ff43b18cea2b0c0c6375689be67affafa",
+    "execute": "ecee5d38a72b7a085dedeffcbd095b961e840dbcb3712e1fdf88f403e33dd3a9"
+  },
+  "atlas": {
+    "propose": "0e6458a889827a6bc9c7a897fb2e3347598041253436f88f18e9ff184419a8be",
+    "id": 26,
+    "approve": "01817563ebfdc03b1dc1fb277cfc11fd1d05bea8b0c3fb1d3c26d941b87caf09",
+    "execute": "ff93e9d9154b3f93804daa65679c625b7f3f859984945c97292d6f7263339ce3"
+  },
+  "agent_round": {
+    "run": "https://github.com/Ultraviolet01/Fisc/actions/runs/51657581133",
+    "commit": "f1153d32ca1c20c133a4ccaeed5d0ab0aacb1d53",
+    "bill": 5,
+    "amount": "0.50",
+    "claude": "The bill goes to the known Northwind Hosting address with a routine 0.5 USDC storage charge, close to the 2.4 USDC past payment, so it looks ordinary.",
+    "paid": "d44b858c1dc526092383c19b19e94ba4508c0671f11f4b2844f2045ee4dbcff4"
+  },
+  "balance_after": "2.999801"
+}

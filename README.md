@@ -27,7 +27,7 @@ git clone https://github.com/Ultraviolet01/Fisc && cd Fisc && npm run tour
 
 Node.js 22, no keys, no wallet, signs nothing; about a minute. It reads the demo company's two live vaults, confirms both are served by the same scheduled agent key and listed in the on-chain register, checks that the savings vault trusts exactly the recorded proof program (guest image) and price recorder, and that the recorder's price window is evenly spaced right now, and shows the savings vault's latest proof-backed investment. It then checks every transaction behind each capability in the table below on Horizon. For the cross-chain round trip it goes further: Circle's attestation service decodes each burn, the Sepolia receipts' CCTP V2 events must match it (amount, recipient, message nonce, and a message sent by Circle's Stellar contract), and the bills vault must be credited exactly the amount less Circle's fee. It ends `TOUR PASSED`. (The Arbitrum and Base CCTP runs are in [docs/DETAILS.md](docs/DETAILS.md); `npm run verify` checks those links too.)
 
-`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 201 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
+`npm run verify` goes further: every test, the dashboard build, and every transaction linked from this README and [`docs/`](docs), 206 in all. It ends `VERIFY PASSED` with 0 failed and 0 skipped (11 steps on a fresh clone, counting the two installs). GitHub runs it on every push.
 
 ## The demo company, in one picture
 
@@ -109,6 +109,7 @@ The same list, with every transaction, is [`deployments/showcase.json`](deployme
 | Agent proves value at risk, proposes an investment; owner approves; cash goes to Blend | **Savings** `CBFK7Q…5BQN` | By the scheduled agent |
 | Forged, reused, mismatched and over-limit proofs refused, each with one exact error | **Savings** `CBFK7Q…5BQN` | `npm run demo-proof-invest` |
 | Pay listed bills alone, inside the limits | First bills vault `CCCOVM…4LCJ` | By the scheduled agent |
+| First payment approved by the council; then Claude reviews the payee's next bill and the agent pays it alone ([`d44b858c…`](https://stellar.expert/explorer/testnet/tx/d44b858c1dc526092383c19b19e94ba4508c0671f11f4b2844f2045ee4dbcff4)) | **Bills** `CAFGKB…W3RZ` | By the scheduled agent |
 | Hold doubtful bills for the owners | **Bills** `CAFGKB…W3RZ` | By the scheduled agent |
 | Telegram guardian rejects a lookalike payment, blocks the payee | First bills vault `CCCOVM…4LCJ` | The owners, from Telegram |
 | Owners' council (2 of 3) replaces the agent key by vote | First bills vault `CCCOVM…4LCJ` | The council |
