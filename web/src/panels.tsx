@@ -5,6 +5,7 @@ import deployment from "../../deployments/testnet.json";
 import { act, connectFreighter, createVault, demoSigner, deposit, tokenBalance, txUrl, type Policy, type Signer, type Snapshot } from "./chain";
 import { Ledger, Shield, Wallet, X } from "./icons";
 import { fmt, refusal, short, toUnits } from "./model";
+import { duplicate, eachOf, INVOICE_BYTES, INVOICE_MAX, newRow, toBill, type InvoiceDraft, type InvoiceReview, type Row } from "./invoices";
 import { CSV_MAX, CSV_TEMPLATE, parseBillsCsv, type CsvBill } from "./billsCsv";
 import { who } from "./pages/shared";
 
@@ -278,6 +279,7 @@ export function LimitsPanel({ snap, send, onClose, council }: { snap: Snapshot; 
 export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; send: Send; onClose: () => void; council: boolean }) {
   const known = Object.keys(snap.payees);
   const [f, setF] = useState({ memo: "", payee: "", amount: "", due: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), every: "0" });
+  const [batch, setBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setError(null);
@@ -305,50 +307,58 @@ export function BillPanel({ snap, send, onClose, council }: { snap: Snapshot; se
           Add a bill
         </h1>
         <p className="lead">What to pay, to whom, how much and when. The agent can pay only bills listed here, and can never change one.</p>
-        <CsvImport send={send} payees={snap.payees} council={council} onDone={onClose} />
+        {!batch && <CsvImport send={send} payees={snap.payees} council={council} onDone={onClose} />}
         <InvoiceReader
-          approved={known.filter((a) => snap.payees[a] === 1)}
+          snap={snap}
+          send={send}
+          council={council}
+          onBatch={setBatch}
+          onDone={onClose}
           onDraft={(d) => setF({ ...f, memo: d.memo || f.memo, payee: d.payee, amount: d.amount, due: /^\d{4}-\d{2}-\d{2}$/.test(d.due) ? d.due : f.due })}
         />
-        <label className="field">
-          <span className="label">Bill</span>
-          <input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} placeholder="Northwind Hosting, January" />
-        </label>
-        <label className="field">
-          <span className="label">Payee account</span>
-          <input className="mono-input" list="known-payees" value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} placeholder="G…" spellCheck={false} />
-          <datalist id="known-payees">
-            {known.map((a) => (
-              <option key={a} value={a}>
-                {who(a)}
-              </option>
-            ))}
-          </datalist>
-          <span className="hint">
-            {status === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : status === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: Fisc will bring this bill to you."}
-          </span>
-        </label>
-        <div className="two">
-          <Money label="Amount" value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
-          <label className="field">
-            <span className="label">First due</span>
-            <input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
-          </label>
-        </div>
-        <label className="field">
-          <span className="label">Repeats</span>
-          <select value={f.every} onChange={(e) => setF({ ...f, every: e.target.value })}>
-            <option value="0">Once</option>
-            <option value="7">Every week</option>
-            <option value="30">Every 30 days</option>
-            <option value="365">Every year</option>
-          </select>
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button className="btn primary lg block" onClick={save}>
-          {council ? "Propose to the council" : "Add bill"}
-        </button>
-        <p className="muted tiny centered">Fisc pays it up to 3 days before it is due</p>
+        {!batch && (
+          <>
+            <label className="field">
+              <span className="label">Bill</span>
+              <input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} placeholder="Northwind Hosting, January" />
+            </label>
+            <label className="field">
+              <span className="label">Payee account</span>
+              <input className="mono-input" list="known-payees" value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} placeholder="G…" spellCheck={false} />
+              <datalist id="known-payees">
+                {known.map((a) => (
+                  <option key={a} value={a}>
+                    {who(a)}
+                  </option>
+                ))}
+              </datalist>
+              <span className="hint">
+                {status === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : status === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: Fisc will bring this bill to you."}
+              </span>
+            </label>
+            <div className="two">
+              <Money label="Amount" value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
+              <label className="field">
+                <span className="label">First due</span>
+                <input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
+              </label>
+            </div>
+            <label className="field">
+              <span className="label">Repeats</span>
+              <select value={f.every} onChange={(e) => setF({ ...f, every: e.target.value })}>
+                <option value="0">Once</option>
+                <option value="7">Every week</option>
+                <option value="30">Every 30 days</option>
+                <option value="365">Every year</option>
+              </select>
+            </label>
+            {error && <p className="error">{error}</p>}
+            <button className="btn primary lg block" onClick={save}>
+              {council ? "Propose to the council" : "Add bill"}
+            </button>
+            <p className="muted tiny centered">Fisc pays it up to 3 days before it is due</p>
+          </>
+        )}
       </section>
     </Overlay>
   );
@@ -435,39 +445,116 @@ export function CsvImport({ send, payees, council, onDone }: { send: Send; payee
 
 // ------------------------------------------------------------ invoice reader
 
-type InvoiceDraft = { payee: string; amount: string; memo: string; due: string };
-type InvoiceReview = { verdict: "draft" | "hold"; flags: string[]; draft?: InvoiceDraft; invoice: { payee_name: string; amount: string; stellar_address: string } };
+/** One file to the reader and back. The Claude key stays on the server. */
+async function readInvoice(file: File, approved: string[]): Promise<InvoiceReview> {
+  if (file.size > INVOICE_BYTES) throw new Error("The file is too large (3 MB at most)");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const r = await fetch("/api/read-invoice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: file.name, data: btoa(bin), approved }) });
+  const j = await r.json().catch(() => null);
+  if (!j) throw new Error("The invoice reader is not available here. Type the bill in instead");
+  if (!r.ok) throw new Error(j.error ?? `the reader answered ${r.status}`);
+  return j;
+}
 
-/** Claude (Haiku) reads an invoice into a draft bill; Fisc's own checks can hold it. The key stays on the server. */
-export function InvoiceReader({ approved, onDraft }: { approved: string[]; onDraft: (d: InvoiceDraft) => void }) {
+/** Claude (Haiku) reads up to ten invoices into draft bills; Fisc's own checks can hold any of them. One fills the form; more become a list. */
+export function InvoiceReader({ snap, send, council, onDraft, onBatch, onDone }: { snap: Snapshot; send: Send; council: boolean; onDraft: (d: InvoiceDraft) => void; onBatch: (on: boolean) => void; onDone: () => void }) {
+  const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<InvoiceReview | null>(null);
+  const [signing, setSigning] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = async (file: File) => {
-    setBusy(true); setError(null); setResult(null);
+  const [result, setResult] = useState<InvoiceReview | null>(null);
+  const approved = Object.keys(snap.payees).filter((a) => snap.payees[a] === 1);
+  const patch = (i: number, p: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
+
+  const readOne = async (file: File) => {
     try {
-      if (file.size > 3 * 1024 * 1024) throw new Error("The file is too large (3 MB at most)");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      const r = await fetch("/api/read-invoice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: file.name, data: btoa(bin), approved }) });
-      const j = await r.json().catch(() => null);
-      if (!j) throw new Error("The invoice reader is not available here. Type the bill in instead");
-      if (!r.ok) throw new Error(j.error ?? `the reader answered ${r.status}`);
+      const j = await readInvoice(file, approved);
       setResult(j);
       if (j.verdict === "draft" && j.draft) onDraft(j.draft);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+      setError(refusal(e));
     }
   };
+  const readInto = async (file: File, i: number) => {
+    patch(i, { state: "reading", error: undefined });
+    try {
+      const j = await readInvoice(file, approved);
+      if (j.verdict === "draft" && j.draft) patch(i, { state: "ready", flags: j.flags, draft: j.draft });
+      else patch(i, { state: "held", flags: j.flags });
+    } catch (e) {
+      patch(i, { state: "failed", error: refusal(e) });
+    }
+  };
+  const choose = async (files: File[]) => {
+    if (!files.length) return;
+    setError(null); setResult(null);
+    if (files.length > INVOICE_MAX) return setError(`That is ${files.length} files. Choose up to ${INVOICE_MAX} at a time`);
+    const many = files.length > 1;
+    setRows(many ? files.map(newRow) : []);
+    onBatch(many);
+    setBusy(true);
+    if (many) await eachOf(files, 3, readInto);
+    else await readOne(files[0]);
+    setBusy(false);
+  };
+  const retry = async () => {
+    setBusy(true);
+    await eachOf(rows.flatMap((r, i) => (r.state === "failed" ? [i] : [])), 3, (i) => readInto(rows[i].file, i));
+    setBusy(false);
+  };
+
+  const twins = rows.map((_, i) => duplicate(rows, i, snap.bills));
+  const chosen = rows.flatMap((r, i) => (r.state === "ready" && (r.include ?? !twins[i]) ? [i] : []));
+  const failed = rows.filter((r) => r.state === "failed").length;
+  const add = async () => {
+    setError(null);
+    // Every chosen bill is checked before the first signature, so a batch never stops half way over a typo.
+    const bills: { i: number; args: ReturnType<typeof toBill> }[] = [];
+    for (const i of chosen)
+      try {
+        bills.push({ i, args: toBill(rows[i].draft) });
+      } catch (e) {
+        return setError(`${rows[i].file.name}: ${refusal(e)}`);
+      }
+    for (const [n, { i, args }] of bills.entries()) {
+      setSigning(n + 1);
+      if (!(await send(`Add bill ${n + 1} of ${bills.length}`, "add_bill", args))) {
+        setSigning(null);
+        return setError(`Stopped at ${rows[i].file.name}. ${n ? `The ${n} before it ${n > 1 ? "were" : "was"} added` : "Nothing was added"}; press the button to go on.`);
+      }
+      patch(i, { state: "added" });
+    }
+    setSigning(null);
+    // Stay open while something still needs the owner's eye.
+    if (rows.every((r, i) => r.state === "added" || chosen.includes(i))) onDone();
+  };
+  const locked = busy || signing !== null;
+  const edit = (i: number, p: Partial<InvoiceDraft>) => patch(i, { draft: { ...rows[i].draft, ...p } });
+
   return (
     <div className="field">
-      <span className="label">Read an invoice (optional)</span>
-      <input type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt" disabled={busy} aria-label="Invoice file" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
-      <span className="hint">{busy ? "Claude is reading the invoice…" : "PDF, Word (.docx), photo or text. Claude reads it into a draft bill; you check every field before you sign."}</span>
-      {error && <p className="error">{error}</p>}
+      <span className="label">Read invoices (optional)</span>
+      <input
+        type="file"
+        multiple
+        accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt"
+        disabled={locked}
+        aria-label="Invoice files"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = ""; // so the same file can be chosen again
+          void choose(files);
+        }}
+      />
+      <span className="hint" role="status">
+        {busy
+          ? rows.length
+            ? `Claude is reading: ${rows.filter((r) => r.state !== "reading").length} of ${rows.length} done…`
+            : "Claude is reading the invoice…"
+          : `Up to ${INVOICE_MAX} at once: PDF, Word (.docx), photo or text. Claude reads each into a draft bill; you check every field before you sign.`}
+      </span>
       {result?.verdict === "draft" && (
         <p className="muted small" role="status">
           Filled in from the invoice: {result.invoice.payee_name}, {result.draft?.amount} USDC.{result.flags.length ? ` Note: ${result.flags.join("; ")}.` : ""} Check the account against one you already trust.
@@ -476,16 +563,92 @@ export function InvoiceReader({ approved, onDraft }: { approved: string[]; onDra
       {result?.verdict === "hold" && (
         <div className="error" role="alert">
           <strong>Held: Fisc will not draft this bill.</strong>
-          <ul>
-            {result.flags.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
+          <Flags of={result.flags} />
         </div>
+      )}
+      {rows.length > 0 && (
+        <ul className="inv-list">
+          {rows.map((r, i) => (
+            <li key={i} className={`inv ${r.state}`}>
+              <div className="inv-top">
+                {r.state === "ready" ? (
+                  <label>
+                    <input type="checkbox" checked={chosen.includes(i)} disabled={locked} onChange={(e) => patch(i, { include: e.target.checked })} />
+                    <span className="inv-name">{r.file.name}</span>
+                  </label>
+                ) : (
+                  <span className="inv-name">{r.file.name}</span>
+                )}
+                <span className={`pill ${r.state === "added" ? "ok" : r.state === "held" || r.state === "failed" ? "warn" : "muted"}`}>
+                  {{ reading: "Reading…", ready: "Check it", held: "Held", failed: "Not read", added: "Added" }[r.state]}
+                </span>
+              </div>
+              {r.state === "failed" && <p className="small">{r.error}</p>}
+              {r.state === "held" && (
+                <div className="small">
+                  Fisc will not draft this bill:
+                  <Flags of={r.flags} />
+                </div>
+              )}
+              {r.state === "added" && <p className="muted small">{r.draft.memo}, {r.draft.amount} USDC</p>}
+              {r.state === "ready" && (
+                <>
+                  {twins[i] && <p className="small warn-text">Possible duplicate: {twins[i]}.</p>}
+                  <div className="inv-grid">
+                    <label>
+                      Bill
+                      <input value={r.draft.memo} disabled={locked} onChange={(e) => edit(i, { memo: e.target.value })} />
+                    </label>
+                    <label>
+                      USDC
+                      <input inputMode="decimal" value={r.draft.amount} disabled={locked} onChange={(e) => edit(i, { amount: e.target.value })} />
+                    </label>
+                    <label>
+                      Due
+                      <input type="date" value={/^\d{4}-\d{2}-\d{2}$/.test(r.draft.due) ? r.draft.due : ""} disabled={locked} onChange={(e) => edit(i, { due: e.target.value })} />
+                    </label>
+                    <label className="wide">
+                      Payee account
+                      <input className="mono-input" spellCheck={false} value={r.draft.payee} disabled={locked} onChange={(e) => edit(i, { payee: e.target.value })} />
+                    </label>
+                  </div>
+                  <span className="hint">
+                    {snap.payees[r.draft.payee.trim()] === 1 ? "Approved payee: Fisc pays this alone when due, inside your caps." : snap.payees[r.draft.payee.trim()] === 2 ? "Blocked payee: this bill will never be paid." : "Not approved yet: check this account. Fisc will bring this bill to you."}
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      {rows.length > 0 && (
+        <>
+          {failed > 0 && !locked && (
+            <button type="button" className="btn block" onClick={retry}>
+              Try the {failed} unread again
+            </button>
+          )}
+          <button type="button" className="btn primary lg block" onClick={add} disabled={locked || !chosen.length}>
+            {signing !== null ? `Approve ${signing} in your wallet…` : chosen.length ? `${council ? "Propose" : "Add"} ${chosen.length} bill${chosen.length > 1 ? "s" : ""}` : "No bill chosen"}
+          </button>
+          <span className="hint">One signature per bill. Each is a one-time bill, paid up to 3 days before it is due.</span>
+          <button type="button" className="link new" disabled={locked} onClick={() => { setRows([]); setError(null); onBatch(false); }}>
+            Clear the list
+          </button>
+        </>
       )}
     </div>
   );
 }
+
+const Flags = ({ of }: { of: string[] }) => (
+  <ul>
+    {of.map((f) => (
+      <li key={f}>{f}</li>
+    ))}
+  </ul>
+);
 
 // -------------------------------------------------------------------- payee
 

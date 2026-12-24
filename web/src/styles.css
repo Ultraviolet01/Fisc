@@ -422,7 +422,8 @@ select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px r
 .pad { margin: 16px 24px 24px; }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .link-btn.lg { font-size: 14px; }
-.btn.dark { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18); color: #fff; }
+/* White text: only for the dark agent card. */
+.agent-card .btn.dark { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18); color: #fff; }
 
 .ov-top { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
 .legend-row { display: flex; justify-content: space-between; align-items: center; }
@@ -974,3 +975,23 @@ input[type="file"] { height: auto; padding: 8px 12px; }
   .wallet-row .add-wallet { grid-column: auto; }
 }
 .ms-prop > .pill { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+
+/* Several invoices at once */
+.inv-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 10px; }
+.inv { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; min-width: 0; }
+.inv p { margin: 0; }
+.inv ul { margin: 4px 0 0; padding-left: 18px; }
+.inv-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.inv-top label { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.inv-top input { width: 16px; height: 16px; min-height: 0; flex: none; }
+.inv-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.inv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 92px 140px; gap: 8px; }
+.inv-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.inv-grid input { height: 38px; padding: 0 10px; font-size: 13px; width: 100%; min-width: 0; }
+.inv-grid .wide { grid-column: 1 / -1; }
+.inv-grid .wide input { font-size: 11.5px; }
+.warn-text { color: var(--brass); }
+@media (max-width: 520px) {
+  .inv-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .inv-grid label:first-child { grid-column: 1 / -1; }
+}

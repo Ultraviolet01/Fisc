@@ -72,7 +72,7 @@ export function Approvals(p: PageProps) {
           </p>
           <div className="row" style={{ gap: 8 }}>
             {p.role !== "guardian" ? (
-              <button className="btn dark" disabled={!!p.busy} onClick={() => p.send(`Approve investment #${inv.id}`, "approve_invest", { id: inv.id })}>
+              <button className="btn primary" disabled={!!p.busy} onClick={() => p.send(`Approve investment #${inv.id}`, "approve_invest", { id: inv.id })}>
                 Approve and lend
               </button>
             ) : null}

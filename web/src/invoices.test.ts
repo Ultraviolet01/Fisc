@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { duplicate, eachOf, newRow, toBill, type Row } from "./invoices";
+
+const G = "G" + "A".repeat(55), H = "G" + "B".repeat(55);
+const row = (name: string, payee: string, memo: string, state: Row["state"] = "ready"): Row => ({ ...newRow({ name } as File), state, draft: { payee, memo, amount: "1", due: "2027-01-05" } });
+
+test("ten files are read a few at a time, each exactly once", async () => {
+  let now = 0, most = 0;
+  const seen: number[] = [];
+  await eachOf([...Array(10).keys()], 3, async (n) => {
+    most = Math.max(most, ++now);
+    await new Promise((r) => setTimeout(r, n % 3));
+    seen.push(n);
+    now--;
+  });
+  assert.equal(most, 3);
+  assert.deepEqual(seen.sort((a, b) => a - b), [...Array(10).keys()]);
+});
+
+test("the same invoice twice is caught within the batch and against the vault", () => {
+  const rows = [row("a.pdf", G, "Northwind NW-1"), row("b.pdf", G, "northwind nw-1 "), row("c.pdf", G, "Northwind NW-2"), row("d.pdf", H, "Northwind NW-1")];
+  assert.equal(duplicate(rows, 0, []), null);
+  assert.match(duplicate(rows, 1, [])!, /same invoice as a\.pdf/);
+  assert.equal(duplicate(rows, 2, []), null);
+  assert.equal(duplicate(rows, 3, []), null);
+  assert.match(duplicate(rows, 2, [{ payee: G, memo: "NORTHWIND NW-2" }])!, /already in your vault/);
+  // A bill just added from this batch is in the vault too: that is not a duplicate of itself.
+  assert.equal(duplicate([row("a.pdf", G, "x", "added")], 0, [{ payee: G, memo: "x" }]), null);
+  // A held copy never becomes a bill, so it does not block the good one.
+  assert.equal(duplicate([row("a.pdf", G, "x", "held"), row("b.pdf", G, "x")], 1, []), null);
+});
+
+test("a draft becomes a one-time bill only when every field is right", () => {
+  const good = { payee: G, amount: "1,240.50", memo: " Northwind NW-1 ", due: "2027-01-05" };
+  const b = toBill(good);
+  assert.deepEqual([b.amount, b.period, b.memo], [12_405_000_000n, 0n, "Northwind NW-1"]);
+  for (const [bad, why] of [[{ memo: "" }, /name/], [{ payee: "GABC" }, /Stellar account/], [{ amount: "0" }, /zero/], [{ amount: "ten" }, /amount/], [{ due: "" }, /due date/], [{ due: "2027-13-40" }, /due date/]] as const)
+    assert.throws(() => toBill({ ...good, ...bad }), why);
+});

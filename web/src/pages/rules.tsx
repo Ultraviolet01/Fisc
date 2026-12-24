@@ -266,13 +266,13 @@ function TelegramCard({ p }: { p: PageProps }) {
             open from here is accepted.
           </p>
         </div>
-        <span className={`pill ${linked ? "ok" : ""}`}>{linked === undefined ? "…" : linked ? "Linked" : "Not linked"}</span>
+        <span className={`pill ${linked ? "ok" : "muted"}`}>{linked === undefined ? "…" : linked ? "Linked" : "Not linked"}</span>
       </div>
       {linked && <p className="muted small">Link signed {new Date(linked.at).toLocaleString("en-GB")}. A new link replaces it and disconnects the old chat.</p>}
       {p.canAct ? (
         <div className="tg-row">
           <input value={bot} onChange={(e) => setBot(e.target.value)} placeholder="@YourFiscBot" aria-label="Bot username" />
-          <button className="btn dark" disabled={!!p.busy} onClick={connect}>
+          <button className="btn primary" disabled={!!p.busy} onClick={connect}>
             {linked ? "Link a new chat" : "Connect Telegram"}
           </button>
           {pending && url && (
@@ -346,7 +346,7 @@ function CouncilCard({ p }: { p: PageProps }) {
                       <button className="btn sm" disabled={!!p.busy} onClick={() => p.call(`Object to #${x.id}`, c.id, "object", { member: me, id: x.id })}>
                         Object
                       </button>
-                      <button className="btn dark sm" disabled={!!p.busy} onClick={() => p.call(`Approve #${x.id}`, c.id, "approve", { member: me, id: x.id })}>
+                      <button className="btn primary sm" disabled={!!p.busy} onClick={() => p.call(`Approve #${x.id}`, c.id, "approve", { member: me, id: x.id })}>
                         Approve
                       </button>
                     </>
@@ -444,7 +444,7 @@ function ProposeForm({ p }: { p: PageProps }) {
           </label>
         )}
         {err && <p className="error">{err}</p>}
-        <button className="btn dark" type="submit" disabled={!!p.busy}>
+        <button className="btn primary" type="submit" disabled={!!p.busy}>
           Propose
         </button>
       </form>

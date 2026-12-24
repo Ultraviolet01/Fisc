@@ -6,7 +6,8 @@ export const maxDuration = 60;
 
 // Reading costs money and the site is public. This limit is per running copy of the function, so it
 // slows abuse rather than capping it: the key's own spending limit is the hard stop.
-const allow = limiter(5, 60, 10 * 60_000);
+// The dashboard reads up to ten invoices at once: two full batches and some retries fit.
+const allow = limiter(30, 150, 10 * 60_000);
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(req: Request): Promise<Response> {
