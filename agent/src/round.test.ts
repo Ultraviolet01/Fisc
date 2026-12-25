@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { rpc } from "@stellar/stellar-sdk";
 import { investRound, round } from "./round.ts";
+import { PatientServer } from "./vault.ts";
 
 // A vault whose savings positions cannot be read (say, the RPC is down).
 const moves: string[] = [];
@@ -18,7 +20,25 @@ const vault: any = {
   proposals: async () => [],
 };
 
-test("an unreadable savings position stops the treasury step; it is never read as empty", async () => {
+test("a busy server is asked again; an unreadable savings position then stops the treasury step, never read as empty", async (ctx) => {
+  // What the public testnet server answered on 25 Dec 2026: a plain object, not an Error.
+  const full = { code: -32603, message: "preflight queue full; retry later" };
+  const answers: unknown[] = [];
+  const asked = ctx.mock.method(rpc.Server.prototype, "simulateTransaction", async () => { const a = answers.shift(); if (a !== "ok") throw a; return a as any; });
+  const sent = ctx.mock.method(rpc.Server.prototype, "sendTransaction", async () => { throw full; });
+  const ask = async (...a: unknown[]) => {
+    answers.splice(0, 9, ...a); asked.mock.resetCalls();
+    const s = new PatientServer("https://rpc.example"); s.waits = [1, 1, 1];
+    const got = await s.simulateTransaction({} as any).catch((e) => e);
+    return [got, asked.mock.callCount()];
+  };
+  assert.deepEqual(await ask(full, full, "ok"), ["ok", 3]);
+  assert.deepEqual(await ask(full, full, full, full, "ok"), [full, 4], "it gives up in the end, and says why");
+  const refused = new Error("HostError: Error(Contract, #4)");
+  assert.deepEqual(await ask(refused, "ok"), [refused, 1], "a real refusal is never asked again");
+  await assert.rejects(new PatientServer("https://rpc.example").sendTransaction({} as any));
+  assert.equal(sent.mock.callCount(), 1, "sending is never repeated");
+
   const lines = await round(vault, [], { savings: "CSAVINGS" });
   const t = lines.find((l) => l.memo === "idle cash");
   assert.ok(t, "the treasury step reports");

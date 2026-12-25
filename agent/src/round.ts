@@ -200,7 +200,7 @@ async function treasuryStep(vault: Vault, opts: RoundOptions): Promise<RoundLine
     figures = await Promise.all([vault.balance(), vault.policy(), vault.dueSoon(), vault.spare(), vault.positions()]);
   } catch (e) {
     const why = (e as Error).message.split("\n")[0].slice(0, 120);
-    if (!opts.prepareOnly && !opts.investOnly) await notify(`Treasury check stopped: could not read the vault's cash or savings (${why}). Nothing moved; the next round tries again.`);
+    if (!opts.prepareOnly && !opts.investOnly) await notify(`Fisc could not check your spare cash this round: the Stellar server did not answer (${why}). Your money is safe and nothing moved. Fisc tries again next round; you need do nothing.`);
     return [{ bill: 0, memo: "idle cash", action: "error", reason: `treasury not checked, could not read cash or savings: ${why}; nothing moved, retried next round` }];
   }
   const [balance, policy, dueSoon, spare, positions] = figures;

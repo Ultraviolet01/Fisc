@@ -149,6 +149,26 @@ export async function codeHash(contractId: string): Promise<string> {
   return exe.wasmHash.toXDR("hex");
 }
 
+/** The server says it is overloaded, not that the call is wrong. */
+const busy = (e: unknown) => /queue full|retry later|too many requests|\b(429|502|503|504)\b/i.test(String((e as { message?: unknown })?.message ?? e));
+
+/**
+ * An RPC server that waits and asks again when it is busy. Only for simulations, which ask what a
+ * call would do and change nothing. Sending is never repeated: a payment whose answer was lost may
+ * have gone through.
+ */
+export class PatientServer extends rpc.Server {
+  waits = [1_000, 3_000, 6_000];
+  override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>) {
+    for (const wait of this.waits) {
+      try { return await super.simulateTransaction(...args); }
+      catch (e) { if (!busy(e)) throw e; }
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    return super.simulateTransaction(...args);
+  }
+}
+
 export class Vault {
   private constructor(
     readonly id: string,
@@ -174,7 +194,7 @@ export class Vault {
       publicKey: kp?.publicKey(),
       signTransaction: signer?.signTransaction,
       signAuthEntry: signer?.signAuthEntry,
-      server: new rpc.Server(TESTNET.rpcUrl, { timeout: 30_000 }),
+      server: new PatientServer(TESTNET.rpcUrl, { timeout: 30_000 }),
     });
     // With co-signers the caller is the multisig owner, not the fee payer.
     const actor = cosigners.length ? ((await (c as any).owner()).result as string) : undefined;
