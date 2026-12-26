@@ -8,6 +8,8 @@ Small companies have no treasury team. Bills are paid by hand, and fake "we chan
 
 Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) ; **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic.
 
+**Demo video (3 minutes):** [youtu.be/Tq98cljPk5o](https://youtu.be/Tq98cljPk5o)
+
 **Live app (Stellar testnet):** [fisc-app.vercel.app](https://fisc-app.vercel.app/app)
 
 ## For judges: the two-minute version
