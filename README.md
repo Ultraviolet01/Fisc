@@ -1,6 +1,6 @@
 # Fisc
 
-**An AI treasury agent for small companies on Stellar. It pays the bills the owners listed, puts spare cash to work on Blend only with a zero-knowledge risk proof and the owners' approval, and hands everything else to the owners. A Soroban vault enforces the rules, so the agent's key cannot pay anyone else, even if it is stolen.**
+**An AI treasury agent for small companies on Stellar, guided by rules the owners set: who can be paid, how much, and how much cash to keep. Inside those rules it pays the bills they listed, and puts spare cash to work on Blend only with a zero-knowledge risk proof and their approval. Everything else goes to the owners. A Soroban vault enforces the rules, so the agent cannot break or change them, even if its key is stolen.**
 
 ![The owners' dashboard, showing the live demo company on Stellar testnet](docs/images/dashboard.png)
 
