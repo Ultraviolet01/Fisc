@@ -168,20 +168,21 @@ export default function Landing() {
 
       <section className="l-hero">
         <h1 className="serif">
-          Pays your bills.
+          Fake invoice?
           <br />
-          Only the ones you listed
+          Your agent can't pay it
         </h1>
         <div className="l-hero-row">
           <p>
-            Fisc is an AI agent that runs your company's bills on Stellar: it pays what you listed when it is due, keeps cash for what is coming,
-            lends idle cash on Blend and moves USDC across chains, always inside limits a Soroban vault enforces.
+            Fisc is an AI treasury agent for small companies on Stellar. It pays the bills you listed, keeps cash for what is coming and puts
+            spare cash to work. It can't pay an account you haven't approved, even if it is tricked or its key is stolen: a Soroban vault
+            refuses the payment.
           </p>
           <div className="l-actions">
             <a className="btn primary" href={APP}>
               Open app
             </a>
-            <a className="btn" href={`${REPO}#try-it`}>
+            <a className="btn" href={`${REPO}#see-it-in-one-command`}>
               Try the demo
             </a>
           </div>
@@ -209,7 +210,7 @@ export default function Landing() {
             <p>A new payee, an amount over your cap, a name that imitates one you pay: the agent cannot pay these. It proposes them, with its reason, and waits for you.</p>
           </li>
         </ol>
-        <a className="l-more" href={`${REPO}#how-it-works`}>
+        <a className="l-more" href={`${REPO}#architecture`}>
           How Fisc works in detail
         </a>
       </section>
@@ -225,7 +226,7 @@ export default function Landing() {
             Not "won't". Can't. The agent's key names a bill number, never a payee or an amount: the vault reads those from your listing, checks your
             caps, the payee and the cash buffer, and refuses anything else before money moves. The key expires on a date you set.
           </p>
-          <a className="l-more light" href={`${REPO}#security`}>
+          <a className="l-more light" href={`${REPO}#why-the-agent-cannot-go-rogue`}>
             Read the security notes
           </a>
         </div>

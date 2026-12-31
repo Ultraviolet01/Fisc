@@ -1,10 +1,14 @@
 # Fisc
 
-**An AI treasury agent for small companies on Stellar, guided by rules the owners set: who can be paid, how much, and how much cash to keep. Inside those rules it pays the bills they listed, and puts spare cash to work on Blend only with a zero-knowledge risk proof and their approval. Everything else goes to the owners. A Soroban vault enforces the rules, so the agent cannot break or change them, even if its key is stolen.**
+**An AI treasury agent for small companies on Stellar that cannot pay a stranger. If a fake "we changed our bank details" invoice fools the AI, or someone steals its key, the money still cannot go to an account the owners have not approved: a Soroban vault refuses the payment. Inside the rules the owners set (who can be paid, how much, and how much cash to keep), it pays the bills they listed, and puts spare cash to work on Blend only with a zero-knowledge risk proof and their approval. Everything else goes to the owners.**
 
 ![The owners' dashboard, showing the live demo company on Stellar testnet](docs/images/dashboard.png)
 
-Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows.
+Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows:
+
+- **The vault refuses:** a bill the owners did not list, an account they did not approve or have blocked, and anything over the caps or into the cash buffer.
+- **The agent holds for the owners:** lookalike names and addresses, a second copy of an invoice, pressure wording, a first payment, and amounts more than 25% above usual.
+- **What it cannot stop:** if the owners themselves approve a fraudster's account and list the bill, the agent can pay it.
 
 Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) ; **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic.
 
