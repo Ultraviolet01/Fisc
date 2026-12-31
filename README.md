@@ -10,6 +10,8 @@ Small companies have no treasury team. Bills are paid by hand, and fake "we chan
 - **The agent holds for the owners:** lookalike names and addresses, a second copy of an invoice, pressure wording, a first payment, and amounts more than 25% above usual.
 - **What it cannot stop:** if the owners themselves approve a fraudster's account and list the bill, the agent can pay it.
 
+> **Even with the agent's key stolen, a thief cannot send money to an account the owners never approved.** Tried on testnet: 13 attacks simulated with the agent's key against a live vault, all refused ([`npm run attack`](docs/DETAILS.md)). An independent audit comes before real money.
+
 Built for Stellar Hacks: Full Orbit. **What existed before:** the dashboard's look and shell (theme, icons, stylesheet, landing page layout, sidebar, Excel export) is adapted from my earlier project [Keel](https://github.com/Ultraviolet01/Keel) ; **Written during the hackathon:** the Soroban contracts (vault, council, risk gate, Blend adapter, alert link, profile), the agent, the RISC Zero proof and its guest, Circle CCTP, the Telegram Worker, and the dashboard's Fisc pages and logic.
 
 **Demo video (3 minutes):** [youtu.be/Tq98cljPk5o](https://youtu.be/Tq98cljPk5o)
