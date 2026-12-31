@@ -124,7 +124,8 @@ export const VAULT_ERRORS: Record<number, string> = {
 
 /** "Error(Contract, #5)" anywhere in an error becomes "PayeeBlocked (#5)". */
 export function refusal(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e);
+  // The RPC's own errors are plain objects, { code, message }, not Errors.
+  const text = String((e as { message?: unknown } | null)?.message ?? e);
   const m = text.match(/Error\(Contract, #(\d+)\)/);
   if (m) return `${VAULT_ERRORS[Number(m[1])] ?? "Unknown"} (#${m[1]})`;
   if (/Error\(Auth, InvalidAction\)|require_auth|Unauthorized|missing.*signature|needsNonInvokerSigningBy/i.test(text)) return "not authorised: the signatures this needs are missing (an agent key, or too few owner keys)";
@@ -142,7 +143,7 @@ export function checkCode(v: number | { tag: string }): number {
 export async function codeHash(contractId: string): Promise<string> {
   const { xdr, Address } = await import("@stellar/stellar-sdk");
   const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(contractId).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent }));
-  const [e] = (await new rpc.Server(TESTNET.rpcUrl).getLedgerEntries(key)).entries;
+  const [e] = (await new PatientServer(TESTNET.rpcUrl, { timeout: 30_000 }).getLedgerEntries(key)).entries;
   if (!e) throw new Error("no such contract");
   const exe = (e.val as any).contractData.val.instance.executable;
   if (!/Wasm/i.test(String(exe.type ?? exe.switch?.().name))) throw new Error("not a Wasm contract");
@@ -153,19 +154,26 @@ export async function codeHash(contractId: string): Promise<string> {
 const busy = (e: unknown) => /queue full|retry later|too many requests|\b(429|502|503|504)\b/i.test(String((e as { message?: unknown })?.message ?? e));
 
 /**
- * An RPC server that waits and asks again when it is busy. Only for simulations, which ask what a
- * call would do and change nothing. Sending is never repeated: a payment whose answer was lost may
- * have gone through.
+ * An RPC server that waits and asks again when it is busy. Only for simulations and ledger reads,
+ * which change nothing. Sending is never repeated: a payment whose answer was lost may have gone
+ * through.
  */
 export class PatientServer extends rpc.Server {
   waits = [1_000, 3_000, 6_000];
-  override async simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>) {
+  private async patiently<T>(ask: () => Promise<T>): Promise<T> {
     for (const wait of this.waits) {
-      try { return await super.simulateTransaction(...args); }
+      try { return await ask(); }
       catch (e) { if (!busy(e)) throw e; }
       await new Promise((r) => setTimeout(r, wait));
     }
-    return super.simulateTransaction(...args);
+    return ask();
+  }
+  override simulateTransaction(...args: Parameters<rpc.Server["simulateTransaction"]>) {
+    return this.patiently(() => super.simulateTransaction(...args));
+  }
+  // Every ledger read of the SDK goes through this one: a contract's code and spec, an account.
+  override _getLedgerEntries(...keys: Parameters<rpc.Server["_getLedgerEntries"]>) {
+    return this.patiently(() => super._getLedgerEntries(...keys));
   }
 }
 

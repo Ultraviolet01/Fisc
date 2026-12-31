@@ -4,7 +4,7 @@
 import { contract } from "@stellar/stellar-sdk";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
-import { TESTNET } from "./vault.ts";
+import { PatientServer, TESTNET } from "./vault.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -20,7 +20,10 @@ export function profileId(): string | undefined {
 /** Every registered vault, paging through `vaults(start)` 50 at a time. */
 export async function registeredVaults(profile = profileId()): Promise<string[]> {
   if (!profile) return [];
-  const c = (await contract.Client.from({ contractId: profile, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase })) as any;
+  // Every run starts here and can do nothing without the list, so it waits longest for a busy server: about a minute.
+  const server = new PatientServer(TESTNET.rpcUrl, { timeout: 30_000 });
+  server.waits = [1_000, 3_000, 6_000, 15_000, 30_000];
+  const c = (await contract.Client.from({ contractId: profile, rpcUrl: TESTNET.rpcUrl, networkPassphrase: TESTNET.networkPassphrase, server })) as any;
   const out: string[] = [];
   for (let start = 0; ; start += 50) {
     const page = (await c.vaults({ start })).result as string[];

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { rpc } from "@stellar/stellar-sdk";
 import { investRound, round } from "./round.ts";
-import { PatientServer } from "./vault.ts";
+import { PatientServer, refusal } from "./vault.ts";
 
 // A vault whose savings positions cannot be read (say, the RPC is down).
 const moves: string[] = [];
@@ -36,6 +36,12 @@ test("a busy server is asked again; an unreadable savings position then stops th
   assert.deepEqual(await ask(full, full, full, full, "ok"), [full, 4], "it gives up in the end, and says why");
   const refused = new Error("HostError: Error(Contract, #4)");
   assert.deepEqual(await ask(refused, "ok"), [refused, 1], "a real refusal is never asked again");
+  // Ledger reads too: on 25 and 31 Dec 2026 one busy answer to a run's first read ended the whole run.
+  const read = ctx.mock.method(rpc.Server.prototype, "_getLedgerEntries", async () => { if (read.mock.callCount() < 2) throw full; return { entries: [], latestLedger: 7 } as any; });
+  const s = new PatientServer("https://rpc.example"); s.waits = [1, 1, 1];
+  assert.equal((await s.getLedgerEntries()).latestLedger, 7);
+  assert.equal(read.mock.callCount(), 3);
+  assert.equal(refusal(full), full.message, "and when it gives up, the log says why, not [object Object]");
   await assert.rejects(new PatientServer("https://rpc.example").sendTransaction({} as any));
   assert.equal(sent.mock.callCount(), 1, "sending is never repeated");
 
