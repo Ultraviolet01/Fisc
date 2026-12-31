@@ -4,7 +4,7 @@
 
 ![The owners' dashboard, showing the live demo company on Stellar testnet](docs/images/dashboard.png)
 
-Small companies have no treasury team. Bills are paid by hand, and fake "we changed our bank details" invoices are one of the most expensive frauds they face. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows:
+Small companies have no treasury team. Bills are paid by hand, which is what a fake "we changed our bank details" invoice counts on. That scam is a form of business email compromise, the second-costliest crime type in the FBI's [2025 internet crime report](https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf): $3.05 billion reported lost, in 24,768 complaints. Handing an AI agent a wallet key would let it pay anyone, including the next phishing invoice. Fisc gives the agent a key that can only do what the vault allows:
 
 - **The vault refuses:** a bill the owners did not list, an account they did not approve or have blocked, and anything over the caps or into the cash buffer.
 - **The agent holds for the owners:** lookalike names and addresses, a second copy of an invoice, pressure wording, a first payment, and amounts more than 25% above usual.
